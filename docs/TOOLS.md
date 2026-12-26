@@ -13,9 +13,9 @@ This catalog covers the `rtd-*` command entry points shipped in `modules/`. Comm
 | Command | Purpose | Notes | Documentation |
 | --- | --- | --- | --- |
 | `rtd-update-system` | Update native packages, Flatpaks, and snaps | `--show` reports today's updates without updating | [System Update](../modules/oem-system-update.mod/README.md) |
-| `rtd-self-update` | Update or reinitialize the RTD installation | Backs up and synchronizes `/opt/rtd` | [System Update](../modules/oem-system-update.mod/README.md) |
+| `rtd-self-update` | Update, repair or roll back RTD | Backs up and synchronizes `/opt/rtd` | [System Update](../modules/oem-system-update.mod/README.md) |
 | `rtd-simple-support-tool` | Menu of common support tasks | Useful in terminal/SSH workflows | [Simple Support](../modules/simple-support-tool.mod/README.md) |
-| `rtd-system-hardware-information` | Graphical hardware and sensor dashboard | Uses a desktop UI | [Hardware Information](../modules/system-hardware-information.mod/README.md) |
+| `rtd-system-hardware-information` | Graphical hardware and sensor dashboard | Uses a desktop UI | [Hardware Information](https://github.com/vonschutter/RTD-Desktop-Admin-Tools/blob/main/modules/system-hardware-information.mod/README.md) |
 | `rtd-oem-backup-linux-config` | Encrypted user/configuration backup workflow | Requires chosen destination and passphrase | [User Backup](../modules/system-user-backup.mod/README.md) |
 
 ## Software And Desktop Setup
@@ -25,12 +25,12 @@ This catalog covers the `rtd-*` command entry points shipped in `modules/`. Comm
 | Command | Purpose | Notes | Documentation |
 | --- | --- | --- | --- |
 | `rtd-oem-bundle-manager` | Add or remove software/configuration bundles | Installs selected software | [Bundle Manager](../modules/oem-bundle-manager.mod/README.md) |
-| `rtd-oem-tweaks` | Apply selected GNOME workstation tweaks | Run as the desktop user | [OEM Tweaks](../modules/rtd-oem-tweaks.mod/README.md) |
-| `rtd-desktop-look-switcher` | Compatibility launcher for RTD GNOME visual presets | Opens the integrated Theme Manager | [Desktop Look Switcher](../modules/rtd-desktop-look-switcher.mod/README.md) |
-| `rtd-theme-studio` | Browse, install and compose GNOME looks, theme/icon variants and GTK4 styling | GTK4 GUI or terminal; user-local changes with undo/recovery | [Theme Studio](../modules/Theme-Studio/README.md) |
-| `rtd-theme-manager` | Select installed GNOME themes, optional wallpaper, and RTD desktop profiles | Uses GTK with an automatic YAD or Zenity fallback | [Theme Manager](../modules/theme-manager/README.md) |
-| `rtd-gnome-shell-extension-installer` | Search for and install GNOME Shell extensions | Modifies installed user/system extensions | [GNOME Extension Installer](../modules/gnome-shell-extension-installer.mod/README.md) |
-| `rtd-light-weight-office-games` | Install curated lightweight board, card, tile, and puzzle games | Uses YAD or Zenity; installs Flatpaks from Flathub | [Lightweight Office Games](../modules/light-weight-office-games.mod/README.md) |
+| `rtd-oem-tweaks` | Apply selected GNOME workstation tweaks | Run as the desktop user | [OEM Tweaks](https://github.com/vonschutter/RTD-Desktop-Admin-Tools/blob/main/modules/rtd-oem-tweaks.mod/README.md) |
+| `rtd-desktop-look-switcher` | Compatibility launcher for RTD GNOME visual presets | Opens the integrated Theme Manager | [Desktop Look Switcher](https://github.com/vonschutter/RTD-Desktop-Admin-Tools/blob/main/modules/rtd-desktop-look-switcher.mod/README.md) |
+| `rtd-theme-studio` | Browse, install and compose GNOME looks, theme/icon variants and GTK4 styling | GTK4 GUI or terminal; user-local changes with undo/recovery | [Theme Studio](https://github.com/vonschutter/RTD-Desktop-Admin-Tools/blob/main/modules/Theme-Studio/README.md) |
+| `rtd-theme-manager` | Select installed GNOME themes, optional wallpaper, and RTD desktop profiles | Uses GTK with an automatic YAD or Zenity fallback | [Theme Manager](https://github.com/vonschutter/RTD-Desktop-Admin-Tools/blob/main/modules/theme-manager/README.md) |
+| `rtd-gnome-shell-extension-installer` | Search for and install GNOME Shell extensions | Modifies installed user/system extensions | [GNOME Extension Installer](https://github.com/vonschutter/RTD-Desktop-Admin-Tools/blob/main/modules/gnome-shell-extension-installer.mod/README.md) |
+| `rtd-light-weight-office-games` | Install curated lightweight board, card, tile, and puzzle games | Uses YAD or Zenity; installs Flatpaks from Flathub | [Lightweight Office Games](https://github.com/vonschutter/RTD-Desktop-Admin-Tools/blob/main/modules/light-weight-office-games.mod/README.md) |
 
 ## Media And Virtualization
 
@@ -61,10 +61,10 @@ This catalog covers the `rtd-*` command entry points shipped in `modules/`. Comm
 
 | Command | Purpose | Notes | Documentation |
 | --- | --- | --- | --- |
-| `rtd-oem-app-runner` | Verify, unpack, and run packaged OEM utilities | May launch external payloads | [OEM App Runner](../modules/oem-app-runner.mod/README.md) |
+| `rtd-oem-app-runner` | Verify, unpack, and run packaged OEM utilities | May launch external payloads | [OEM App Runner](https://github.com/vonschutter/RTD-Desktop-Admin-Tools/blob/main/modules/oem-app-runner.mod/README.md) |
 | `rtd-minecraft-server` | Prepare and run a monitored Minecraft server session | Downloads/install dependencies and server software | [Minecraft Server](../modules/minecraft-server-manager.mod/README.md) |
-| `rtd-steam-world-of-tanks-utility` | Launch World of Tanks replays and assist with GE-Proton | Steam/gaming workflow | [World of Tanks](../modules/steam-world-of-tanks-utility.mod/README.md) |
-| `rtd-steam-world-of-warships-utility` | Launch World of Warships replays and assist with GE-Proton | Steam/gaming workflow | [World of Warships](../modules/steam-world-of-warships-utility.mod/README.md) |
+| `rtd-steam-world-of-tanks-utility` | Launch World of Tanks replays and assist with GE-Proton | Steam/gaming workflow | [World of Tanks](https://github.com/vonschutter/RTD-Desktop-Admin-Tools/blob/main/modules/steam-world-of-tanks-utility.mod/README.md) |
+| `rtd-steam-world-of-warships-utility` | Launch World of Warships replays and assist with GE-Proton | Steam/gaming workflow | [World of Warships](https://github.com/vonschutter/RTD-Desktop-Admin-Tools/blob/main/modules/steam-world-of-warships-utility.mod/README.md) |
 | `rtd-ai-chat` | Launch the bundled command-line AI chat helper | Requires API/client configuration as described by the client | [AI Chat](../modules/rtd-ai-chat.mod/README.md) |
 
 ## System Administration Helpers
@@ -83,7 +83,6 @@ The commands in `oem-system-admin.mod` are individual convenience entry points. 
 | `rtd-make-bootable-usb-drive` | Create bootable USB media |
 | `rtd-make-bootable-cd` | Create bootable ISO/CD media |
 | `rtd-clear_iptables` | Clear/reset iptables configuration |
-| `rtd-start-routes` | Configure forwarding/routing rules |
 | `rtd-netuse` | Mount SMB/Windows network shares |
 | `rtd-ssh-connection-list-local` | Find local-network SSH endpoints and connect |
 | `rtd-internet-location` | Query public IP/location information |

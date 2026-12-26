@@ -267,7 +267,7 @@ oem:
 142  oem::register_wallpapers_for_gnome                          ;           Validate the input directory.
 143  oem::remove_non_western_latin_fonts                         ;           a simple function to remove known
 144  oem::rtd_reset_default_environment_config                   ;           Function to reset temporary configurations to their original settings as provided by the distributor.
-145  oem::rtd_tools_make_launchers                               ;           Legacy entry point that now delegates to the launcher definitions stored in _locations.info.
+145  oem::rtd_tools_make_launchers                               ;           Legacy entry point that now uses the installed module descriptors instead of _locations.info.
 146  oem::rtd_tools_make_launchers_from_locations                ;           Function that creates RTD launchers based on the definitions stored in _locations.info (LAUNCHER_DATA).
 147  oem::setup_brand_splash_screen                              ;           Brands the installer splash screen for a customized installer downloaded from a given vendor.
 148  oem::setup_choices_server                                   ;           Function to display legacy installation options. This will install software that is useful
@@ -614,7 +614,7 @@ set +u
 : ${_rtd_recipies_info:="_rtd_recipies.info"}
 
 # Online source for scripts and configuration
-: ${_src_url="https://github.com/${_GIT_PROFILE:-vonschutter}/RTD-Setup/raw/main/core/${1}"}
+: ${_src_url="https://github.com/${_GIT_PROFILE:-vonschutter}/RTD-Core-Admin-Tools/raw/main/core/${1}"}
 
 # load global information:
 declare -ga _OEM_dependencies=("$_branding_info" "$_locations_info" "$_rtd_recipies_info")
@@ -3733,8 +3733,8 @@ dependency::find_local() {
 		"./${requested_file}" \
 		"/opt/${tla}/core/${requested_file}" \
 		"/opt/rtd/core/${requested_file}" \
-		"${user_home}/GIT/RTD-Setup/core/${requested_file}" \
-		"${user_home}/RTD-Setup/core/${requested_file}"; do
+		"${user_home}/GIT/RTD-Core-Admin-Tools/core/${requested_file}" \
+		"${user_home}/RTD-Core-Admin-Tools/core/${requested_file}"; do
 		[[ -f "$path" && -r "$path" ]] || continue
 		printf '%s\n' "$path"
 		return 0
@@ -3791,7 +3791,7 @@ dependency::file() {
 		# An explicit path is never interpreted as an online filename.
 		[[ "$requested_file" != */* ]] || return 1
 		tmp_file="$(mktemp "${TMPDIR:-/tmp}/${requested_file}.XXXXXX")" || return 1
-		local src_url="https://github.com/${_GIT_PROFILE:-vonschutter}/RTD-Setup/raw/main/core/${requested_file}"
+		local src_url="https://github.com/${_GIT_PROFILE:-vonschutter}/RTD-Core-Admin-Tools/raw/main/core/${requested_file}"
 		if command -v curl >/dev/null 2>&1; then
 			curl -fsSL "$src_url" -o "$tmp_file" || rc=$?
 		elif command -v wget >/dev/null 2>&1; then
@@ -12868,365 +12868,23 @@ oem::deploy_themes() {
 
 
 oem::register_all_tools() {
-	# Description: Register public module tools on the current device.
-	# Only module entry points are linked into the system command path. Files in
-	# core are implementation details and must not be exposed as terminal commands.
-	#
-	#
-	# Globals: ${_MODS_DIR}
-	# Arguments: None accepted
-	# Outputs:
-	# Returns: default exit status of the last command run.
-	# Usage: oem::register_all_tools
-	# Dependencies: _locations
-	#
-	# End of Documentation
-	# Resolve the target user's home reliably instead of assuming tangarora
-	local _default_oem_user="tangarora"
-	local _target_user=""
-	local _home_dir=""
-	local _requested_user="${_OEM_USER:-}"
-	local _candidate
-	local _warn_missing_oem=0
-
-	if [[ -n "${_requested_user}" && "${_requested_user}" != "${_default_oem_user}" ]]; then
-		_warn_missing_oem=1
-	fi
-
-	# Build a candidate list: OEM user (if set), then sudo user, then current user
-	local -a _candidates=()
-	[[ -n "${_requested_user}" ]] && _candidates+=("${_requested_user}")
-	[[ -n "${SUDO_USER:-}" ]] && _candidates+=("${SUDO_USER}")
-	[[ -n "${USER:-}" ]] && _candidates+=("${USER}")
-
-	if command -v getent >/dev/null 2>&1; then
-		for _candidate in "${_candidates[@]}"; do
-			if getent passwd "${_candidate}" >/dev/null 2>&1; then
-				_target_user="${_candidate}"
-				_home_dir=$(getent passwd "${_candidate}" | cut -d: -f6)
-				break
-			fi
-		done
-	fi
-
-	# Fall back to HOME if we still don't have a valid target
-	if [[ -z "${_target_user}" ]]; then
-		_target_user="${USER:-${_requested_user}}"
-		if [[ -n "${HOME}" && -d "${HOME}" ]]; then
-			_home_dir="${HOME}"
-		elif command -v getent >/dev/null 2>&1 && getent passwd "${_target_user}" >/dev/null 2>&1; then
-			_home_dir=$(getent passwd "${_target_user}" | cut -d: -f6)
-		fi
-		if [[ -n "${_requested_user}" && "${_requested_user}" != "${_target_user}" && ${_warn_missing_oem} -eq 1 ]]; then
-			write_warning "User ${_requested_user} not found; using ${_target_user} instead"
-		fi
-	fi
-
-	if [[ -z "${_home_dir}" || ! -d "${_home_dir}" ]]; then
-		write_error "Cannot determine home directory for user ${_target_user}"
-		return 1
-	fi
-	sed -i s/'# session  optional       pam_xauth.so'/'session  optional       pam_xauth.so'/g /etc/pam.d/sudo
-	system::configure_local_xhost "$_target_user" || write_warning "Could not configure local X11 access for $_target_user."
-
-	if [[ -z "${_MODS_DIR}" || ! -d "${_MODS_DIR}" ]]; then
-		write_error "Location variables not set or modules dir missing!"
-		return 1
-	fi
-
-	local link_target="/usr/local/bin"
-	if [[ ! -d $link_target || ! -w $link_target ]]; then
-		link_target="/bin"
-	fi
-
-	shopt -s nullglob
-	for d in "${_MODS_DIR}"/*/; do
-		write_status "Creating links to scripts in $d"
-		for f in "$d"/${_TLA,,}*; do
-			write_status "Processing: ${f}"
-			if [[ ! -f "${f}" ]]; then
-				continue
-			fi
-			if [[ ! -x "${f}" ]]; then
-				write_status "File ${f} is not executable: setting executable bit"
-				if chmod +x "${f}" ; then
-					write_status "Set executable bit for ${f} successfully"
-				else
-					write_error "Failed to set executable bit for ${f}"
-				fi
-			fi
-			local dest="${link_target}/$(basename "$f")"
-			local target
-			target=$(readlink -f "${dest}" 2>/dev/null || true)
-			if [[ "${target}" == "$(readlink -f "$f")" ]]; then
-				write_status "Link for $BYellow ${f} $Green already points to target $BCyan (${dest})"
-			else
-				write_status "Linking app $BYellow ${f} $Green so its available in the terminal..."
-				ln -sf "${f}" "${dest}"
-			fi
-			if [[ "${link_target}" != "/bin" ]]; then
-				local legacy="/bin/$(basename "$f")"
-				if [[ -L "${legacy}" ]]; then
-					local legacy_target
-					legacy_target=$(readlink -f "${legacy}" 2>/dev/null || true)
-					if [[ "${legacy_target}" == "$(readlink -f "$f")" ]]; then
-						write_status "Removing legacy link $BRed ${legacy} "
-						rm -f "${legacy}"
-					fi
-				fi
-			fi
-		done
-	done
-	shopt -u nullglob
-
-
-	# Remove links created by older releases that exposed core implementation
-	# scripts directly in the terminal. Only symlinks resolving inside core are
-	# removed; regular files and public module links are left untouched.
-	local _core_dir
-	local _link_dir
-	local _link
-	local _link_target
-	_core_dir=$(readlink -f "${_OEM_DIR:-"/opt/rtd"}/core" 2>/dev/null || true)
-	if [[ -n "${_core_dir}" ]]; then
-		for _link_dir in /usr/local/bin /bin; do
-			[[ -d "${_link_dir}" ]] || continue
-			for _link in "${_link_dir}"/*; do
-				[[ -L "${_link}" ]] || continue
-				_link_target=$(readlink -f "${_link}" 2>/dev/null || true)
-				if [[ "${_link_target}" == "${_core_dir}/"* ]]; then
-					write_status "Removing unsafe core command link ${_link}"
-					rm -f "${_link}" || write_warning "Could not remove core command link ${_link}"
-				fi
-			done
-		done
-	fi
-	return
+    # Register only declared commands. Never activate X11, alter PAM, or create
+    # GUI shortcuts on headless targets. Keep the existing public entry points.
+    local profile="${RTD_PROFILE:-headless}"
+    python3 -I "${_OEM_DIR:-/opt/rtd}/core/rtd_install.py" --register --profile "$profile"
 }
-
 
 oem::rtd_tools_make_launchers() {
-	# Description:
-	#   Legacy entry point that now delegates to the launcher definitions stored in _locations.info.
-	# Globals: None (delegated function performs checks)
-	# Arguments: None
-	# Outputs: Whatever the delegated function prints.
-	# Returns: Exit status of oem::rtd_tools_make_launchers_from_locations.
-	# Usage: oem::rtd_tools_make_launchers
-	# End of documentation
-
-	oem::rtd_tools_make_launchers_from_locations
-}
-
-
-
-oem::create_single_launcher() {
-	# Description: Function to create a single .desktop file for an application.
-	# This function is used to create a launcher for the RTD tools.
-	# It takes various parameters to customize the launcher.
-	# Globals:
-	# 	- _MODS_DIR: The base directory where the modules are located.
-	# Arguments:
-	# 	1: Filename base (e.g., "rtd", "rtd-user-backup")
-	# 	2: Name field (e.g., "RTD", "RTD-Backup")
-	# 	3: Comment field
-	# 	4: Module directory name (e.g., "simple-support-tool.mod")
-	# 	5: Executable script name (relative to module dir)
-	# 	6: Icon path (relative to module dir)
-	# 	7: Terminal bool ("true" or "false")
-	# Outputs:
-	# 	- Creates a .desktop file in /usr/share/applications/
-	# 	- Sets the appropriate permissions on the .desktop file
-	# Returns:
-	# 	- 0 on success
-	# 	- 1 on failure
-	# Usage: oem::create_single_launcher <file_base> <name> <comment> <mod_dir_name> <script_name> <icon_path> <terminal_bool>
-	# End of documentation
-
-	local -r file_base="$1"
-	local -r name="$2"
-	local -r comment="$3"
-	local -r mod_dir_name="$4"
-	local -r script_name="$5"
-	local -r icon_path="$6"
-	local -r terminal_bool="$7"
-	local -r output_dir="/usr/share/applications"
-	local output_file="${output_dir}/${file_base}.desktop"
-	local exec_path="${_MODS_DIR}/${mod_dir_name}/${script_name}"
-	local module_path="${_MODS_DIR}/${mod_dir_name}"
-	local icon_full_path="${_MODS_DIR}/${mod_dir_name}/${icon_path}"
-
-	# Basic validation of inputs
-
-
-	if [[ ! -f "${exec_path}" ]]; then
-		write_warning "File not found: ${exec_path} for ${file_base}.desktop"
-	fi
-
-	if [[ ! -x "${exec_path}" ]]; then
-		write_warning "Executable file is not executable: ${exec_path} for ${file_base}.desktop"
-		write_status "Setting executable permission on ${exec_path}"
-		chmod +x "${exec_path}" || { write_error "Failed to set executable permission on ${exec_path}" ; }
-	fi
-
-	if [[ ! -f "${icon_full_path}" ]]; then
-		write_warning "Icon file not found: ${icon_full_path} for ${file_base}.desktop"
-		write_status "Setting default icon to ${_MODS_DIR}/../media_files/sys0.ico"
-		icon_full_path="${_MODS_DIR}/../media_files/sys0.ico"
-	fi
-
-	# Use printf for potentially safer handling than cat << EOF if variables might contain surprises,
-	# but cat is often more readable for simple heredocs. Sticking with cat for now.
-	# Ensure the directory exists and is writable (checked in the main function)
-	cat >"${output_file}" <<-EOF || { write_error "Failed to create ${output_file}"; return 1; }
-		[Desktop Entry]
-		Version=1.0
-		Name=${name}
-		Comment=${comment}
-		Exec=${exec_path}
-		Path=${module_path}
-		Icon=${icon_full_path}
-		Terminal=${terminal_bool}
-		Type=Application
-		Categories=OEM;RTD; # Added RTD Category for potential grouping
-	EOF
-	
-	chmod +x "${output_file}" || { write_error "Failed to set permissions on ${output_file}"; return 1; }
-	return 0
+    oem::register_all_tools
 }
 
 oem::rtd_tools_make_launchers_from_locations() {
-	# Description:
-	#   Function that creates RTD launchers based on the definitions stored in _locations.info (LAUNCHER_DATA).
-	# Globals:
-	#   _MODS_DIR - Root path of RTD modules referenced by launcher definitions.
-	#   LAUNCHER_DATA - Key/value launcher specification string from _locations.info.
-	# Arguments: None accepted
-	# Outputs: Launchers created in /usr/share/applications/
-	# Returns: Default exit status of the last command run.
-	# Usage: oem::rtd_tools_make_launchers_from_locations
-	# End of documentation
+    oem::register_all_tools
+}
 
-	security::ensure_admin
-
-	local -r output_dir="/usr/share/applications"
-	if [[ ! -d "${output_dir}" ]]; then
-		write_error "Target directory does not exist: ${output_dir}"
-		return 1
-	fi
-	if [[ ! -w "${output_dir}" ]]; then
-		write_error "Target directory is not writable: ${output_dir}"
-		return 1
-	fi
-
-	# Check if _MODS_DIR is set and is a directory
-	if [[ -z "${_MODS_DIR}" || ! -d "${_MODS_DIR}" ]]; then
-		write_error "_MODS_DIR variable is not set or not a valid directory."
-		return 1
-	fi
-
-	# Use $_TLA if defined, otherwise default text
-	local tla_name="${_TLA:-RTD}"
-	write_information "Creating ${tla_name} launchers in ${output_dir}..."
-
-	if [[ -z "${LAUNCHER_DATA:-}" ]]; then
-		write_error "LAUNCHER_DATA variable is empty. Please define launcher entries in _locations.info."
-		return 1
-	fi
-
-	local file_base="" name="" comment="" mod_dir_name="" script_name="" icon_path="" terminal_bool=""
-	local all_successful=true # Track overall success
-
-	__oem_launcher_flush_entry() {
-		if [[ -z "${file_base}" ]]; then
-			return
-		fi
-
-		local _terminal="${terminal_bool:-true}"
-
-		if [[ -z "${name}" || -z "${mod_dir_name}" || -z "${script_name}" ]]; then
-			write_error "Launcher '${file_base}' is missing required fields (name/module_dir/script); skipping."
-			all_successful=false
-		else
-			if ! oem::create_single_launcher "${file_base}" "${name}" "${comment:-${name}}" "${mod_dir_name}" "${script_name}" "${icon_path:-Media_files/sys0.ico}" "${_terminal}"; then
-				all_successful=false
-			fi
-		fi
-
-		file_base=""; name=""; comment=""; mod_dir_name=""; script_name=""; icon_path=""; terminal_bool=""
-	}
-
-	# Process the data using process substitution for reliability with IFS
-	while IFS= read -r line || [[ -n "$line" ]]; do
-		line="${line%$'\r'}"
-		line="${line#"${line%%[![:space:]]*}"}"
-		line="${line%"${line##*[![:space:]]}"}"
-
-		if [[ -z "${line}" ]]; then
-			__oem_launcher_flush_entry
-			continue
-		fi
-
-		[[ "${line:0:1}" == "#" ]] && continue
-
-		if [[ "${line}" != *"="* ]]; then
-			write_warning "Ignoring malformed launcher line: ${line}"
-			continue
-		fi
-
-		key="${line%%=*}"
-		value="${line#*=}"
-		key="${key#"${key%%[![:space:]]*}"}"
-		key="${key%"${key##*[![:space:]]}"}"
-		value="${value#"${value%%[![:space:]]*}"}"
-		value="${value%"${value##*[![:space:]]}"}"
-
-		# Remove optional surrounding quotes
-		if [[ "${value}" == \"*\" && "${value}" == *\" ]]; then
-			value="${value:1:-1}"
-		elif [[ "${value}" == \'*\' && "${value}" == *\' ]]; then
-			value="${value:1:-1}"
-		fi
-
-		case "${key,,}" in
-			file_base|file)
-				file_base="${value}"
-				;;
-			name)
-				name="${value}"
-				;;
-			comment|description)
-				comment="${value}"
-				;;
-			module_dir|module|module_directory)
-				mod_dir_name="${value}"
-				;;
-			script|script_name|exec)
-				script_name="${value}"
-				;;
-			icon|icon_path)
-				icon_path="${value}"
-				;;
-			terminal|terminal_bool|terminal_required)
-				terminal_bool="${value,,}"
-				;;
-			*)
-				write_warning "Unknown launcher key '${key}' ignored."
-				;;
-		esac
-	done <<< "${LAUNCHER_DATA}"
-
-	# Flush any remaining entry
-	__oem_launcher_flush_entry
-	unset -f __oem_launcher_flush_entry
-
-	if [[ "$all_successful" == "true" ]]; then
-		write_information "${tla_name} launchers created successfully."
-		return 0
-	else
-		write_error "One or more ${tla_name} launchers failed to create. Please check logs."
-		return 1 # Indicate partial or total failure
-	fi
+oem::create_single_launcher() {
+    # Compatibility: reconcile from the installed descriptors only.
+    oem::register_all_tools
 }
 
 oem::check_boot_splash_screen_enable() {
@@ -17281,9 +16939,9 @@ oem::ventoy::find_rtd_theme_background() {
 		"${library_dir}/../modules/oem-ventoy.mod/Media_files/rtd-ventoy-background-1024x768.png" \
 		"${library_dir}/../../modules/oem-ventoy.mod/Media_files/rtd-ventoy-background-1024x768.png" \
 		"/opt/rtd/modules/oem-ventoy.mod/Media_files/rtd-ventoy-background-1024x768.png" \
-		"/opt/RTD-Setup/modules/oem-ventoy.mod/Media_files/rtd-ventoy-background-1024x768.png" \
-		"${HOME:-}/GIT/RTD-Setup/modules/oem-ventoy.mod/Media_files/rtd-ventoy-background-1024x768.png" \
-		"${HOME:-}/RTD-Setup/modules/oem-ventoy.mod/Media_files/rtd-ventoy-background-1024x768.png"; do
+		"/opt/RTD-Core-Admin-Tools/modules/oem-ventoy.mod/Media_files/rtd-ventoy-background-1024x768.png" \
+		"${HOME:-}/GIT/RTD-Core-Admin-Tools/modules/oem-ventoy.mod/Media_files/rtd-ventoy-background-1024x768.png" \
+		"${HOME:-}/RTD-Core-Admin-Tools/modules/oem-ventoy.mod/Media_files/rtd-ventoy-background-1024x768.png"; do
 		[[ -r "$path" ]] && { printf '%s' "$path"; return 0; }
 	done
 	return 1
@@ -28304,7 +27962,7 @@ EOF
 		"https://mirror.nju.edu.cn/zorinos/"
 	)
 	local -a base_urls=()
-	# Prefer mirrors defined in RTD-Setup/core/_locations.info if that file has been sourced.
+	# Prefer mirrors defined in RTD-Core-Admin-Tools/core/_locations.info if that file has been sourced.
 	if declare -p KVM_ZORIN_ISO_MIRRORS >/dev/null 2>&1; then
 		local mirror_decl
 		mirror_decl=$(declare -p KVM_ZORIN_ISO_MIRRORS 2>/dev/null)
@@ -32721,6 +32379,21 @@ template::preseed_cfg::expert_recipe() {
 	EOF
 }
 
+# Emit a single target-side command for preseed, kickstart and cloud-init.
+# Keep the release tag separate from the component pins inside that installer.
+template::rtd_guest_install() {
+    local profile=$1 handoff=oem
+    local url="${GIT_RTD_SRC_URL:-https://github.com/vonschutter/RTD-Setup.git}"
+    local ref="${RTD_SETUP_REF:-rtd-split-v1}"
+    [[ $url =~ ^(https://|file:///)[A-Za-z0-9._/-]+$ && $ref =~ ^[A-Za-z0-9][A-Za-z0-9._/-]*$ ]] || return 1
+    case $profile in
+        headless) ;;
+        desktop|vdi) handoff=template ;;
+        *) return 1 ;;
+    esac
+    printf 'set -e; export GIT_TERMINAL_PROMPT=0; stage=$(mktemp -d); git clone -q --depth=1 --branch %s -- %s "$stage/setup"; bash "$stage/setup/rtd-me.sh.cmd" --profile %s --noninteractive --handoff %s; rm -rf -- "$stage"' "$ref" "$url" "$profile" "$handoff"
+}
+
 template::preseed_cfg::late_command() {
 	# Description:
 	#   Generates the late command section of a preseed configuration file for Debian-based installations.
@@ -32760,7 +32433,13 @@ template::preseed_cfg::late_command() {
 	}; fi
 
 	# write out conditional elements of the preseed file:
-	case $_role in
+	local profile=headless guest_install
+    case "${_role,,}:${_task:-${_UserServerEnvironemtSelection:-}}" in
+        vdi:*) profile=vdi ;;
+        workstation:*|desktop:*|*:*-desktop-environment|*:*-desktop) profile=desktop ;;
+    esac
+    guest_install=$(template::rtd_guest_install "$profile") || return 1
+    case $_role in
 	minecraft-server | minecraft | Minecraft | MINECRAFT | minecraft_server | Minecraft-server)
 		# Write out the preseed file:
 		cat >>${1} <<-EOF
@@ -32769,7 +32448,8 @@ template::preseed_cfg::late_command() {
 			# --------------------------------------------------- #
 			${_d_i_post_statment_ubunto_or_deb} \
 			in-target apt-get -y install ansible ; \
-			in-target /bin/bash /${_OEM_DIR:-"/opt/rtd"}/core/rtd-oem-enable-config.sh ; \
+			in-target apt-get -y install git ca-certificates || exit 1 ; \
+			in-target /bin/bash -ec '${guest_install}' || exit 1 ; \
 			in-target mkdir -p /root/.ssh ; \
 			in-target mkdir -p /home/${Preference_InitialUser}/.ssh ; \
 			in-target /bin/sh -c "echo ${Preference_ssh_pub_key} >> /root/.ssh/authorized_keys" ; \
@@ -32803,9 +32483,8 @@ template::preseed_cfg::late_command() {
 			in-target apt-get -y install qemu-system libvirt-daemon-system ; \
 			in-target apt-get -y install git ; \
 			in-target apt-get -y install ansible ; \
-			in-target git clone --depth=1 ${GIT_RTD_SRC_URL} ${_OEM_DIR:-"/opt/rtd"} ; \
-			in-target /usr/bin/chmod 755 ${_OEM_DIR:-"/opt/rtd"}/${_OEM_DIR:-"/opt/rtd"}/* ; \
-			in-target /bin/bash ${_OEM_DIR:-"/opt/rtd"}/core/rtd-oem-enable-config.sh ; \
+			in-target apt-get -y install git ca-certificates || exit 1 ; \
+			in-target /bin/bash -ec '${guest_install}' || exit 1 ; \
 			in-target mkdir -p /root/.ssh ; \
 			in-target mkdir -p /home/${Preference_InitialUser}/.ssh ; \
 			in-target /bin/sh -c "echo ${Preference_ssh_pub_key} >> /root/.ssh/authorized_keys" ; \
@@ -32843,9 +32522,8 @@ template::preseed_cfg::late_command() {
 			in-target apt-get -y install neofetch ; \
 			in-target /bin/sh -c echo "LC_ALL=${Preference_InitialLanguage}.UTF-8" >> /etc/default/locale ; \
 			in-target locale-gen en_US.UTF-8; in-target update-locale LANG=en_US.UTF-8; \
-			in-target /usr/bin/git clone --depth=1 ${GIT_RTD_SRC_URL} ${_OEM_DIR:-"/opt/rtd"} ; \
-			in-target /usr/bin/chmod 755 ${_OEM_DIR:-"/opt/rtd"}/core/rtd* ; \
-			in-target /bin/bash ${_OEM_DIR:-"/opt/rtd"}/core/rtd-oem-enable-config.sh ; \
+			in-target apt-get -y install git ca-certificates || exit 1 ; \
+			in-target /bin/bash -ec '${guest_install}' || exit 1 ; \
 			in-target mkdir -p /root/.ssh ; \
 			in-target mkdir -p /home/${Preference_InitialUser}/.ssh ; \
 			in-target /bin/sh -c "echo ${Preference_ssh_pub_key} >> /root/.ssh/authorized_keys" ; \
@@ -33004,7 +32682,10 @@ template::kickstart_cfg() {
 		KS_EPEL
 	fi
 
-	# Generate the kickstart file
+	local guest_install profile=headless
+    [[ ${_role} == workstation || ${_UserServerEnvironemtSelection:-} == *-desktop ]] && profile=desktop
+    guest_install=$(template::rtd_guest_install "$profile") || return 1
+    # Generate the kickstart file
 	case ${_role} in
 	server)
 		write_information "Selected configuration is ${_role}:${_UserServerEnvironemtSelection}"
@@ -33032,7 +32713,6 @@ template::kickstart_cfg() {
 			${_kickstart_server_environment}
 			@guest-agents
 			openssh-server
-			spice-vdagent
 			git
 			curl
 			dialog
@@ -33040,12 +32720,10 @@ template::kickstart_cfg() {
 			%end
 
 			# Post-installation Script
-			%post --interpreter=/bin/bash
+			%post --erroronfail --interpreter=/bin/bash
 			# Ensure EPEL repository and Ansible are present for automation tooling.
 			${_kickstart_post_repo_bootstrap}
-			git clone --depth 1 ${GIT_RTD_SRC_URL} ${_OEM_DIR:-"/opt/rtd"}
-			chmod 755 ${_OEM_DIR:-"/opt/rtd"}/core/rtd-oem-enable-config.sh
-			bash ${_OEM_DIR:-"/opt/rtd"}/core/rtd-oem-enable-config.sh
+			${guest_install}
 			systemctl enable sshd
 			%end
 		KS_EOF
@@ -33086,11 +32764,9 @@ template::kickstart_cfg() {
 				dialog
 			%end
 
-			%post --interpreter=/bin/bash
+			%post --erroronfail --interpreter=/bin/bash
 				${_kickstart_post_repo_bootstrap}
-				git clone --depth 1 ${GIT_RTD_SRC_URL} ${_OEM_DIR:-"/opt/rtd"}
-				chmod 755 ${_OEM_DIR:-"/opt/rtd"}/core/rtd-oem-enable-config.sh
-				bash ${_OEM_DIR:-"/opt/rtd"}/core/rtd-oem-enable-config.sh
+				${guest_install}
 				systemctl enable sshd
 				# restorecon -Rv /usr/share/wayland-sessions /usr/share/xsessions
 				${_kickstart_display_manager_enable}
@@ -33136,173 +32812,13 @@ template::rtd_me_sh_cmd() {
 	#
 	# End of Documentation
 
-	# Prefer the repository copy of rtd-me.sh.cmd so the generated artifact stays
-	# aligned with the checked-in launcher. Fall back to the embedded template if
-	# the source file is unavailable or the copy operation fails.
-	local outfile=${2}
-	local source_cmd
-
-	if [[ -z "${outfile}" ]]; then
-		write_error "template::rtd_me_sh_cmd requires an output file path."
-		return 1
-	fi
-
-	write_information "Writing out the rtd_me.sh.cmd script to ${outfile}"
-
-	source_cmd="$(find /opt -name 'rtd-me.sh.cmd' -type f 2>/dev/null | head -n 1)"
-
-	if [[ -n "${source_cmd:-}" && -f "${source_cmd}" ]]; then
-		if cp -f "${source_cmd}" "${outfile}"; then
-			write_information "Copied ${source_cmd} to ${outfile}"
-			return 0
-		fi
-		write_warning "Could not copy ${source_cmd} to ${outfile}; falling back to embedded template."
-	else
-		write_warning "No repository copy of rtd-me.sh.cmd was found; falling back to embedded template."
-	fi
-
-	cat >"${outfile}" <<'EOF'
-
-:INIT
-        @echo off
-	echo Welcome to %COMSPEC%
-	echo This is a windows script!
-	setlocal &  pushd %~dp0
-	:: %debug%
-
-:SETINGS
-	setlocal EnableDelayedExpansion
-		set "ScriptName=%~nx0"
-		set "ScriptPath=%~dp0"
-		set "_tla=%ScriptName:~0,3%"
-		set "lowercase=abcdefghijklmnopqrstuvwxyz"
-		set "uppercase=ABCDEFGHIJKLMNOPQRSTUVWXYZ"
-		set "Result="
-		for /L %%i in (0,1,2) do (
-			set "char=!_tla:~%%i,1!"
-			for /L %%j in (0,1,25) do (
-				if "!char!"=="!lowercase:~%%j,1!" set "char=!uppercase:~%%j,1!"
-			)
-			set "Result=!Result!!char!"
-		)
-		set _TLA=%Result%
-	endlocal
-	::set _TLA=%Result%
-	set _TLA=RTD
-	set TEMP=C:\%_TLA%\temp
-	set LOG_DIR=C:\%_TLA%\log
-	set CACHE_DIR=C:\%_TLA%\cache
-	set CORE_DIR=C:\%_TLA%\core
-	set _STAGE2LOC=https://raw.githubusercontent.com/vonschutter/RTD-Setup/main/core/
-	set _STAGE2FILE=rtd-oem-windows-setup-splash.ps1
-
-	md %TEMP%
-	md %LOG_DIR%
-        md %CACHE_DIR%
-	md %CORE_DIR%
-
-	@title "Stage 2 file is located at: %_STAGE2LOC%\%_STAGE2FILE%"
-
-        set >>%LOG_DIR%\%_TLA%.log
-        ver >>%LOG_DIR%\%_TLA%.log
-
-:GetInterestingThigsToDoOnThisSystem
-	:: DOS Based versions of Windows:
-	ver | find "4.0" > nul && goto CMD1 	rem Windows 95
-	ver | find "4.10" > nul && goto CMD1    rem Windows 98
-	ver | find "4.90" > nul && goto CMD1	rem Windows ME
-
-	:: Windows 32 and 64 Bit versions:
-	ver | find "NT 4.0" > nul && call :CMD1 Windows NT 4.0
-	ver | find "5.0" > nul && call :CMD1 Windows 2000
-	ver | find "5.1" > nul && call :CMD1 Windows XP
-	ver | find "5.2" > nul && call :CMD1 Windows XP 64 Bit
-	ver | find "6.0" > nul && call :DispErr Vista is not supported!!!
-	ver | find "6.1" > nul && call :PS1 Windows 7
-	ver | find "6.2" > nul && call :PS2 Windows 8
-	ver | find "6.3" > nul && call :PS2 Windows 8
-	ver | find "6.3" > nul && call :PS2 Windows 8
-	ver | find "10.0" > nul && call :PS2 Windows 10 or newer
-
-	:: Windows Server OS Versions:
-	ver | find "NT 6.2" > nul && call :PS2 Windows Server 2012
-	ver | find "NT 6.3" > nul && call :PS2 Windows Server 2012 R2
-	ver | find "NT 10.0" > nul && call :PS2 Windows Server 2016 and up...
-
-goto end
-
-
-:PS1
-	@title Found %* 
-	echo Please wait...
-	if exist A:\autounattend.xml copy /y A:\*.* %CORE_DIR%\
-
-	if exist %CORE_DIR%\%_STAGE2FILE% (
-		echo File found locally...
-		powershell -ExecutionPolicy UnRestricted -File %CORE_DIR%\%_STAGE2FILE% -AutoStart
-		) else (
-		echo Fetching %_STAGE2FILE% from the internet...
-		powershell -Command "$stage2Url='%_STAGE2LOC%/%_STAGE2FILE%?rtd_cache_bust=' + [DateTime]::UtcNow.Ticks; (New-Object Net.WebClient).DownloadFile($stage2Url, '%CACHE_DIR%\%_STAGE2FILE%')"
-		powershell -ExecutionPolicy UnRestricted -File %CACHE_DIR%\%_STAGE2FILE% -AutoStart
-	)
-
-goto end
-
-
-:PS2
-	echo Found %*
-	if exist A:\autounattend.xml copy /y A:\*.* %CORE_DIR%\
-	if exist %CORE_DIR%\%_STAGE2FILE% (
-		@title "CMD: %_STAGE2FILE%File found locally..."
-		powershell -ExecutionPolicy UnRestricted -File %CORE_DIR%\%_STAGE2FILE% -AutoStart
-		) else (
-		@title "CMD: Fetching %_STAGE2FILE% from the internet..."
-		powershell -Command "[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; $stage2Url='%_STAGE2LOC%/%_STAGE2FILE%?rtd_cache_bust=' + [DateTime]::UtcNow.Ticks; Invoke-WebRequest -Uri $stage2Url -Headers @{'Cache-Control'='no-cache, no-store';'Pragma'='no-cache'} -OutFile '%CACHE_DIR%\%_STAGE2FILE%'"
-		powershell -ExecutionPolicy UnRestricted -File %CACHE_DIR%\%_STAGE2FILE% -AutoStart
-	)
-
-	if "%_STAGE2FILE%"=="rtd-oem-windows-setup-splash.ps1" goto end
-
-	powershell -Command "iwr -useb https://raw.githubusercontent.com/ChrisTitusTech/winutil/main/winutil.ps1 | iex"
-	:: if exist %CORE_DIR%\_Chris-Titus-Post-Windows-Install-App.ps1 (
-	:: 	@title "CMD: _Chris-Titus-Post-Windows-Install-App.ps1 File found locally..."
-	:: 	powershell -ExecutionPolicy UnRestricted -File %CORE_DIR%\_Chris-Titus-Post-Windows-Install-App.ps1
-	:: 	) else (
-	:: 	@title "CMD: Fetching _Chris-Titus-Post-Windows-Install-App.ps1 from the internet..."
-	:: 	powershell -Command "iwr -useb https://raw.githubusercontent.com/ChrisTitusTech/winutil/main/winutil.ps1 | iex"
-	:: )
-goto end
-
-:CMD1
-	:: Pre windows 7 instruction go here (except vista)...
-	:: Windows NT, XP, and 2000 etc. do not have powershell and must find a different way to
-	:: fetch a script over the internet and execute it.
-
-	echo Detected %* ...
-	echo executing PRE Windows 7 instructions...
-	:: Assuming wget is in the path...
-	wget -O %TEMP%\%_STAGE2FILE% %_STAGE2LOC%/%_STAGE2FILE%
-	powershell -ExecutionPolicy UnRestricted -File %TEMP%\%_STAGE2FILE%
-
-goto end
-
-:DispErr
-	set _ERRMSG=%*
-	@title %0 -- !!%_ERRMSG%!!
-
-	echo.
-	echo.
-	echo        %_ERRMSG%
-	echo        Presently I know what to do for Linux, and Windows 7 and beyond...
-	echo        If you are seeing this message it means you are running an unsupported version of Windows.
-	echo        Please reach out to the author of this script and let them know you would like support
-	pause
-goto end
-
-:end
-EOF
-
-	return 0
+    local source_cmd="${RTD_INSTALLER:-${_OEM_DIR:-/opt/rtd}/rtd-me.sh.cmd}"
+    [[ ${1:-} == --write && -n ${2:-} ]] || return 1
+    if [[ ! -s $source_cmd ]]; then
+        write_error "Missing release installer: $source_cmd. Set RTD_INSTALLER or repair RTD."
+        return 1
+    fi
+    cp -f -- "$source_cmd" "$2"
 }
 
 template::config_menu_cmd() {
@@ -33369,7 +32885,7 @@ template::config_menu_cmd() {
 ::
 :: Background: This script is shared in the hopes that someone will find it useful. To encourage sharing changes
 :: 		 back to the source this script is released under the GPL v3. (see source location for details)
-::		 https://github.com/vonschutter/RTD-Setup/raw/master/LICENSE.md
+::		 https://github.com/vonschutter/RTD-Setup/raw/main/LICENSE.md
 ::
 ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
 ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
@@ -33892,7 +33408,9 @@ exec >>/var/log/rtd/rtd-install-bootstrap.log 2>&1
 cat >/etc/rtd-bootstrap.conf <<'RTD_BOOTSTRAP_CONFIG'
 RTD_STAGE_HEAD
 	printf 'RTD_BOOTSTRAP_GIT_URL=%q\n' "${GIT_RTD_SRC_URL}"
-	printf 'RTD_BOOTSTRAP_DIR=%q\n' "${_OEM_DIR:-/opt/rtd}"
+	printf 'RTD_BOOTSTRAP_REF=%q\n' "${RTD_SETUP_REF:-rtd-split-v1}"
+    printf 'RTD_BOOTSTRAP_PROFILE=%q\n' "${3:-vdi}"
+    printf 'RTD_BOOTSTRAP_DIR=%q\n' "${_OEM_DIR:-/opt/rtd}"
 	printf 'RTD_BOOTSTRAP_NON_OSS=%q\n' "${1:-}"
 	printf 'RTD_BOOTSTRAP_PACKMAN=%q\n' "${2:-}"
 	cat <<'RTD_STAGE_BODY'
@@ -33906,9 +33424,10 @@ export RTD_NONINTERACTIVE=1 DEBIAN_FRONTEND=noninteractive GIT_TERMINAL_PROMPT=0
 export TERM="${TERM:-dumb}"
 exec >>/var/log/rtd/rtd-install-bootstrap.log 2>&1
 echo "$(date -Is): Starting installed-system RTD bootstrap"
+RTD_BOOTSTRAP_DIR="$RTD_BOOTSTRAP_DIR.setup"
 stage=''
 trap 'if [[ -n "$stage" ]]; then rm -rf -- "$stage"; fi' EXIT
-if [[ ! -f "$RTD_BOOTSTRAP_DIR/core/rtd-oem-enable-config.sh" ]]; then
+if [[ ! -f "$RTD_BOOTSTRAP_DIR/rtd-me.sh.cmd" ]]; then
     if [[ -e "$RTD_BOOTSTRAP_DIR" ]]; then
         echo "ERROR: Refusing to overwrite incomplete RTD directory: $RTD_BOOTSTRAP_DIR" >&2
         exit 1
@@ -33917,13 +33436,13 @@ if [[ ! -f "$RTD_BOOTSTRAP_DIR/core/rtd-oem-enable-config.sh" ]]; then
     stage=$(mktemp -d "$(dirname "$RTD_BOOTSTRAP_DIR")/.rtd-bootstrap.XXXXXX")
     for attempt in 1 2 3 4 5; do
         echo "RTD clone attempt $attempt"
-        if timeout 180 git clone --depth=1 "$RTD_BOOTSTRAP_GIT_URL" "$stage/checkout"; then
+        if timeout 180 git clone --depth=1 --branch "$RTD_BOOTSTRAP_REF" -- "$RTD_BOOTSTRAP_GIT_URL" "$stage/checkout"; then
             break
         fi
         rm -rf -- "$stage/checkout"
         sleep 10
     done
-    test -f "$stage/checkout/core/rtd-oem-enable-config.sh"
+    test -f "$stage/checkout/rtd-me.sh.cmd"
     mv -- "$stage/checkout" "$RTD_BOOTSTRAP_DIR"
 fi
 # Optional repositories are configured only once installed-system DNS is active.
@@ -33933,8 +33452,10 @@ fi
 if [[ -n "$RTD_BOOTSTRAP_PACKMAN" && ! -f /etc/zypp/repos.d/packman.repo ]]; then
     zypper --non-interactive ar -cfp 90 "$RTD_BOOTSTRAP_PACKMAN" packman || echo 'WARNING: Could not add Packman repository'
 fi
-bash "$RTD_BOOTSTRAP_DIR/core/rtd-oem-enable-config.sh"
-test -f /var/lib/rtd/template-autofinalize
+handoff=template
+if [[ $RTD_BOOTSTRAP_PROFILE == headless ]]; then handoff=oem; fi
+bash "$RTD_BOOTSTRAP_DIR/rtd-me.sh.cmd" --profile "$RTD_BOOTSTRAP_PROFILE" --noninteractive --handoff "$handoff"
+if [[ $handoff == template ]]; then test -f /var/lib/rtd/template-autofinalize; fi
 touch /var/lib/rtd/bootstrap-complete
 echo "$(date -Is): RTD bootstrap completed; starting the desktop configuration stage"
 RTD_BOOTSTRAP_SCRIPT
@@ -34037,8 +33558,17 @@ template::AutoYast_xml() {
 			;;
 	esac
 
-	local bootstrap_source
-	bootstrap_source=$(template::suse_bootstrap_stage "$non_oss_repo" "$packman_repo") || return 1
+	local bootstrap_source guest_profile=vdi target=graphical login_settings="" gui_packages=""
+    local pattern="${_UserDesktopEnvironmentSelection:-gnome}"
+    if [[ ${_role:-} == server ]]; then
+        guest_profile=headless
+        target=multi-user
+        pattern=minimal_base
+    else
+        login_settings="<login_settings><autologin_user>${Preference_InitialUser:-tangarora}</autologin_user><password_less_login config:type=\"boolean\">true</password_less_login></login_settings>"
+        gui_packages="<package>spice-vdagent</package><package>yast2-firstboot</package><package>xorg-x11-server</package><package>pkexec</package><package>zenity</package><package>xhost</package>"
+    fi
+    bootstrap_source=$(template::suse_bootstrap_stage "$non_oss_repo" "$packman_repo" "$guest_profile") || return 1
 
 	cat >>${_autoyast_filename} <<-AUTOYAST_EOF
 		<?xml version="1.0"?>
@@ -34079,7 +33609,7 @@ template::AutoYast_xml() {
 		<software>
 			<install_recommended config:type="boolean">true</install_recommended>
 			<patterns config:type="list">
-			<pattern>${_UserDesktopEnvironmentSelection}</pattern>
+			<pattern>${pattern}</pattern>
 			</patterns>
 
 			<packages config:type="list">
@@ -34087,21 +33617,17 @@ template::AutoYast_xml() {
 			<package>curl</package>
 			<package>dialog</package>
 			<package>vim</package>
-			<package>spice-vdagent</package>
 			<package>git</package>
+			<package>python3</package>
+			${gui_packages}
 			<package>openssh-server</package>
 			<package>sudo</package>
 			<package>gzip</package>
-			<package>yast2-firstboot</package>
-			<package>xorg-x11-server</package>
 			<package>ansible</package>
-			<package>pkexec</package>
 			<package>zip</package>
-			<package>zenity</package>
 			<package>acpi</package>
 			<package>pciutils</package>
 			<package>jq</package>
-			<package>xhost</package>
 			<package>rsync</package>
 			</packages>
 
@@ -34143,13 +33669,10 @@ template::AutoYast_xml() {
 			<timezone>Europe/Berlin</timezone>
 		</timezone>
 
-		<login_settings>
-			<autologin_user>${Preference_InitialUser:-"tangarora"}</autologin_user>
-			<password_less_login config:type="boolean">true</password_less_login>
-		</login_settings>
+		${login_settings}
 
 		<services-manager>
-			<default_target>graphical</default_target>
+			<default_target>${target}</default_target>
 			<services>
 			<enable config:type="list">
 				<service>sshd</service>
@@ -34282,9 +33805,10 @@ template::Agama_json() {
 			;;
 	esac
 
-	local oem_dir="${_OEM_DIR:-/opt/rtd}"
-	local git_src="${GIT_RTD_SRC_URL:-https://github.com/rivertech-division/RTD-Setup.git}"
-
+	local guest_profile=vdi guest_bootstrap
+    [[ ${_role:-} == server ]] && guest_profile=headless
+    guest_bootstrap=$(template::suse_bootstrap_stage "$non_oss_repo" "$packman_repo" "$guest_profile") || return 1
+    PREF_PROFILE="$guest_profile" PREF_BOOTSTRAP="$guest_bootstrap" \
 	PREF_ENC="${pref_enc}" \
 	PREF_INIT_PASS="${init_pass}" \
 	PREF_INIT_USER="${init_user}" \
@@ -34293,8 +33817,8 @@ template::Agama_json() {
 	PREF_PRODUCT="${product}" \
 	PREF_PACKMAN="${packman_repo}" \
 	PREF_NONOSS="${non_oss_repo}" \
-	PREF_OEM_DIR="${oem_dir}" \
-	PREF_GIT_SRC="${git_src}" \
+
+
 	PREF_OUTPUT="${output_file}" \
 	"${python_bin}" - <<'PY' || return 1
 import json
@@ -34311,8 +33835,6 @@ desktop_pattern = os.environ.get("PREF_DESKTOP", "gnome_x11")
 product = os.environ.get("PREF_PRODUCT", "Leap")
 packman_repo = os.environ.get("PREF_PACKMAN", "")
 non_oss_repo = os.environ.get("PREF_NONOSS", "")
-oem_dir = os.environ.get("PREF_OEM_DIR", "/opt/rtd")
-git_src = os.environ.get("PREF_GIT_SRC", "https://github.com/vonschutter/RTD-Setup.git")
 
 enc_password = None
 if enc_xml:
@@ -34320,26 +33842,7 @@ if enc_xml:
     if match:
         enc_password = match.group(1)
 
-script_lines = [
-    "#!/bin/bash",
-    f"git clone {git_src} {oem_dir}",
-    f"chmod 755 {oem_dir}/core/rtd-oem-enable-config.sh",
-    f"{oem_dir}/core/rtd-oem-enable-config.sh",
-    f"cp *.json {oem_dir}/",
-]
-if non_oss_repo:
-    script_lines.append(f"zypper ar -cfp 85 {non_oss_repo} non-oss")
-if packman_repo:
-    script_lines.append(f"zypper ar -cfp 90 {packman_repo} packman")
-if non_oss_repo or packman_repo:
-    script_lines.append("zypper --gpg-auto-import-keys refresh")
-script_lines.extend([
-    "zypper in -y ansible",
-    "zypper in -y yad",
-    "reboot"
-])
-
-script_content = "\n".join(script_lines)
+script_content = os.environ["PREF_BOOTSTRAP"] + "\n"
 
 storage_proposal = {
     "confirm": False,
@@ -34442,14 +33945,18 @@ data = {
     }
 }
 
+if os.environ["PREF_PROFILE"] == "headless":
+    data.pop("login_settings")
+    data["services"]["default_target"] = "multi-user"
+    data["software"]["patterns"] = ["minimal_base"]
+    data["software"]["packages"] = ["git", "curl", "python3", "sudo", "openssh-server", "dialog"]
 with open(output_path, "w", encoding="utf-8") as f:
     json.dump(data, f, indent=4)
     f.write("\n")
 PY
 
 	system::log_item "Agama JSON profile generated at: ${_agama_filename}"
-	system::log_item "Contents of ${_agama_filename}:"
-	cat "${_agama_filename}"
+
 	return 0
 }
 
@@ -34556,7 +34063,12 @@ template::cloud_config() {
 	system::log_item "Server App: ${server_app:-"None"}"
 	if [[ -n $pre_config ]] ; then { role=$pre_config ; system::log_item "Pre-Config: ${pre_config}" ; } ; fi
 	system::log_item "VM Name: $vm_name"
-	local cloud_hostname="${vm_hostname:-$vm_name}"
+	local guest_profile=headless guest_install
+    if [[ $role == VDI ]]; then guest_profile=vdi
+    elif [[ $role == workstation || $role == desktop || $server_app == *-desktop ]]; then guest_profile=desktop
+    fi
+    guest_install=$(template::rtd_guest_install "$guest_profile") || return 1
+    local cloud_hostname="${vm_hostname:-$vm_name}"
 	[[ -z "$cloud_hostname" ]] && cloud_hostname="${vm_name:-$(hostname)}"
 	local ubuntu_keyboard_layout="${Preference_InitialKeyboardLayout:-us}"
 	case "${ubuntu_keyboard_layout}" in
@@ -34638,14 +34150,11 @@ common_vdi_post_config=$(cat <<EOF
 
         # Configure first-login OEM setup directly; rtd-oem-enable-config.sh also refreshes these settings after clone.
         - ${in_target} /bin/bash -c 'mkdir -p /etc/xdg/autostart /etc/sddm.conf.d /etc/lightdm/lightdm.conf.d /etc/gdm3 /etc/systemd/system/getty@tty1.service.d ; exit 0'
-        - ${in_target} /bin/bash -c 'printf "%s\n" "[Desktop Entry]" "Type=Application" "Exec=/usr/bin/xterm -fa Monospace -fs 12 -e sudo -n --preserve-env=DISPLAY,DBUS_SESSION_BUS_ADDRESS,XAUTHORITY,XDG_RUNTIME_DIR,XDG_DATA_DIRS,WAYLAND_DISPLAY -H bash ${_OEM_DIR:-"/opt/rtd"}/core/rtd-oem-linux-config.sh" "Terminal=false" "Hidden=false" "X-GNOME-Autostart-enabled=true" "Name=OEM Run" "Comment=OEM Setup" > /etc/xdg/autostart/oem-run.desktop ; exit 0'
 ${vdi_dm_autologin_config}
         - ${in_target} /bin/bash -c 'printf "%s\n" "[Service]" "ExecStart=" "ExecStart=-/sbin/agetty --noissue --autologin ${Preference_InitialUser} %I \\\$TERM" "Type=idle" > /etc/systemd/system/getty@tty1.service.d/override.conf ; exit 0'
 
         # Clone RTD Setup & Execute OEM Config
-        - ${in_target} /bin/bash -c 'rm -rf /tmp/rtd-setup-clone ; for i in {1..5}; do git clone --depth=1 ${GIT_RTD_SRC_URL} /tmp/rtd-setup-clone && break || { echo "RTD clone failed on attempt \$i, retrying..." ; rm -rf /tmp/rtd-setup-clone ; sleep 10; }; done ; test -f /tmp/rtd-setup-clone/core/rtd-oem-enable-config.sh'
-        - ${in_target} /bin/bash -c 'rm -rf ${_OEM_DIR:-"/opt/rtd"} ; mkdir -p ${_OEM_DIR:-"/opt/rtd"} ; cp -a /tmp/rtd-setup-clone/. ${_OEM_DIR:-"/opt/rtd"}/ ; chmod 755 ${_OEM_DIR:-"/opt/rtd"}/core/rtd-oem-enable-config.sh ${_OEM_DIR:-"/opt/rtd"}/core/rtd-oem-linux-config.sh ${_OEM_DIR:-"/opt/rtd"}/core/rtd-vm-template-finalize-linux.sh ; exit 0'
-        - ${in_target} /bin/bash -c 'bash ${_OEM_DIR:-"/opt/rtd"}/core/rtd-oem-enable-config.sh'
+        - ${in_target} /bin/bash -ec '${guest_install}'
 EOF
 )
 
@@ -34705,7 +34214,7 @@ autoinstall:
         - byobu
         - vim
         - jq
-        - spice-vdagent
+        - ca-certificates
 EOF
 	# -----------------------------------------------------------------------------------------
 	# End COMMON section to the cloud config file
@@ -34861,10 +34370,8 @@ cat >>${user_data_file} <<EOF
         - ${server_app}
     late-commands:
         - echo "******************* ${server_app} Config ********************"
-        - ${in_target} /bin/bash -c 'mkdir -p ${_OEM_DIR:-"/opt/rtd"} ; exit 0'
-        - ${in_target} /bin/bash -c 'git clone --depth=1 ${GIT_RTD_SRC_URL} ${_OEM_DIR:-"/opt/rtd"} ; exit 0'
         - ${in_target} /bin/bash -c 'apt-get -y install ${server_app} ; exit 0'
-        - ${in_target} /bin/bash -c '${_OEM_DIR:-"/opt/rtd"}/core/rtd-oem-enable-config.sh'
+        - ${in_target} /bin/bash -ec '${guest_install}'
 ${common_cleanup_config}
 EOF
 		# -----------------------------------------------------------------------------------------
@@ -34879,9 +34386,7 @@ cat >>${user_data_file} <<EOF
     late-commands:
         - echo "******************* ${server_app} Default Config ********************"
         - ${in_target} /bin/bash -c 'apt-get -y install ${server_app}'
-        - ${in_target} /bin/bash -c 'mkdir -p ${_OEM_DIR:-"/opt/rtd"} ; exit 0'
-        - ${in_target} /bin/bash -c 'git clone --depth=1 ${GIT_RTD_SRC_URL} ${_OEM_DIR:-"/opt/rtd"} ; exit 0'
-        - ${in_target} /bin/bash -c '${_OEM_DIR:-"/opt/rtd"}/core/rtd-oem-enable-config.sh'
+        - ${in_target} /bin/bash -ec '${guest_install}'
 ${common_cleanup_config}
 EOF
 	# -----------------------------------------------------------------------------------------
@@ -34903,9 +34408,7 @@ cat >>${user_data_file} <<EOF
         - echo "******************* ${role} Config ********************"
 
         # Clone RTD Setup & Execute OEM Config
-        - ${in_target} /bin/bash -c 'mkdir -p ${_OEM_DIR:-"/opt/rtd"} ; exit 0'
-        - ${in_target} /bin/bash -c 'git clone --depth=1 ${GIT_RTD_SRC_URL} ${_OEM_DIR:-"/opt/rtd"} ; exit 0'
-        - ${in_target} /bin/bash -c '${_OEM_DIR:-"/opt/rtd"}/core/rtd-oem-enable-config.sh'
+        - ${in_target} /bin/bash -ec '${guest_install}'
 
         # Setup Minecraft Server and autologin to the console and launch the server
         - mkdir -p /target/etc/systemd/system/getty@tty1.service.d
@@ -34931,9 +34434,7 @@ ${common_vdi_pre_config}
     late-commands:
         - echo "******************* ${server_app} Config ********************"
         - ${in_target} apt-get install ${server_app:-"openssh-server"}
-        - ${in_target} /bin/bash -c 'mkdir -p ${_OEM_DIR:-"/opt/rtd"} ; exit 0'
-        - ${in_target} /bin/bash -c 'git clone --depth=1 ${GIT_RTD_SRC_URL} ${_OEM_DIR:-"/opt/rtd"} ; exit 0'
-        - ${in_target} /bin/bash -c '${_OEM_DIR:-"/opt/rtd"}/core/rtd-oem-enable-config.sh'
+        - ${in_target} /bin/bash -ec '${guest_install}'
 ${common_cleanup_config}
 EOF
 	# -----------------------------------------------------------------------------------------

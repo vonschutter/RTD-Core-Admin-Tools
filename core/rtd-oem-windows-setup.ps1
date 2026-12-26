@@ -8,7 +8,7 @@
 # :: Author:			RTD Team
 # :: Version: 			1.0
 # ::
-# :: 	This Script Source:	https://github.com/vonschutter/RTD-Setup
+# :: 	This Script Source:	https://github.com/vonschutter/RTD-Core-Admin-Tools
 # ::
 # :: Purpose: 	The purpose of the script is to:
 # ::		- Configure a fresh Windows VM, VDI, or workstation for RTD use.
@@ -41,7 +41,7 @@
 # ::
 # :: Background: This script is shared in the hopes that someone will find it useful. To encourage sharing changes
 # :: 		 back to the source this script is released under the GPL v3. (see source location for details)
-# ::		 https://github.com/vonschutter/RTD-Setup/raw/master/LICENSE.md
+# ::		 https://github.com/vonschutter/RTD-Core-Admin-Tools/raw/main/LICENSE.md
 # ::
 # ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
 # ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
@@ -97,7 +97,7 @@ $Script:WarningCount = 0
 $Script:SysprepResealStarted = $false
 $Script:VirtualizationPlatform = $null
 $Script:WindowsIdentity = $null
-$Script:WallpaperUrl = "https://raw.githubusercontent.com/vonschutter/RTD-Setup/main/wallpaper/Wayland.jpg"
+$Script:WallpaperUrl = "https://raw.githubusercontent.com/vonschutter/RTD-Desktop-Admin-Tools/main/wallpaper/Wayland.jpg"
 $Script:DodSecureDefaultsUrl = "https://raw.githubusercontent.com/simeononsecurity/Windows-Optimize-Harden-Debloat/refs/heads/master/sos-optimize-windows.ps1"
 $Script:DefaultUserHiveName = "RTD_DefaultUser"
 $Script:DefaultUserHiveRoot = "Registry::HKEY_USERS\$($Script:DefaultUserHiveName)"

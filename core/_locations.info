@@ -27,7 +27,8 @@
 GIT_Profile=${GIT_Profile:=vonschutter}
 GIT_Theme_URL="https://github.com/${GIT_Profile}/RTD-Themes.git"
 GIT_RTD_SETUP_BASE_URL="https://github.com/${GIT_Profile}/RTD-Setup/"
-GIT_RTD_SRC_URL="https://github.com/${GIT_Profile}/RTD-Setup.git"
+GIT_RTD_SRC_URL="${GIT_RTD_SRC_URL:-https://github.com/${GIT_Profile}/RTD-Setup.git}"
+GIT_RTD_CORE_URL="${GIT_RTD_CORE_URL:-https://github.com/${GIT_Profile}/RTD-Core-Admin-Tools.git}"
 
 #::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
 # Location of files and directories.
@@ -73,7 +74,7 @@ _OEM_TIME_ZONE="Etc/UTC"                         # Default time zone for CloudCo
 # Location of where to store completed software productivity bundles installed and where to find software 
 # productivity bundles that are available for install. 
 completed_bundles_list="${_CONFIG_DIR}/completed-bundles.info"
-available_bundles_list="${_OEM_DIR}/core/_rtd_recipes.info"
+available_bundles_list="${_OEM_DIR}/core/_rtd_recipies.info"
 
 #::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
 # Location of where to find the latest oracle java jre. This may change over time, this is a configurable item here. 
@@ -254,116 +255,8 @@ _DEFAULT_REDHAT_VER="10"
 #::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
 # Define launcher data:
 # The RTD launcher generator reads the key/value blocks below to build .desktop files.
-# Format:
-#   file_base=<unique desktop filename base>
-#   name=<menu display name>
-#   comment=<tooltip/description>
-#   module_dir=<module directory under ${_MODS_DIR}>
-#   script=<executable relative to module_dir>
-#   icon=<icon relative to module_dir>
-#   terminal=<true|false>
-# Separate launcher entries with a blank line. Lines starting with # are ignored.
+# Per-module *tools.json descriptors are read by core/rtd_install.py.
 
-read -r -d '' LAUNCHER_DATA <<'EOF'
-# RTD Simple System Support Tool
-file_base=rtd
-name=RTD
-comment=RTD Simple System Support Tool
-module_dir=simple-support-tool.mod
-script=rtd-simple-support-tool
-icon=Media_files/sys2.ico
-terminal=true
-
-# RTD User Backup Tool
-file_base=rtd-user-bakup
-name=RTD-Backup
-comment=RTD User home Backup Tool
-module_dir=system-user-backup.mod
-script=rtd-oem-backup-linux-config
-icon=Media_files/sys0.ico
-terminal=true
-
-# Minecraft Server Manager
-file_base=rtd-minercraft-server
-name=Minecraft-Server
-comment=Automatically download and start a Minecraft Server here now!
-module_dir=minecraft-server-manager.mod
-script=rtd-minecraft-server
-icon=Media_files/sys5.ico
-terminal=true
-
-# Theme Studio
-file_base=rtd-theme-studio
-name=RTD Theme Studio
-comment=Browse, install, customize, and recover GNOME desktop themes
-module_dir=Theme-Studio
-script=rtd-theme-studio
-icon=Media_files/preview.png
-terminal=false
-
-# macOS KVM GUI
-file_base=rtd-macos-kvm-gui
-name=RTD macOS KVM
-comment=Prepare macOS recovery media and KVM/libvirt virtual machines with a guided interface
-module_dir=macos-kvm.mod
-script=rtd-macos-kvm-gui
-icon=Media_files/macos-kvm-gui-banner.png
-terminal=false
-
-# OEM GNOME Tweaks
-file_base=rtd-oem-tweaks
-name=RTD OEM Tweaks
-comment=Configure GNOME OEM tweaks with stateful toggles.
-module_dir=rtd-oem-tweaks.mod
-script=rtd-oem-tweaks
-icon=../../media_files/sys0.ico
-terminal=false
-
-# Software Bundle Manager
-file_base=rtd-software-bundle-manager
-name=RTD Software Bundle Manager
-comment=Add and remove bundles of software by task to your computer.
-module_dir=oem-bundle-manager.mod
-script=rtd-oem-bundle-manager
-icon=image/software.ico
-terminal=true
-
-# Hardware Information Viewer
-file_base=rtd-hardware-information
-name=RTD Hardware Information Viewer
-comment=View detailed hardware information about this computer.
-module_dir=system-hardware-information.mod
-script=rtd-system-hardware-information
-icon=image/system-information-icon-3.png
-terminal=false
-
-# OEM App Runner
-file_base=rtd-app-runner
-name=RTD OEM Special App Runner
-comment=Run Specialized OEM Applications safely and reliably.
-module_dir=oem-app-runner.mod
-script=rtd-oem-app-runner
-icon=image/App-launcher.jpg
-terminal=true
-
-# Steam World of Tanks Utility
-file_base=rtd-steam-world-of-tanks-utility
-name=World of Tanks Utility
-comment=Manage World of Tanks Steam replays, Steam setup, and GE-Proton versions.
-module_dir=steam-world-of-tanks-utility.mod
-script=rtd-steam-world-of-tanks-utility
-icon=media_files/swot-sideimg.png
-terminal=false
-
-# Steam World of Warships Utility
-file_base=rtd-steam-world-of-warships-utility
-name=World of Warships Utility
-comment=Manage World of Warships Steam replays, Steam setup, and GE-Proton versions.
-module_dir=steam-world-of-warships-utility.mod
-script=rtd-steam-world-of-warships-utility
-icon=media_files/swow-sideimg.png
-terminal=false
-EOF
 
 
 #::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::

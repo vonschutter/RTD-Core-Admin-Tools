@@ -57,5 +57,5 @@ rtd-security-tool
 ## Notes
 
 - Most actions require root privileges; expect elevation prompts depending on system policy.
-- `_rtd_library` is plain Bash and publicly auditable in the RTD-Setup repository.
+- `_rtd_library` is plain Bash and publicly auditable in the RTD-Core-Admin-Tools repository.
 - Logging/output follows RTD helper conventions when available.

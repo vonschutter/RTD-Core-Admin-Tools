@@ -33,19 +33,19 @@ The script can be run without installing the full repository. It bootstraps `_rt
 Using `curl`:
 
 ```bash
-bash <(curl -fsSL https://raw.githubusercontent.com/vonschutter/RTD-Setup/main/modules/system-user-backup.mod/rtd-oem-backup-linux-config)
+bash <(curl -fsSL https://raw.githubusercontent.com/vonschutter/RTD-Core-Admin-Tools/main/modules/system-user-backup.mod/rtd-oem-backup-linux-config)
 ```
 
 Using `wget`:
 
 ```bash
-bash <(wget -qO- https://raw.githubusercontent.com/vonschutter/RTD-Setup/main/modules/system-user-backup.mod/rtd-oem-backup-linux-config)
+bash <(wget -qO- https://raw.githubusercontent.com/vonschutter/RTD-Core-Admin-Tools/main/modules/system-user-backup.mod/rtd-oem-backup-linux-config)
 ```
 
 Download first, then run:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/vonschutter/RTD-Setup/main/modules/system-user-backup.mod/rtd-oem-backup-linux-config -o /tmp/rtd-oem-backup-linux-config
+curl -fsSL https://raw.githubusercontent.com/vonschutter/RTD-Core-Admin-Tools/main/modules/system-user-backup.mod/rtd-oem-backup-linux-config -o /tmp/rtd-oem-backup-linux-config
 bash /tmp/rtd-oem-backup-linux-config
 ```
 

@@ -12,7 +12,7 @@ Launch and watch a dedicated Java Minecraft server with one command. The manager
 rtd-minecraft-server
 
 # or run standalone
-wget https://github.com/vonschutter/RTD-Setup/raw/main/modules/minecraft-server-manager.mod/rtd-minecraft-server -O ~/rtd-minecraft-server
+wget https://github.com/vonschutter/RTD-Core-Admin-Tools/raw/main/modules/minecraft-server-manager.mod/rtd-minecraft-server -O ~/rtd-minecraft-server
 chmod +x ~/rtd-minecraft-server && ~/rtd-minecraft-server
 
 # prompt to pull the latest server jar before starting

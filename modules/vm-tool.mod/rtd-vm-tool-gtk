@@ -48,8 +48,8 @@ vmtoolgtk::find_tui_script() {
 	for candidate in \
 		"${script_dir}/rtd-vm-tool" \
 		"/opt/rtd/modules/vm-tool.mod/rtd-vm-tool" \
-		"${HOME:-}/GIT/RTD-Setup/modules/vm-tool.mod/rtd-vm-tool" \
-		"${HOME:-}/RTD-Setup/modules/vm-tool.mod/rtd-vm-tool"
+		"${HOME:-}/GIT/RTD-Core-Admin-Tools/modules/vm-tool.mod/rtd-vm-tool" \
+		"${HOME:-}/RTD-Core-Admin-Tools/modules/vm-tool.mod/rtd-vm-tool"
 	do
 		if [[ -r "${candidate}" ]]; then
 			printf '%s\n' "${candidate}"

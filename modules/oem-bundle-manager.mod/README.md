@@ -52,14 +52,14 @@ wget https://github.com/vonschutter/RTD-Setup/raw/main/rtd-me.sh.cmd && bash ./r
 It may also be possible to download the script and run it directly because it attempts to satisfy its own dependencies when required:
 
 ```bash
-wget https://raw.githubusercontent.com/vonschutter/RTD-Setup/main/modules/oem-bundle-manager.mod/rtd-oem-bundle-manager
+wget https://raw.githubusercontent.com/vonschutter/RTD-Core-Admin-Tools/main/modules/oem-bundle-manager.mod/rtd-oem-bundle-manager
 chmod +x rtd-oem-bundle-manager
 ./rtd-oem-bundle-manager
 ```
 
 Alternatively, try using the direct download link:
 
-[Direct Download Link](https://raw.githubusercontent.com/vonschutter/RTD-Setup/main/modules/oem-bundle-manager.mod/rtd-oem-bundle-manager)
+[Direct Download Link](https://raw.githubusercontent.com/vonschutter/RTD-Core-Admin-Tools/main/modules/oem-bundle-manager.mod/rtd-oem-bundle-manager)
 
 ## Questions and comments
 

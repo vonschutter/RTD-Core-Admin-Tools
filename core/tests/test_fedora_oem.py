@@ -112,7 +112,7 @@ grubby() { echo "$*"; return "$TOOL_RESULT"; }
             target = Path(directory) / 'ks.cfg'
             result = subprocess.run(
                 ['bash', '-c', 'write_information() { :; }\n' +
-                 library_function('template::kickstart_cfg') +
+                 library_function('template::rtd_guest_install') + library_function('template::kickstart_cfg') +
                  '\ntemplate::kickstart_cfg "$_ks_file"'],
                 capture_output=True, text=True,
                 env={**os.environ, '_ks_file': str(target), '_role': 'workstation'},

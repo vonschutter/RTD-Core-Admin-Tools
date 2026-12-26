@@ -45,6 +45,19 @@ class SuseBootstrapTests(unittest.TestCase):
             self.assertIn('yast2-firstboot', packages)
             self.assertIn('xorg-x11-server', packages)
 
+    def test_server_installs_core_without_desktop_autologin(self):
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / "autoyast.xml"
+            source = library_function("template::suse_bootstrap_stage") + library_function("template::AutoYast_xml")
+            subprocess.run(["bash", "-c", source + '\ntemplate::AutoYast_xml "$_autoyast_filename"'],
+                env={**os.environ, "_autoyast_filename": str(target), "_role": "server",
+                     "GIT_RTD_SRC_URL": "https://example.invalid/RTD-Setup.git"}, check=True)
+            doc = ET.parse(target)
+            self.assertEqual(doc.findtext(".//{*}default_target"), "multi-user")
+            self.assertIsNone(doc.find(".//{*}autologin_user"))
+            self.assertNotIn("xorg-x11-server", [e.text for e in doc.findall(".//{*}package")])
+            self.assertIn("RTD_BOOTSTRAP_PROFILE=headless", target.read_text())
+
     def test_offline_staging_then_clone_failure_retry_and_registration(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -64,8 +77,8 @@ echo clone >>"$MOCK_ROOT/git.log"
 [[ "$CLONE_FAIL" == 0 ]] || exit 1
 target="${@: -1}"
 mkdir -p "$target/core"
-cat >"$target/core/rtd-oem-enable-config.sh" <<'REGISTER'
-[[ "$REGISTER_FAIL" == 0 ]] || exit 1
+cat >"$target/rtd-me.sh.cmd" <<'REGISTER'
+[[ "$REGISTER_FAIL" == 0 && "$*" == "--profile vdi --noninteractive --handoff template" ]] || exit 1
 touch "$MOCK_ROOT/var/lib/rtd/template-autofinalize"
 REGISTER
 ''',

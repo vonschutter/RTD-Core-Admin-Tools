@@ -59,8 +59,8 @@ init_paths(){
 set_source_urls(){
 	# _rtd_library sources .info files; apply fallbacks only if unset.
 	local profile="${GIT_Profile:-${_GIT_PROFILE:-vonschutter}}"
-	: "${RTD_SETUP_CLONE_URL:=${GIT_RTD_SRC_URL:-https://github.com/${profile}/RTD-Setup.git}}"
-	: "${RTD_SETUP_RAW_BASE:=${GIT_RTD_SETUP_RAW_BASE:-https://raw.githubusercontent.com/${profile}/RTD-Setup/main}}"
+	: "${RTD_SETUP_CLONE_URL:=${GIT_RTD_CORE_URL:-https://github.com/${profile}/RTD-Core-Admin-Tools.git}}"
+	: "${RTD_SETUP_RAW_BASE:=${GIT_RTD_CORE_RAW_BASE:-https://raw.githubusercontent.com/${profile}/RTD-Core-Admin-Tools/main}}"
 }
 
 ##############  argument parsing  ###########################################
@@ -129,10 +129,10 @@ rtd::bootstrap_library() {
 	fi
 	for base in "$script_dir" "${SCRIPT_DIR:-}" "${_script_dir:-}"; do
 		[[ -n "$base" ]] || continue
-		paths+=("$base/$library_name" "$base/../core/$library_name" "$base/../../core/$library_name")
+		paths+=("$base/$library_name" "$base/../core/$library_name" "$base/../../core/$library_name" "$base/../../../RTD-Core-Admin-Tools/core/$library_name")
 	done
 	paths+=("/opt/${_TLA:-${_tla:-rtd}}/core/$library_name" "/opt/rtd/core/$library_name"
-		"${HOME:-}/GIT/RTD-Setup/core/$library_name" "${HOME:-}/RTD-Setup/core/$library_name")
+		"${HOME:-}/GIT/RTD-Core-Admin-Tools/core/$library_name" "${HOME:-}/RTD-Core-Admin-Tools/core/$library_name")
 	for path in "${paths[@]}"; do
 		[[ -f "$path" && -r "$path" ]] || continue
 		bash -n -- "$path" || return "$?"
@@ -143,7 +143,7 @@ rtd::bootstrap_library() {
 		return 1
 	done
 
-	src_url="https://github.com/${_GIT_PROFILE:-${GIT_Profile:-vonschutter}}/RTD-Setup/raw/main/core/$library_name"
+	src_url="https://github.com/${_GIT_PROFILE:-${GIT_Profile:-vonschutter}}/RTD-Core-Admin-Tools/raw/main/core/$library_name"
 	tmp=$(mktemp "${TMPDIR:-/tmp}/${library_name}.XXXXXX") || return 1
 	if command -v curl >/dev/null 2>&1; then
 		curl -fsSL "$src_url" -o "$tmp" || rc=$?
@@ -168,9 +168,12 @@ rtd::bootstrap_library() {
 ensure_deps(){
 	write_status "Checking QEMU/KVM dependencies"
 	local deps=(
-		qemu-system-x86 libvirt-daemon-system libvirt-clients virt-manager
-		dnsmasq-base qemu-utils iptables xz-utils wget gir1.2-spiceclientgtk-3.0
+		qemu-system-x86 libvirt-daemon-system libvirt-clients
+		dnsmasq-base qemu-utils iptables xz-utils wget
 	)
+	if [[ -n ${DISPLAY:-}${WAYLAND_DISPLAY:-} ]]; then
+		deps+=(virt-manager gir1.2-spiceclientgtk-3.0)
+	fi
 	declare -F software::check_native_package_dependency &>/dev/null \
 		|| die "RTD library not loaded: software::check_native_package_dependency missing"
 	for pkg in "${deps[@]}"; do

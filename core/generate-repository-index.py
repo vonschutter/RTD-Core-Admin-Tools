@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Generate a compact, searchable index for the RTD-Setup repository."""
+"""Generate a compact, searchable index for the RTD-Core-Admin-Tools repository."""
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import subprocess
@@ -17,7 +18,7 @@ OUTPUT_REL = OUTPUT.relative_to(ROOT).as_posix()
 CORE_PURPOSES = {
     "core/_rtd_library": "Shared Bash API: platform, package, desktop, security, media, and VM functions.",
     "core/_rtd_recipies.info": "Software bundle recipes consumed by the bundle managers.",
-    "core/_locations.info": "Tool registration and launcher metadata.",
+    "core/_locations.info": "Locations and upstream defaults.",
     "core/_branding.info": "Shared product names, paths, URLs, and presentation defaults.",
     "core/rtd-login-setup.sh": "Install and repair RTD login greetings and local-only X11 startup.",
     "core/rtd-oem-enable-config.sh": "Register and configure RTD during automated Linux installs.",
@@ -146,17 +147,10 @@ def declarations_for(kind: str, text: str) -> list[tuple[str, int]]:
 
 
 def entrypoints_for(module: str, records: dict[str, dict[str, object]]) -> list[str]:
-    prefix = f"modules/{module}/"
-    entrypoints = []
-    for relative, record in records.items():
-        if not relative.startswith(prefix) or "/" in relative[len(prefix) :]:
-            continue
-        name = Path(relative).name
-        if name.startswith("rtd-") or name.endswith(("-gtk.py", "-gtk")):
-            entrypoints.append(name)
-        elif record["kind"] in {"python", "shell"} and name not in {"chatgpt.sh"}:
-            entrypoints.append(name)
-    return sorted(set(entrypoints))
+    entries = set()
+    for path in (ROOT / "modules" / module).glob("*tools.json"):
+        entries.update(json.loads(path.read_text()))
+    return sorted(entries)
 
 
 def markdown_escape(value: str) -> str:
@@ -193,7 +187,7 @@ def main() -> None:
     total_symbols = sum(len(record["declarations"]) for record in records.values())
 
     out: list[str] = [
-        "# RTD-Setup Repository Index",
+        "# RTD-Core-Admin-Tools Repository Index",
         "",
         "This generated catalog is the routing layer for repository work. Search it first, then open only the listed source files and symbols needed for the task.",
         "",
@@ -220,7 +214,7 @@ def main() -> None:
         "",
         "1. Search the Symbol Index for an existing function before adding a helper.",
         "2. Put cross-module Bash behavior in `core/_rtd_library`; keep UI and command orchestration in modules.",
-        "3. Put install/remove bundles in `core/_rtd_recipies.info` and command registration in `core/_locations.info`.",
+        "3. Put install/remove bundles in `core/_rtd_recipies.info` and command registration in each module’s `*tools.json`.",
         "4. Reuse `_branding.info`, shared media, and existing GTK/TUI launch patterns instead of copying constants or assets.",
         "5. Check sibling modules and their README before introducing another frontend or dependency wrapper.",
         "",

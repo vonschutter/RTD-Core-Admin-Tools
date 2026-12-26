@@ -11,7 +11,7 @@ This wrapper makes the NordVPN CLI usable from a simple terminal menu. It instal
 rtd-nordvpn
 
 # or fetch just this script
-wget https://github.com/vonschutter/RTD-Setup/raw/main/modules/nordvpn-manager.mod/rtd-nordvpn -O ~/bin/rtd-nordvpn
+wget https://github.com/vonschutter/RTD-Core-Admin-Tools/raw/main/modules/nordvpn-manager.mod/rtd-nordvpn -O ~/bin/rtd-nordvpn
 chmod +x ~/bin/rtd-nordvpn && ~/bin/rtd-nordvpn
 ```
 

@@ -12,9 +12,9 @@ Choose the job, not the script name. Each guide explains where to run the comman
 | Work over SSH and survive a disconnect | [Simple Support and Byobu](MAINTENANCE.md#support-a-linux-computer-remotely) |
 | Diagnose load, logs or a stopped service | [System and service checks](MAINTENANCE.md#diagnose-a-service) |
 | Manage accounts, groups or packages | [Administration](MAINTENANCE.md#work-with-users-and-groups) |
-| Install, inspect or remove bundles | [Bundle Manager](DESKTOP.md#configure-a-fresh-linux-workstation) |
-| Change GNOME settings or move a tweak profile | [OEM Tweaks](DESKTOP.md#change-and-save-gnome-tweaks) |
-| Apply a look, install an extension or undo a change | [Theme Studio and extensions](DESKTOP.md#try-a-look-and-revert-it) |
+| Install, inspect or remove bundles | [Bundle Manager](https://github.com/vonschutter/RTD-Desktop-Admin-Tools/blob/main/docs/DESKTOP.md#configure-a-fresh-linux-workstation) |
+| Change GNOME settings or move a tweak profile | [OEM Tweaks](https://github.com/vonschutter/RTD-Desktop-Admin-Tools/blob/main/docs/DESKTOP.md#change-and-save-gnome-tweaks) |
+| Apply a look, install an extension or undo a change | [Theme Studio and extensions](https://github.com/vonschutter/RTD-Desktop-Admin-Tools/blob/main/docs/DESKTOP.md#try-a-look-and-revert-it) |
 | Back up a user or virtual machines | [Select profiles and estimate space](BACKUP_AND_MEDIA.md#back-up-a-user) |
 | Check a backup before reinstalling | [Verify and restore to staging](BACKUP_AND_MEDIA.md#test-a-restore-before-reinstalling) |
 | Prepare an unattended installation image | [Build and test an ISO](BACKUP_AND_MEDIA.md#build-an-unattended-installation-iso) |

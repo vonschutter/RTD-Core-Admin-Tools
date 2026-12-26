@@ -2,7 +2,7 @@
 
 [Task guide](USE_CASES.md) · [VM Tool reference](../modules/vm-tool.mod/README.md) · [Back up VM storage](BACKUP_AND_MEDIA.md#confirm-kvm-coverage)
 
-**Goal:** Build one reusable Debian server and create a working VM from it. The commands in this guide are the RTD-Setup VM Tool, **not** the separate [RTD Virtualization Workstation](https://github.com/vonschutter/RTD-Virtualization-Workstation). A template is a base image. A deployment is a separate guest you can change without altering that base.
+**Goal:** Build one reusable Debian server and create a working VM from it. The commands in this guide are the RTD Core VM Tool, **not** the separate [RTD Virtualization Workstation](https://github.com/vonschutter/RTD-Virtualization-Workstation). A template is a base image. A deployment is a separate guest you can change without altering that base.
 
 ## Check the host and choose the interface
 
@@ -60,3 +60,8 @@
 - **Guest prints shell code on login:** Use the [standalone login repair](TROUBLESHOOTING.md#login-shows-a-script-or-an-xhost-error) in the guest, not on the hypervisor.
 
 [Back to tasks](USE_CASES.md)
+
+
+## Release requirements
+
+Build new images with the matching [RTD release](DEPLOYMENT.md). The target, not the build host, selects the guest profile. Rebuild old images that copy a Setup checkout directly to /opt/rtd. Keep your installer copy with the build; the Windows ISO and floppy emitters use it to create rtd-me-sh.cmd. Virtualization Workstation also provides a local-only macOS KVM shortcut to the same [Core tool](../modules/macos-kvm.mod/README.md).

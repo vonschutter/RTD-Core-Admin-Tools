@@ -26,7 +26,7 @@ If you have not, Simply cut and paste this command in to a terminal on your comp
 
 ```sh
 
-wget https://github.com/vonschutter/RTD-Setup/raw/main/modules/rtd-vpn-router.mod/rtd-start-vpn-router && bash ./rtd-start-vpn-router 
+wget https://github.com/vonschutter/RTD-Core-Admin-Tools/raw/main/modules/rtd-vpn-router.mod/rtd-start-vpn-router && bash ./rtd-start-vpn-router
 
 ```
 

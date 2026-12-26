@@ -78,7 +78,7 @@ rtd-vm-tool
 
 - Logging/output follows the script’s dialog/whiptail presentation and `write_*` helpers from `_rtd_library`.
 - The tool honors RTD branding/version strings defined at the top of the script.
-- `_rtd_library` is plain Bash and publicly auditable in the RTD-Setup repository.
+- `_rtd_library` is plain Bash and publicly auditable in the RTD-Core-Admin-Tools repository.
 - The GNOME Boxes integration maintenance task toggles the `QEMU System` libvirt source file when an existing GNOME Boxes config directory is found:
   - `~/.config/gnome-boxes/sources/QEMU System`
   - `~/.var/app/org.gnome.Boxes/config/gnome-boxes/sources/QEMU System`

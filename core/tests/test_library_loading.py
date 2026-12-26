@@ -282,7 +282,10 @@ main
                 self.assertIn('CALLER-MAIN', result.stdout)
                 self.assertFalse((self.root / 'events').exists())
             tested.append(path)
-        self.assertGreaterEqual(len(tested), 40)
+        expected = {path for path in modules.glob("*/*") if path.is_file()
+                    and path.name.startswith("rtd-") and b"Generated from core/rtd-bootstrap-library.sh" in path.read_bytes()}
+        self.assertTrue(expected)
+        self.assertEqual(set(tested), expected)
 
     def test_oem_enable_guard_does_not_trust_a_stale_exported_version(self):
         block = (CORE / 'rtd-oem-enable-config.sh').read_text().split(
@@ -294,8 +297,8 @@ main
         })
         self.assertEqual(result.returncode, 0, result.stderr)
 
-    def test_theme_loader_rejects_partially_loaded_local_and_remote_libraries(self):
-        loader = shell_function(CORE.parent / 'modules/theme-manager/rtd-theme-manager',
+    def test_module_loader_rejects_partially_loaded_local_and_remote_libraries(self):
+        loader = shell_function(CORE.parent / 'modules/oem-system-update.mod/rtd-update-system',
                                 'rtd::bootstrap_library')
         for local in (False, True):
             with self.subTest(local=local):

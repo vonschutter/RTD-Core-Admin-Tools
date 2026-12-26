@@ -127,5 +127,5 @@ The menu itself is a launcher. Reporting choices are read-only, while update, cl
 ## Related Tools
 
 - [`rtd-update-system`](../oem-system-update.mod/README.md) for direct software updates or today's update report.
-- [`rtd-system-hardware-information`](../system-hardware-information.mod/README.md) for a graphical local hardware report.
+- [`rtd-system-hardware-information`](https://github.com/vonschutter/RTD-Desktop-Admin-Tools/blob/main/modules/system-hardware-information.mod/README.md) for a graphical local hardware report.
 - [`rtd-oem-backup-linux-config`](../system-user-backup.mod/README.md) for user data backups before rebuilding a machine.

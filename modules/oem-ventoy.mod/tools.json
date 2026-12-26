@@ -1,0 +1,10 @@
+{
+  "rtd-ventoy-usb": {
+    "name": "RTD Ventoy USB Creator",
+    "args": [
+      "--gui"
+    ],
+    "icon": "drive-removable-media",
+    "requires": "ventoy-usb-gtk.py"
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "rtd-vm-tool": {
+    "name": "RTD VM Tool",
+    "args": [
+      "--gui"
+    ],
+    "icon": "computer",
+    "requires": "rtd-vm-tool-gtk"
+  },
+  "rtd-vm-tool-gtk": {}
+}

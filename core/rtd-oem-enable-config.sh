@@ -102,7 +102,7 @@ EOF
 
 	# Server-media desktop builds otherwise retain networkd, leaving the desktop
 	# network applet offline. Stage the renderer for next boot; keep installer SSH up.
-	if [[ "$(system::distribution_type)" == ubuntu ]] && \
+	if [[ ${1:-} != headless && "$(system::distribution_type)" == ubuntu ]] && \
 		{ compgen -G '/usr/share/wayland-sessions/*.desktop' >/dev/null || compgen -G '/usr/share/xsessions/*.desktop' >/dev/null; }; then
 		system::prepare_ubuntu_desktop_networking || exit 1
 	fi
@@ -119,11 +119,16 @@ EOF
 		system::log_item "⛔ ERROR: Failed to set TTY login banner. Check permissions or file system."
 	}
 
-	local template_supported="false"
+	# A terminal-only installation gets login greetings but no GUI autologin,
+    # temporary sudo rules, desktop registration or first-user wizard.
+    if [[ ${1:-} == headless ]]; then
+        return 0
+    fi
+    local template_supported="false"
 	local template_reason="This distribution is not currently configured for fully automated RTD template finalization."
 	local template_launcher="${CORE_DIR}/rtd-oem-linux-config.sh"
 
-	if rtd_oem_enable::template_workflow_supported; then
+	if [[ ${2:-template} == template ]] && rtd_oem_enable::template_workflow_supported; then
 		template_supported="true"
 		template_reason="Automated RTD default bundle install and reseal are supported for this distribution."
 		template_launcher="${CORE_DIR}/rtd-vm-template-finalize-linux.sh"
@@ -143,18 +148,11 @@ EOF
 	system::toggle_oem_auto_login --enable
 	system::set_oem_elevated_privilege_gui --enable
 
-	# --- OEM Tool Integration ---
-	if command -v oem::rtd_tools_make_launchers &>/dev/null; then
-		oem::rtd_tools_make_launchers
-	else
-		system::log_item "WARNING: Function oem::rtd_tools_make_launchers not found."
-	fi
-
-	if command -v oem::register_all_tools &>/dev/null; then
-		oem::register_all_tools
-	else
-		system::log_item "WARNING: Function oem::register_all_tools not found."
-	fi
+    # New installs have already registered their tools. Preserve the legacy
+    # direct invocation for previously generated media.
+    if [[ ! -s "$BASE_DIR/.rtd-install.json" ]]; then
+        RTD_PROFILE="${1:-desktop}" oem::register_all_tools || exit 1
+    fi
 
 	# --- Final Touches ---
 	if [[ -n "${_OEM_DIR:-}" && -d "$_OEM_DIR" ]]; then
@@ -275,7 +273,10 @@ tty_login_banner() {
 	else
 		system::log_item "WARNING: _OEM_TTY_LOGIN_BANNER is not set. Skipping /etc/issue update."
 	fi
-	term::configure_tty_console_font --font ter-v24n --size 12x24 || {
+    # Optional console cosmetics must never start package discovery in a
+    # minimal installer chroot or cloud image.
+    command -v setfont >/dev/null || return 0
+    term::configure_tty_console_font --font ter-v24n --size 12x24 || {
 		system::log_item "⛔ ERROR: Failed to set TTY console font.";
 	}
 }

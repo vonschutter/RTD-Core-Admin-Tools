@@ -1,0 +1,3 @@
+# Desktop applications
+
+The [Desktop guide](https://github.com/vonschutter/RTD-Desktop-Admin-Tools/blob/main/docs/DESKTOP.md) covers GNOME and KDE configuration. The installed guide is under `/opt/rtd/docs/desktop/DESKTOP.md` on desktop and VDI systems. Install the desktop profile to add the desktop packages and themes. Core itself includes [VM Tool](../modules/vm-tool.mod/README.md), [macOS KVM](../modules/macos-kvm.mod/README.md), [Ventoy](../modules/oem-ventoy.mod/README.md), [backup](../modules/system-user-backup.mod/README.md) and [Bundle Manager](../modules/oem-bundle-manager.mod/README.md), with optional GUI support.

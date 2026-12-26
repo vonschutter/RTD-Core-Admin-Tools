@@ -320,6 +320,9 @@ checks are skipped unless explicitly enabled.
 
 ## Writing A Module
 
+Declare public commands and GUI actions in a [module descriptor](../docs/DEPLOYMENT.md). Keep a terminal worker and its optional GUI together in Core. A private helper whose name starts with rtd- must not be registered automatically.
+
+
 A public module command should:
 
 1. Use an executable name beginning with the configured RTD prefix, normally `rtd-`.
@@ -354,6 +357,9 @@ under `_MODS_DIR` (normally `/opt/rtd/modules`) or in the repository beside
 script. The generated manager remains standalone after copying.
 
 ## Automated Installation
+
+[Split releases](../docs/DEPLOYMENT.md) use the versioned Setup installer on the **guest**. Server builds install Core and login greetings. Desktop/VDI builds also install Desktop and Themes, and schedule the supported OEM workflow. The separate Virtualization Workstation uses tools-only handoff. Its macOS KVM action launches the existing local Core assistant; it does not operate on a remote libvirt host.
+
 
 RTD functions also support templates and configuration scripts used when building installation media or KVM guests through Preseed, Kickstart, AutoYaST, or Autounattend workflows. These are implementation facilities for tools such as `rtd-vm-tool`; they are not required reading for normal command use.
 

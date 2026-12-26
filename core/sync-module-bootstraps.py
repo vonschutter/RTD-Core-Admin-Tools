@@ -18,14 +18,14 @@ def function_span(source: str) -> tuple[int, int] | None:
     return match.start(), source.index('\n}\n', match.end()) + 3
 
 
-def synchronize(root: Path, check: bool = False) -> list[Path]:
+def synchronize(root: Path, check: bool = False, modules=None) -> list[Path]:
     template = (root / 'core/rtd-bootstrap-library.sh').read_text()
     span = function_span(template)
     if span is None:
         raise ValueError('Missing canonical bootstrap function')
     function = template[slice(*span)]
     changed = []
-    for path in sorted((root / 'modules').rglob('*')):
+    for path in sorted((modules or root / 'modules').rglob('*')):
         if not path.is_file():
             continue
         try:
@@ -47,10 +47,11 @@ def synchronize(root: Path, check: bool = False) -> list[Path]:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--check', action='store_true', help='Report drift without modifying modules')
+    parser.add_argument("--modules", type=Path, help="Override the modules tree, e.g. the Desktop checkout")
     args = parser.parse_args()
-    changed = synchronize(ROOT, args.check)
+    changed = synchronize(ROOT, args.check, args.modules)
     for path in changed:
-        print(path.relative_to(ROOT))
+        print(path if args.modules else path.relative_to(ROOT))
     print(f'{len(changed)} bootstrap(s) {"out of sync" if args.check else "updated"}.')
     return 1 if args.check and changed else 0
 

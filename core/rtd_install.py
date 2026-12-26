@@ -1,0 +1,312 @@
+"""Compose verified RTD checkouts, activate one tree and reconcile its public entries."""
+import argparse
+import fcntl
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+RECEIPT = ".rtd-install.json"
+PROFILES = ("headless", "desktop", "vdi")
+LEGACY = {"rtd", "rtd-user-bakup", "rtd-minercraft-server", "rtd-software-bundle-manager",
+          "rtd-hardware-information", "rtd-app-runner", "rtd-steam-world-of-tanks-utility",
+          "rtd-steam-world-of-warships-utility", "rtd-theme-studio", "rtd-macos-kvm-gui", "rtd-oem-tweaks"}
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def digest(path):
+    if path.is_symlink():
+        return "link:" + os.readlink(path)
+    h = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def write_json(path, data):
+    temporary = path.with_suffix(".tmp")
+    with temporary.open("x") as stream:
+        json.dump(data, stream, indent=2, sort_keys=True)
+        stream.write("\n")
+        stream.flush()
+        os.fsync(stream.fileno())
+    temporary.replace(path)
+
+
+def inside(tree, relative):
+    path = tree / relative
+    require(not Path(relative).is_absolute() and ".." not in Path(relative).parts, relative)
+    require(path.parent.resolve() == path.parent, f"Unexpected symlink in {path.parent}")
+    return path
+
+
+def registry(tree, live, profile):
+    """The same discovery rules serve initial installation and later registration."""
+    entries = {}
+    seen = set()
+    for descriptor in sorted(tree.glob("modules/*/*tools.json")):
+        folder = descriptor.parent
+        for cmd, gui in json.loads(descriptor.read_text()).items():
+            require(re.fullmatch(r"rtd-[\w.-]+", cmd) and cmd not in seen, f"Invalid or duplicate command: {cmd}")
+            seen.add(cmd)
+            source = inside(tree, (folder / cmd).relative_to(tree))
+            require(source.is_file() and not source.is_symlink() and os.access(source, os.X_OK), f"Invalid executable: {source}")
+            target = live / source.relative_to(tree)
+            entries["usr/local/bin/" + cmd] = ("link", str(target))
+            if not gui or profile == "headless":
+                continue
+            if gui.get("requires"):
+                companion = inside(tree, folder.relative_to(tree) / gui["requires"])
+                require(companion.is_file(), f"Missing GUI: {companion}")
+            args = gui.get("args", [])
+            require(all(re.fullmatch(r"--[a-z-]+", arg) for arg in args), cmd)
+            lines = ["[Desktop Entry]", "Type=Application", "Name=" + gui["name"],
+                     "Exec=" + " ".join([f'"{target}"'] + args), "TryExec=" + str(target),
+                     "Path=" + str(target.parent), "Icon=" + gui["icon"], "Terminal=false",
+                     "Categories=System;", "X-RTD-Managed=true"]
+            if gui.get("only"):
+                lines.append("OnlyShowIn=" + gui["only"])
+            require(all("\n" not in line for line in lines), cmd)
+            entries["usr/share/applications/" + cmd + ".desktop"] = ("file", "\n".join(lines) + "\n")
+    require("rtd-self-update" in seen and "rtd-simple-support-tool" in seen, "Incomplete Core registry")
+    return entries
+
+
+def snapshot(path):
+    if path.is_symlink():
+        return ["link", os.readlink(path)]
+    if not path.exists():
+        return None
+    require(path.is_file() and path.suffix == ".desktop", f"Refusing to overwrite {path}")
+    return ["file", path.read_text()]
+
+
+def apply(root, entries):
+    for relative, value in entries.items():
+        path = inside(root, relative)
+        if not value:
+            path.unlink(missing_ok=True)
+            continue
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=path.parent) as temp:
+            new = Path(temp) / path.name
+            kind, content = value
+            if kind == "link":
+                new.symlink_to(content)
+            else:
+                new.write_text(content)
+                new.chmod(0o644)
+            new.replace(path)
+
+
+def changes(root, live, desired, old):
+    """Never adopt unrelated commands, local overrides or arbitrary filesystem paths."""
+    desired = dict(desired)
+    for rel in old:
+        require(re.fullmatch(r"usr/(local/bin/rtd-[\w.-]+|share/applications/rtd[\w.-]*\.desktop)", rel), rel)
+        desired.setdefault(rel, None)
+    for name in LEGACY:
+        rel = f"usr/share/applications/{name}.desktop"
+        path = root / rel
+        if path.is_file() and not path.is_symlink() and f"Exec={live}/modules/" in path.read_text():
+            desired.setdefault(rel, None)
+    for path in (root / "usr/local/bin").glob("rtd-*"):
+        if path.is_symlink() and os.readlink(path).startswith(f"{live}/modules/"):
+            desired.setdefault(str(path.relative_to(root)), None)
+    undo = {}
+    for rel, value in list(desired.items()):
+        path = inside(root, rel)
+        before = snapshot(path)
+        if before and before[0] == "link":
+            owned = before[1].startswith(f"{live}/modules/")
+        elif before:
+            owned = "X-RTD-Managed=true" in before[1] or f"Exec={live}/modules/" in before[1]
+        else:
+            owned = True
+        if not owned and value is None:
+            del desired[rel]
+            continue
+        require(owned, f"Local entry conflicts with RTD: {path}")
+        undo[rel] = before
+    return desired, undo
+
+
+def assemble(stage, candidate, installer, profile, revisions, previous, repair):
+    managed = {}
+    for component in revisions:
+        directory = stage / component
+        if component == "themes":
+            require((directory / "plus-themes.sh").is_file(), "Missing theme payload")
+        for relative in subprocess.check_output(["git", "-C", directory, "ls-files", "-z"]).decode().split("\0"):
+            if not relative:
+                continue
+            name = Path(relative)
+            if set(name.parts) & {"tests", "__pycache__", ".gitignore", ".git"}:
+                continue
+            if component == "core" and relative in ("docs/REPOSITORY_INDEX.md", "docs/RTD_LIBRARY_USAGE.csv"):
+                continue
+            if component == "themes":
+                name = Path("themes") / name
+            elif component == "desktop" and (len(name.parts) == 1 or relative == "modules/README.md"):
+                name = Path("docs/desktop") / name
+            elif component == "desktop" and name.parts[0] == "docs":
+                name = Path("docs/desktop") / name.relative_to("docs")
+            require(str(name) not in managed, f"Component collision: {name}")
+            managed[str(name)] = directory / relative
+    managed["rtd-me.sh.cmd"] = installer
+    hashes = {}
+    for relative, src in managed.items():
+        dest = inside(candidate, relative)
+        require(not src.is_symlink(), f"Unexpected source symlink: {src}")
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        if dest.exists() or dest.is_symlink():
+            require(not dest.is_symlink() and dest.is_file(), f"Unsafe destination: {dest}")
+            if relative in previous and not repair:
+                require(digest(dest) in (previous[relative], digest(src)),
+                        f"Local change to {relative}; back it up and use --repair")
+            dest.unlink()
+        shutil.copy2(src, dest)
+        if relative.startswith("docs/desktop/") and dest.suffix == ".md":
+            dest.write_text(dest.read_text().replace("](../modules/", "](../../modules/"))
+        hashes[relative] = digest(dest)
+    for relative in previous.keys() - managed.keys():
+        dest = inside(candidate, relative)
+        if dest.is_file() or dest.is_symlink():
+            require(digest(dest) == previous[relative] or repair, f"Modified obsolete file: {relative}")
+            dest.unlink()
+    for name in ("_rtd_library", "_branding.info", "_locations.info", "_rtd_recipies.info",
+                 "rtd-oem-enable-config.sh", "rtd-oem-linux-config.sh"):
+        require("core/" + name in managed, f"Missing Core file {name}")
+    if profile != "headless":
+        require("modules/Theme-Studio/rtd-theme-studio" in managed, "Incomplete Desktop checkout")
+    subprocess.run(["bash", "-n", candidate / "core/_rtd_library"], check=True)
+    subprocess.run(["bash", "-c", 'source "$1/core/_rtd_library" "" && library::is_ready "" oem::register_all_tools',
+                    "verify", candidate], env=dict(os.environ, _OEM_DIR=str(candidate)), check=True, stdout=subprocess.DEVNULL)
+    return hashes
+
+
+def restore(root, live, backup, manual=False):
+    journal = json.loads((backup / "undo.json").read_text())
+    saved = backup / "tree"
+    if saved.exists() or not journal["had_tree"]:
+        if live.exists():
+            live.rename(backup / "failed-tree")
+        if saved.exists():
+            saved.rename(live)
+    apply(root, journal["entries"])
+    if manual and (backup / "failed-tree").exists():
+        # A manual rollback might otherwise discard newly created user data.
+        recovery = Path(tempfile.mkdtemp(prefix=".rtd-recovery-", dir=live.parent))
+        (backup / "failed-tree").rename(recovery / "tree")
+        print(f"Preserved replaced files at {recovery}/tree")
+    shutil.rmtree(backup)
+
+
+def deploy(args):
+    root = args.root.resolve()
+    live = root / "opt/rtd"
+    parent = live.parent
+    parent.mkdir(parents=True, exist_ok=True)
+    require(not live.is_symlink() and parent.resolve() == parent, "Refusing redirected installation root")
+    pending, backup = parent / ".rtd-pending", parent / ".rtd-previous"
+    require(not pending.is_symlink() and not backup.is_symlink(), "Invalid RTD transaction directory")
+    if (pending / "undo.json").is_file():
+        restore(root, live, pending)
+    if args.rollback:
+        require((backup / "tree").is_dir(), "No earlier installation to restore")
+        require((backup / "undo.json").is_file(), "No RTD backup available")
+        restore(root, live, backup, manual=True)
+        marker = root / "var/lib/rtd/components-ready"
+        if (live / ".rtd-profile").is_file():
+            marker.write_text((live / ".rtd-profile").read_text())
+        else:
+            marker.unlink(missing_ok=True)
+        print("Restored previous RTD installation")
+        return
+    receipt = live / RECEIPT
+    previous = json.loads(receipt.read_text()) if receipt.is_file() else {}
+    if args.register:
+        profile = previous.get("profile", args.profile)
+        desired = registry(live, live, profile)
+        actions, undo = changes(root, live, desired, previous.get("entries", []))
+        try:
+            apply(root, actions)
+        except BaseException:
+            apply(root, undo)
+            raise
+        return
+    require(args.stage and args.installer and args.profile, "Missing release inputs")
+    revisions = {}
+    for component in (["core"] if args.profile == "headless" else ["core", "desktop", "themes"]):
+        revisions[component] = subprocess.check_output(
+            ["git", "-C", args.stage / component, "rev-parse", "HEAD"], text=True).strip()
+    with tempfile.TemporaryDirectory(prefix=".rtd-build-", dir=parent) as work:
+        candidate = Path(work) / "tree"
+        if live.exists():
+            subprocess.run(["cp", "-a", "--reflink=auto", live, candidate], check=True)
+        else:
+            candidate.mkdir(mode=0o755)
+        hashes = assemble(args.stage, candidate, args.installer, args.profile, revisions,
+                          previous.get("files", {}), args.repair)
+        profile_path = candidate / ".rtd-profile"
+        profile_path.unlink(missing_ok=True)
+        profile_path.write_text(args.profile + "\n")
+        log = candidate / "log"
+        if not log.exists() and not log.is_symlink():
+            log.symlink_to(root / "var/log/rtd")
+        desired = registry(candidate, live, args.profile)
+        actions, undo = changes(root, live, desired, previous.get("entries", []))
+        (candidate / RECEIPT).unlink(missing_ok=True)
+        write_json(candidate / RECEIPT, dict(schema=1, profile=args.profile, components=revisions,
+                                             files=hashes, entries=sorted(desired)))
+        print("RTD_STEP:backup:done", flush=True)
+        pending.mkdir(mode=0o700, exist_ok=True)
+        write_json(pending / "undo.json", dict(had_tree=live.exists(), entries=undo))
+        try:
+            if live.exists():
+                live.rename(pending / "tree")
+            candidate.rename(live)
+            print("RTD_STEP:install:done", flush=True)
+            apply(root, actions)
+            if backup.exists():
+                require((backup / "undo.json").is_file(), f"Unexpected path {backup}")
+                shutil.rmtree(backup)
+            pending.rename(backup)
+        except BaseException:
+            restore(root, live, pending)
+            raise
+    print(f"RTD_STEP:register:done  {len(desired)} registrations ({args.profile})")
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--root", type=Path, default=Path("/"))
+    parser.add_argument("--profile", choices=PROFILES)
+    parser.add_argument("--stage", type=Path)
+    parser.add_argument("--installer", type=Path)
+    parser.add_argument("--register", action="store_true")
+    parser.add_argument("--repair", action="store_true")
+    parser.add_argument("--rollback", action="store_true")
+    args = parser.parse_args()
+    state = args.root / "var/lib/rtd"
+    state.mkdir(parents=True, exist_ok=True)
+    with (state / "deploy.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        deploy(args)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (ValueError, KeyError, OSError, subprocess.CalledProcessError) as error:
+        sys.exit(f"RTD installation failed: {error}")

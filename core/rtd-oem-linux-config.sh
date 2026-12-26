@@ -159,68 +159,6 @@ complete_setup () {
 
 
 
-search_local() {
-	echo "Requested dependency file: ${1} ..."
-	local script_path="$(readlink -f "$0")"
-	local script_dir="$(dirname "$script_path")"
-	local _tla="${_TLA,,}"
-	local _tla="${_tla:-"rtd"}"
-	local paths=(
-		"$(dirname "$(find /opt/${_tla} -name ${1} 2>/dev/null | head -n 1)")/${1}"
-		"$(dirname "$(find /home/${SUDO_USER}/GIT -name ${1} 2>/dev/null | head -n 1)")/${1}"
-		"$(dirname "$(find /home/${SUDO_USER}/bin -name ${1} 2>/dev/null | head -n 1)")/${1}"
-		"${script_dir}/${1}"
-		"./${1}"
-	)
-
-	for path in "${paths[@]}"; do
-		echo "Searching for ${path} ..."
-		if [[ -e "${path}" ]]; then
-			echo "Found ${path}"
-			source "${path}" || { echo "Failed to source ${path}"; exit 1; }
-			return 0
-		fi
-	done
-
-	return 1
-}
-
-dependency_file() {
-	local _src_url="https://github.com/${_GIT_PROFILE:-vonschutter}/RTD-Setup/raw/main/core/${1}"
-	local _tgt="${1}"
-
-	if search_local "${1}"; then
-		return 0
-	else
-		system::log_item "$(date) failure to find $1 on the local computer, now searching online..."
-		local tmpdir=$(mktemp -d)
-		if curl -sL "$_src_url" -o "${tmpdir}/${1}"; then
-			system::log_item "Using: ${_src_url} directly from URL..."
-			source "${tmpdir}/${1}"
-		elif wget "${_src_url}" -O "${tmpdir}/${1}" &>/dev/null; then
-			source "${tmpdir}/${1}"
-			system::log_item "Using: ${_src_url} downloaded..."
-		else
-			system::log_item "Failed to find  ${1} "
-			exit 1
-		fi
-		rm -rf "${tmpdir}"
-	fi
-}
-
-
-#::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
-#::::::::::::::                                          ::::::::::::::::::::::
-#::::::::::::::          Execute tasks                   ::::::::::::::::::::::
-#::::::::::::::                                          ::::::::::::::::::::::
-#::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
-# Ensure that this script is run with administrative priveledges such that it may
-# alter system wide configuration.
-# ensure_admin
-
-
-
-
 oem_linux_config ()
 {
 	if [[ ! $UID -eq 0 ]]; then
@@ -228,12 +166,6 @@ oem_linux_config ()
 		# Relaunch script in priviledged mode...
 		sudo --preserve-env=DISPLAY,DBUS_SESSION_BUS_ADDRESS,XAUTHORITY,XDG_RUNTIME_DIR,XDG_DATA_DIRS,WAYLAND_DISPLAY -H bash "$0" "$@"
 	else
-		if [ -z "${RTDFUNCTIONS}" ]; then
-			dependency_file _rtd_library || { echo "📚 Failed to find _rtd_library"; exit 1; }
-		else
-			write_information "📚 _rtd_library is already loaded..."
-		fi
-
 		system::wait_for_internet_availability
 
 		if [[ -f "${RTD_TEMPLATE_AUTOFINALIZE_MARKER}" ]]; then
@@ -251,7 +183,7 @@ oem_linux_config ()
 			software::check_native_package_dependency $i
 		done
 
-		if [[ -z "$(ps aux |grep X |grep -v grep)" ]]; then
+		if [[ ${RTD_PROFILE:-} == headless || -z ${DISPLAY:-}${WAYLAND_DISPLAY:-} ]]; then
 			echo "No X server at \$DISPLAY [$DISPLAY]"
 			if ! hash dialog &>/dev/null ; then software::check_native_package_dependency dialog || exit 1 ; fi
 			oem::rtd_reset_default_environment_config

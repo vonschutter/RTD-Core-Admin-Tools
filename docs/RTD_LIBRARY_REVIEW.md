@@ -1,5 +1,7 @@
 # RTD library review
 
+Historical pre-split review. The accompanying CSV describes the same snapshot. See [the release contract](DEPLOYMENT.md) for current repository boundaries.
+
 Implementation update, 2026-12-15: **Stage 6 and the six-stage implementation
 plan are complete**, library version `2.69`.
 
@@ -488,11 +490,11 @@ These are exact library-symbol references outside comment-only lines, including 
 
 `dialog`, `library::apply_rtd_defaults`, `security::change_disk_pass`, `security::check_if_password_pOwned`, `security::configure_auditd`, `security::configure_clamav`, `security::configure_fail2ban`, `security::configure_rkhunter`, `security::enable_firewall`, `security::harden_ubuntu`, `security::install_AIDE`, `security::scan_for_malware`, `security::secure_password_policy`, `security::sysctl_hardening`, `system::log_item`
 
-**[modules/Theme-Studio/rtd-theme-studio](../modules/Theme-Studio/rtd-theme-studio)**
+**[modules/Theme-Studio/rtd-theme-studio](https://github.com/vonschutter/RTD-Setup/blob/eed6875ecda46eea7534f5be710a0be24fca57cf/modules/Theme-Studio/rtd-theme-studio)**
 
 `rtd_ui::backend`, `rtd_ui::message`, `rtd_ui::yes_no`, `security::ensure_admin`, `software::check_native_package_dependency`, `software::is_native_package_available`, `software::is_native_package_installed`, `system::distribution_type`, `write_warning`
 
-**[modules/light-weight-office-games.mod/rtd-light-weight-office-games](../modules/light-weight-office-games.mod/rtd-light-weight-office-games)**
+**[modules/light-weight-office-games.mod/rtd-light-weight-office-games](https://github.com/vonschutter/RTD-Setup/blob/eed6875ecda46eea7534f5be710a0be24fca57cf/modules/light-weight-office-games.mod/rtd-light-weight-office-games)**
 
 `dialog`, `security::ensure_admin`, `software::check_native_package_dependency`, `software::ensure_flatpak_package_managment`, `software::from_flathub.org`, `system::determine_logfile`, `system::log_item`, `write_error`, `write_information`, `write_warning`
 
@@ -504,7 +506,7 @@ These are exact library-symbol references outside comment-only lines, including 
 
 `software::check_native_package_dependency`, `system::distribution_type`
 
-**[modules/oem-app-runner.mod/rtd-oem-app-runner](../modules/oem-app-runner.mod/rtd-oem-app-runner)**
+**[modules/oem-app-runner.mod/rtd-oem-app-runner](https://github.com/vonschutter/RTD-Setup/blob/eed6875ecda46eea7534f5be710a0be24fca57cf/modules/oem-app-runner.mod/rtd-oem-app-runner)**
 
 `dialog`, `library::apply_rtd_defaults`, `pause::for_input`, `security::ensure_admin`, `software::check_native_package_dependency`, `system::log_item`, `write_error`, `write_information`, `write_warning`
 
@@ -548,7 +550,7 @@ These are exact library-symbol references outside comment-only lines, including 
 
 `library::apply_rtd_defaults`, `security::ensure_admin`, `system::log_item`, `write_error`, `write_information`
 
-**[modules/oem-system-admin.mod/rtd-configure-huion](../modules/oem-system-admin.mod/rtd-configure-huion)**
+**[modules/oem-system-admin.mod/rtd-configure-huion](https://github.com/vonschutter/RTD-Setup/blob/eed6875ecda46eea7534f5be710a0be24fca57cf/modules/oem-system-admin.mod/rtd-configure-huion)**
 
 `library::apply_rtd_defaults`, `security::ensure_admin`, `system::log_item`
 
@@ -628,7 +630,7 @@ These are exact library-symbol references outside comment-only lines, including 
 
 `library::apply_rtd_defaults`, `software::check_native_package_dependency`, `system::log_item`
 
-**[modules/oem-system-admin.mod/rtd-xterm-sysconsole](../modules/oem-system-admin.mod/rtd-xterm-sysconsole)**
+**[modules/oem-system-admin.mod/rtd-xterm-sysconsole](https://github.com/vonschutter/RTD-Setup/blob/eed6875ecda46eea7534f5be710a0be24fca57cf/modules/oem-system-admin.mod/rtd-xterm-sysconsole)**
 
 `library::apply_rtd_defaults`, `software::check_native_package_dependency`, `system::log_item`
 
@@ -648,7 +650,7 @@ These are exact library-symbol references outside comment-only lines, including 
 
 `library::apply_rtd_defaults`, `software::check_native_package_dependency`, `system::log_item`
 
-**[modules/rtd-oem-tweaks.mod/rtd-oem-tweaks](../modules/rtd-oem-tweaks.mod/rtd-oem-tweaks)**
+**[modules/rtd-oem-tweaks.mod/rtd-oem-tweaks](https://github.com/vonschutter/RTD-Setup/blob/eed6875ecda46eea7534f5be710a0be24fca57cf/modules/rtd-oem-tweaks.mod/rtd-oem-tweaks)**
 
 `dependency::current_desktop`, `dependency::desktop`, `dependency::os_linux`, `gnome::_apply_gtk4_theme`, `gnome::_apply_terminal_preferences`, `gnome::_reload_shell_theme`, `gnome::_reset_ui_theme_settings`, `gnome::configure_dash_to_dock`, `gnome::configure_dash_to_panel`, `gnome::ensure_window_buttons_visible`, `gnome::organize_overlay_menu`, `gnome::set_basic_extensions_enabled`, `gnome::set_startup_sound`, `gnome::set_tilix_ui_tweaks_for_user`, `library::apply_rtd_defaults`, `software::check_native_package_dependency`, `system::distribution_type`, `system::log_item`, `write_error`, `write_warning`
 
@@ -664,7 +666,7 @@ These are exact library-symbol references outside comment-only lines, including 
 
 `InstallSoftwareFromRepo`, `dialog`, `dialog::build_backtitle`, `dialog::display_error`, `dialog::display_result`, `library::apply_rtd_defaults`, `network::whats_my_ipinfo`, `oem::distro_release_upgrade`, `oem::task::auto_install_iso_debian`, `oem::task::auto_install_iso_ubuntu`, `oem::task::auto_install_iso_windows`, `oem::task::auto_install_iso_zorin`, `pause::for_input`, `security::change_disk_pass`, `security::check_if_password_pOwned`, `security::ensure_admin`, `software::check_native_package_dependency`, `software::rtd_ppa_checker`, `software::update_all_ui`, `software::update_system`, `system::check_file_limits`, `system::generate_report_disk_space_used_by_directory`, `system::get_Windows_Product_Key`, `system::log_item`, `write_warning`
 
-**[modules/system-hardware-information.mod/rtd-system-hardware-information](../modules/system-hardware-information.mod/rtd-system-hardware-information)**
+**[modules/system-hardware-information.mod/rtd-system-hardware-information](https://github.com/vonschutter/RTD-Setup/blob/eed6875ecda46eea7534f5be710a0be24fca57cf/modules/system-hardware-information.mod/rtd-system-hardware-information)**
 
 `library::apply_rtd_defaults`, `software::check_native_package_dependency`, `system::log_item`, `write_error`
 
@@ -672,7 +674,7 @@ These are exact library-symbol references outside comment-only lines, including 
 
 `dependency::command_exists`, `software::check_native_package_dependency`, `system::distribution_type`, `system::log_item`, `write_error`, `write_information`, `write_status`, `write_warning`
 
-**[modules/theme-manager/rtd-theme-manager](../modules/theme-manager/rtd-theme-manager)**
+**[modules/theme-manager/rtd-theme-manager](https://github.com/vonschutter/RTD-Setup/blob/eed6875ecda46eea7534f5be710a0be24fca57cf/modules/theme-manager/rtd-theme-manager)**
 
 `dependency::desktop`, `dialog`, `gnome::set_ui_corporate_crisp_tweaks_for_user`, `gnome::set_ui_mac_tweaks_for_user`, `gnome::set_ui_moca_tweaks_for_user`, `gnome::set_ui_win10_tweaks_for_user`, `security::ensure_admin`, `software::check_native_package_dependency`, `system::distribution_type`
 
@@ -684,7 +686,7 @@ These are exact library-symbol references outside comment-only lines, including 
 
 `dialog`, `kvm::clone_server_template_vm`, `kvm::clone_template_vm::_display_template_label`, `kvm::clone_vdi_template_vm`, `kvm::wait_for_domain_start`, `security::ensure_admin`, `write_warning`
 
-**[rtd-me.sh.cmd](../rtd-me.sh.cmd)**
+**[rtd-me.sh.cmd](https://github.com/vonschutter/RTD-Setup/blob/eed6875ecda46eea7534f5be710a0be24fca57cf/rtd-me.sh.cmd)**
 
 `oem::register_all_tools`
 

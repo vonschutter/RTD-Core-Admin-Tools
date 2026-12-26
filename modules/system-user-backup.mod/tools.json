@@ -1,0 +1,10 @@
+{
+  "rtd-oem-backup-linux-config": {
+    "name": "RTD User Backup",
+    "args": [
+      "--gui"
+    ],
+    "icon": "drive-harddisk",
+    "requires": "user-backup-gtk.py"
+  }
+}

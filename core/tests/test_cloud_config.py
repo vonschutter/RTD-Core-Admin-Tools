@@ -18,7 +18,8 @@ class CloudConfigTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         source = LIBRARY.read_text()
-        cls.generator = "template::cloud_config() {" + source.split(
+        from test_oem_themes import library_function
+        cls.generator = library_function("template::rtd_guest_install") + "\n" + "template::cloud_config() {" + source.split(
             "template::cloud_config() {", 1
         )[1].split("template::minecraft_server_launcher() {", 1)[0]
 

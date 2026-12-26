@@ -1,0 +1,9 @@
+{
+  "rtd-macos-kvm": {},
+  "rtd-macos-kvm-gui": {
+    "name": "RTD macOS KVM",
+    "args": [],
+    "icon": "computer",
+    "requires": "macos-kvm-gtk.py"
+  }
+}

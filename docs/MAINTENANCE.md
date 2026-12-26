@@ -18,17 +18,9 @@
 
 ## Update RTD itself
 
-1. Save any local edits to RTD scripts and themes somewhere outside `/opt/rtd`. Check available space under `/opt` for the staged download and backup.
-2. Run `rtd-self-update`. Use the arrows to highlight an item, **Space** to toggle its checkmark and **Tab** to move to **OK** or **Cancel**.
-3. For an ordinary update keep **Update Base RTD Powertools** selected. Select **Update menu shortcuts** to recreate launchers. Include **Update Themes** only if you want to synchronize theme assets.
-4. Leave **Refresh/Reinitialize** unchecked for a normal update. It replaces the installation and takes precedence over the in-place option. It is not a more thorough version of a routine package update.
+Run `rtd-self-update` from your administrative account. It checks out the installer in a temporary directory, then runs the matching Core, Desktop and Themes release for the recorded profile. Running over SSH does not downgrade a desktop. Registration is automatic. Use `--autoconfirm` for unattended operation.
 
-![The updater checklist with the in-place update and menu shortcuts selected](images/self-update.png)
-
-5. Confirm once and watch the terminal. The normal workflow backs up the old tree under `/opt/backup` and synchronizes current files. Locally added, unmatched files remain, but modified files with upstream counterparts can be replaced.
-6. Open a fresh terminal. Check `command -v rtd-simple-support-tool`, run the tool and check the application menu. If an update failed, inspect the reported backup location and log. Compare files before restoring specific local changes. Do not delete the backup or start a clean replacement to diagnose a failed download.
-
-**Only a shortcut is missing?** Select the shortcut update without the base replacement. **Orphaned files are breaking an installation?** Back up first, review [the updater's replacement behavior](../modules/oem-system-update.mod/README.md) and choose reinitialization only if discarding the old tree is intentional.
+If an old updater fetched only Setup, run `bash /opt/rtd/rtd-me.sh.cmd --update`. Check the [migration instructions](https://github.com/vonschutter/RTD-Setup#upgrading-an-existing-installation) first, especially after an old clean refresh. For a split installation, use `rtd-self-update --rollback` to restore the previous tree and registrations. A rollback does not undo package or account changes. Back up local edits before using `--repair` to replace managed files.
 
 ## Support a Linux computer remotely
 
@@ -48,7 +40,7 @@ Use **Tab** or arrow keys to change panes, **Enter** to choose, **Esc** to go ba
 2. Select the CPU, memory, disk, USB or PCI section that matches the symptom. For a driver question, select a kernel module and use the module information control. A missing sensor reading is not itself proof of a fault.
 3. Compare the result with your previous record. Remove hostnames, serial numbers and other identifiers before sharing screenshots.
 
-![Hardware Information with the CPU view selected](../modules/system-hardware-information.mod/image/README/1680304786891.png)
+![Hardware Information with the CPU view selected](images/1680304786891.png)
 
 ## Diagnose a service
 
@@ -74,7 +66,7 @@ Use **Tab** or arrow keys to change panes, **Enter** to choose, **Esc** to go ba
 1. Open **Software → Search, install or remove packages**. On APT and Zypper systems choose **Search packages**, enter part of the name and inspect the results.
 2. Use **Package information** to confirm the exact package. Choose **Install package**, review dependencies and approve the transaction. If this workflow is unavailable on your distribution, use its native package manager.
 3. Verify with the application's About dialog or version output. For removal use **Remove package** and read the complete removal set. Cancel if it includes required desktop, network or remote-access components.
-4. For a complete role rather than one package, use [Bundle Manager](DESKTOP.md#configure-a-fresh-linux-workstation). Removing one package is not the same as reversing a configuration bundle.
+4. For a complete role rather than one package, use [Bundle Manager](https://github.com/vonschutter/RTD-Desktop-Admin-Tools/blob/main/docs/DESKTOP.md#configure-a-fresh-linux-workstation). Removing one package is not the same as reversing a configuration bundle.
 
 ![Software actions including package management and update choices](../modules/simple-support-tool.mod/Media_files/4-softw.png)
 

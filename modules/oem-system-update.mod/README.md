@@ -33,17 +33,5 @@ What happens:
 - logs to `/var/log/rtd/rtd-update-system.log`
 
 ## rtd-self-update
-```bash
-# update RTD Power Tools, menu launchers, and optional themes
-rtd-self-update
 
-# run with no prompts (assumes full update)
-rtd-self-update --autoconfirm
-```
-What happens:
-- prompts for which pieces to update (base tools, menu launchers, themes, or a clean reinitialize)
-- stages fresh content from `https://github.com/<git_profile>/RTD-Setup` in a temporary directory
-- by default, backs up `/opt/rtd` to a timestamped directory under `/opt/backup` and synchronizes new content into place with `rsync`, retaining unmatched local files
-- theme updates likewise stage, back up, and synchronize themes into place without removing unmatched local files
-- offers `Refresh/Reinitialize` when a clean replacement is needed; that path archives the previous install as a timestamped zip
-- registers public module tools, removes legacy terminal links to internal core scripts, and recreates desktop/menu entries; logs to `/var/log/rtd`
+See [Update RTD itself](../../docs/MAINTENANCE.md#update-rtd-itself). Use `rtd-self-update` to confirm an update, `--autoconfirm` to skip the prompt, `--repair` to replace modified managed files or `--rollback` to restore the last installation. Setup is staged separately. Never copy a bare Setup checkout over the installed tools.
