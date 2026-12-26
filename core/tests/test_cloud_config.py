@@ -78,6 +78,12 @@ template::cloud_config --vmname Test_VM --write "$1" --role "$2" --server-app "$
             with self.subTest(role=role, app=app):
                 commands = self.generate(role, app)
                 self.assertTrue(commands)
+                profile = "vdi" if role == "VDI" else "headless"
+                setup = [cmd for cmd in commands if "rtd-me.sh.cmd" in cmd]
+                self.assertEqual(len(setup), 1)
+                self.assertIn("--profile " + profile, setup[0])
+                self.assertNotIn("; exit 0", setup[0])
+                self.assertNotIn("rm -rf /opt/rtd", setup[0])
                 for command in commands:
                     args = shlex.split(command)
                     self.assertEqual(args[:len(expected)], expected)

@@ -1,6 +1,6 @@
 # Release and installation contract
 
-Use [RTD-Setup](https://github.com/vonschutter/RTD-Setup) for Linux installations. It pins the commits of Core, [Desktop](https://github.com/vonschutter/RTD-Desktop-Admin-Tools) and Themes. Keep every revision reachable and publish the versioned Setup tag referenced by guest templates (initially `rtd-split-v1`). Release Core and Desktop before publishing the installer. To issue a new release, set the next guest tag in the library, run the tests, commit both tool repositories, update the installer pins and the Windows splash URL, then tag the tested installer. Coordinate the Workstation installer digest with that tag. Do not move an existing release tag.
+Use [RTD-Setup](https://github.com/vonschutter/RTD-Setup) for Linux installations. It pins the commits of Core, [Desktop](https://github.com/vonschutter/RTD-Desktop-Admin-Tools) and Themes. Keep every revision reachable and publish the versioned Setup tag referenced by guest templates (initially `rtd-split-v1.1`). Release Core and Desktop before publishing the installer. To issue a new release, set the next guest tag in the library, run the tests, commit both tool repositories, update the installer pins and the Windows splash URL, then tag the tested installer. Coordinate the Workstation installer digest with that tag. Do not move an existing release tag.
 
 ## Installed layout
 

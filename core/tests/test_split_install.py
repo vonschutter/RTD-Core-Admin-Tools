@@ -19,6 +19,17 @@ def git(repo, *args):
 
 
 class GuestCommandTests(unittest.TestCase):
+    def test_windows_media_uses_exact_installed_copy(self):
+        with tempfile.TemporaryDirectory() as work:
+            folder = Path(work)
+            installer = folder / "rtd-me.sh.cmd"
+            installer.write_bytes(b"fixture launcher\r\n")
+            output = folder / "rtd-me-sh.cmd"
+            subprocess.run(["bash", "-c", library_function("template::rtd_me_sh_cmd") +
+                            'template::rtd_me_sh_cmd --write "$1"', "test", output],
+                           env={**os.environ, "_OEM_DIR": work}, check=True)
+            self.assertEqual(installer.read_bytes(), output.read_bytes())
+
     def test_guest_uses_the_installer_not_a_payload_checkout(self):
         for profile in ("headless", "desktop", "vdi"):
             code = subprocess.check_output(

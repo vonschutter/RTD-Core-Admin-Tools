@@ -1,4 +1,5 @@
 """AutoYaST must install RTD even when its second stage is disabled."""
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -44,6 +45,23 @@ class SuseBootstrapTests(unittest.TestCase):
             self.assertIn('gzip', packages)
             self.assertIn('yast2-firstboot', packages)
             self.assertIn('xorg-x11-server', packages)
+
+    def test_agama_forwards_installer_and_guest_profile(self):
+        # The renderer contains a nested Python heredoc with column-zero
+        # braces, so load the actual library instead of slicing one function.
+        library = Path(__file__).resolve().parents[1] / "_rtd_library"
+        with tempfile.TemporaryDirectory() as directory:
+            for role, profile in (("server", "headless"), ("workstation", "vdi")):
+                dest = Path(directory) / "agama.json"
+                subprocess.run(["bash", "-c",
+                    'source "$1" "" && _role=$2 && template::Agama_json "$3"',
+                    "render", library, role, dest], check=True, capture_output=True)
+                document = json.loads(dest.read_text())
+                code = document["scripts"][0]["content"]
+                self.assertIn("RTD_BOOTSTRAP_PROFILE=" + profile, code)
+                self.assertIn("rtd-me.sh.cmd", code)
+                self.assertEqual("login_settings" in document, role != "server")
+                subprocess.run(["bash", "-n"], input=code, text=True, check=True)
 
     def test_server_installs_core_without_desktop_autologin(self):
         with tempfile.TemporaryDirectory() as directory:

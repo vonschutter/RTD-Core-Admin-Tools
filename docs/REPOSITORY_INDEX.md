@@ -2,7 +2,7 @@
 
 This generated catalog is the routing layer for repository work. Search it first, then open only the listed source files and symbols needed for the task.
 
-Snapshot: commit `c4c5fad` with working-tree changes; 284 indexed paths; 1203 extracted code symbols. `docs/REPOSITORY_INDEX.md` excludes itself from counts.
+Snapshot: commit `45a78b5` with working-tree changes; 284 indexed paths; 1203 extracted code symbols. `docs/REPOSITORY_INDEX.md` excludes itself from counts.
 
 Regenerate after structural or symbol changes:
 
@@ -48,7 +48,7 @@ archive: 1, c: 1, csv: 2, documentation: 48, image: 111, json: 14, metadata: 2, 
 
 | Source | Lines | Symbols | Purpose |
 | --- | ---: | ---: | --- |
-| [`core/_rtd_library`](../core/_rtd_library) | 35727 | 483 | Shared Bash API: platform, package, desktop, security, media, and VM functions. |
+| [`core/_rtd_library`](../core/_rtd_library) | 35725 | 483 | Shared Bash API: platform, package, desktop, security, media, and VM functions. |
 | [`core/_rtd_recipies.info`](../core/_rtd_recipies.info) | 1473 | 42 | Software bundle recipes consumed by the bundle managers. |
 | [`core/_locations.info`](../core/_locations.info) | 267 | 0 | Locations and upstream defaults. |
 | [`core/_branding.info`](../core/_branding.info) | 373 | 0 | Shared product names, paths, URLs, and presentation defaults. |
@@ -538,36 +538,36 @@ Format: `symbol` — `path:line`. Symbols are grouped by source so searches retu
 - `template::suse_bootstrap_stage` — `core/_rtd_library:33399`
 - `template::AutoYast_xml` — `core/_rtd_library:33495`
 - `template::Agama_json` — `core/_rtd_library:33716`
-- `template::cloud_config` — `core/_rtd_library:33962`
-- `template::minecraft_server_launcher` — `core/_rtd_library:34448`
-- `term::set_colors` — `core/_rtd_library:34526`
-- `pause::for_input` — `core/_rtd_library:34717`
-- `pause::a_given_time` — `core/_rtd_library:34753`
-- `write_host` — `core/_rtd_library:34806`
-- `write_error` — `core/_rtd_library:34882`
-- `write_warning` — `core/_rtd_library:34911`
-- `write_status` — `core/_rtd_library:34941`
-- `write_information` — `core/_rtd_library:34971`
-- `library::__cache_dir` — `core/_rtd_library:35001`
-- `library::__source_signature` — `core/_rtd_library:35017`
-- `library::__read_documentation_source` — `core/_rtd_library:35025`
-- `library::__desc_cache_file` — `core/_rtd_library:35038`
-- `library::__load_desc_cache` — `core/_rtd_library:35047`
-- `library::__save_desc_cache` — `core/_rtd_library:35079`
-- `library::__build_header_desc_map` — `core/_rtd_library:35104`
-- `library::__get_function_description` — `core/_rtd_library:35154`
-- `library::list_loaded_internal_functions` — `core/_rtd_library:35164`
-- `library::function_documentation` — `core/_rtd_library:35199`
-- `library::show_devhelp` — `core/_rtd_library:35225`
-- `library::show_devhelp_yad` — `core/_rtd_library:35262`
-- `_rtd_devhelp_stop_children` — `core/_rtd_library:35269`
-- `library::check_status` — `core/_rtd_library:35309`
-- `library::is_ready` — `core/_rtd_library:35361`
-- `library::apply_rtd_defaults` — `core/_rtd_library:35380`
-- `library::envcheck_report` — `core/_rtd_library:35466`
-- `library::list_loaded_software_functions` — `core/_rtd_library:35501`
-- `library::list_deprecated_functions` — `core/_rtd_library:35558`
-- `library::main` — `core/_rtd_library:35590`
+- `template::cloud_config` — `core/_rtd_library:33960`
+- `template::minecraft_server_launcher` — `core/_rtd_library:34446`
+- `term::set_colors` — `core/_rtd_library:34524`
+- `pause::for_input` — `core/_rtd_library:34715`
+- `pause::a_given_time` — `core/_rtd_library:34751`
+- `write_host` — `core/_rtd_library:34804`
+- `write_error` — `core/_rtd_library:34880`
+- `write_warning` — `core/_rtd_library:34909`
+- `write_status` — `core/_rtd_library:34939`
+- `write_information` — `core/_rtd_library:34969`
+- `library::__cache_dir` — `core/_rtd_library:34999`
+- `library::__source_signature` — `core/_rtd_library:35015`
+- `library::__read_documentation_source` — `core/_rtd_library:35023`
+- `library::__desc_cache_file` — `core/_rtd_library:35036`
+- `library::__load_desc_cache` — `core/_rtd_library:35045`
+- `library::__save_desc_cache` — `core/_rtd_library:35077`
+- `library::__build_header_desc_map` — `core/_rtd_library:35102`
+- `library::__get_function_description` — `core/_rtd_library:35152`
+- `library::list_loaded_internal_functions` — `core/_rtd_library:35162`
+- `library::function_documentation` — `core/_rtd_library:35197`
+- `library::show_devhelp` — `core/_rtd_library:35223`
+- `library::show_devhelp_yad` — `core/_rtd_library:35260`
+- `_rtd_devhelp_stop_children` — `core/_rtd_library:35267`
+- `library::check_status` — `core/_rtd_library:35307`
+- `library::is_ready` — `core/_rtd_library:35359`
+- `library::apply_rtd_defaults` — `core/_rtd_library:35378`
+- `library::envcheck_report` — `core/_rtd_library:35464`
+- `library::list_loaded_software_functions` — `core/_rtd_library:35499`
+- `library::list_deprecated_functions` — `core/_rtd_library:35556`
+- `library::main` — `core/_rtd_library:35588`
 
 ### `core/_rtd_recipies.info`
 
@@ -841,7 +841,7 @@ Format: `symbol` — `path:line`. Symbols are grouped by source so searches retu
 
 - `git` — `core/tests/test_split_install.py:17`
 - `GuestCommandTests` — `core/tests/test_split_install.py:21`
-- `SplitInstallTests` — `core/tests/test_split_install.py:35`
+- `SplitInstallTests` — `core/tests/test_split_install.py:46`
 
 ### `core/tests/test_support_ui.py`
 
@@ -849,7 +849,7 @@ Format: `symbol` — `path:line`. Symbols are grouped by source so searches retu
 
 ### `core/tests/test_suse_bootstrap.py`
 
-- `SuseBootstrapTests` — `core/tests/test_suse_bootstrap.py:12`
+- `SuseBootstrapTests` — `core/tests/test_suse_bootstrap.py:13`
 
 ### `core/tests/test_update_dialog_native.py`
 
@@ -1585,7 +1585,7 @@ Format: `path` — kind, lines for text files, bytes. This covers every tracked 
 - `core/README.md` — documentation, 454 lines, 26004 bytes
 - `core/_branding.info` — shell, 373 lines, 18376 bytes
 - `core/_locations.info` — shell, 267 lines, 17386 bytes
-- `core/_rtd_library` — shell, 35727 lines, 1343085 bytes
+- `core/_rtd_library` — shell, 35725 lines, 1343087 bytes
 - `core/_rtd_recipies.info` — shell, 1473 lines, 72193 bytes
 - `core/generate-repository-index.py` — python, 319 lines, 13187 bytes
 - `core/image/README/1683618476060.png` — image, 80526 bytes
@@ -1599,7 +1599,7 @@ Format: `path` — kind, lines for text files, bytes. This covers every tracked 
 - `core/rtd-login-setup.sh` — shell, 121 lines, 4989 bytes
 - `core/rtd-oem-enable-config.sh` — shell, 291 lines, 11470 bytes
 - `core/rtd-oem-linux-config.sh` — shell, 278 lines, 13141 bytes
-- `core/rtd-oem-windows-setup.ps1` — powershell, 2148 lines, 93950 bytes
+- `core/rtd-oem-windows-setup.ps1` — powershell, 2148 lines, 93970 bytes
 - `core/rtd-vm-template-finalize-linux.sh` — shell, 283 lines, 11627 bytes
 - `core/rtd_install.py` — python, 312 lines, 14029 bytes
 - `core/sigs/AudioBookConverter.sig` — signature, 1 lines, 56 bytes
@@ -1613,7 +1613,7 @@ Format: `path` — kind, lines for text files, bytes. This covers every tracked 
 - `core/sigs/winimage.exe.sig` — signature, 1 lines, 50 bytes
 - `core/sync-module-bootstraps.py` — python, 60 lines, 2205 bytes
 - `core/tests/test_automated_kde.py` — python, 253 lines, 11658 bytes
-- `core/tests/test_cloud_config.py` — python, 98 lines, 4383 bytes
+- `core/tests/test_cloud_config.py` — python, 104 lines, 4753 bytes
 - `core/tests/test_compression_recipe.py` — python, 58 lines, 2710 bytes
 - `core/tests/test_debian_oem.py` — python, 89 lines, 4126 bytes
 - `core/tests/test_fedora_oem.py` — python, 128 lines, 6640 bytes
@@ -1633,9 +1633,9 @@ Format: `path` — kind, lines for text files, bytes. This covers every tracked 
 - `core/tests/test_oem_themes.py` — python, 162 lines, 7058 bytes
 - `core/tests/test_operation_results.py` — python, 207 lines, 11417 bytes
 - `core/tests/test_shared_workflows.py` — python, 92 lines, 4380 bytes
-- `core/tests/test_split_install.py` — python, 126 lines, 6245 bytes
+- `core/tests/test_split_install.py` — python, 137 lines, 6868 bytes
 - `core/tests/test_support_ui.py` — python, 140 lines, 5494 bytes
-- `core/tests/test_suse_bootstrap.py` — python, 165 lines, 9815 bytes
+- `core/tests/test_suse_bootstrap.py` — python, 183 lines, 10918 bytes
 - `core/tests/test_update_dialog_native.py` — python, 85 lines, 3488 bytes
 - `core/tests/test_update_results.py` — python, 233 lines, 13294 bytes
 - `core/tests/test_user_guides.py` — python, 49 lines, 2023 bytes
@@ -1646,7 +1646,7 @@ Format: `path` — kind, lines for text files, bytes. This covers every tracked 
 ### `docs`
 
 - `docs/BACKUP_AND_MEDIA.md` — documentation, 134 lines, 11518 bytes
-- `docs/DEPLOYMENT.md` — documentation, 23 lines, 3333 bytes
+- `docs/DEPLOYMENT.md` — documentation, 23 lines, 3335 bytes
 - `docs/DESKTOP.md` — documentation, 3 lines, 632 bytes
 - `docs/GETTING_STARTED.md` — documentation, 32 lines, 2247 bytes
 - `docs/MAINTENANCE.md` — documentation, 73 lines, 7907 bytes
