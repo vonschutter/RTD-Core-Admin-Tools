@@ -2,7 +2,7 @@
 
 This generated catalog is the routing layer for repository work. Search it first, then open only the listed source files and symbols needed for the task.
 
-Snapshot: commit `45a78b5` with working-tree changes; 284 indexed paths; 1203 extracted code symbols. `docs/REPOSITORY_INDEX.md` excludes itself from counts.
+Snapshot: commit `e6fec46` with working-tree changes; 284 indexed paths; 1203 extracted code symbols. `docs/REPOSITORY_INDEX.md` excludes itself from counts.
 
 Regenerate after structural or symbol changes:
 
@@ -741,9 +741,9 @@ Format: `symbol` — `path:line`. Symbols are grouped by source so searches retu
 - `apply` — `core/rtd_install.py:94`
 - `changes` — `core/rtd_install.py:112`
 - `assemble` — `core/rtd_install.py:144`
-- `restore` — `core/rtd_install.py:198`
-- `deploy` — `core/rtd_install.py:215`
-- `main` — `core/rtd_install.py:291`
+- `restore` — `core/rtd_install.py:205`
+- `deploy` — `core/rtd_install.py:222`
+- `main` — `core/rtd_install.py:298`
 
 ### `core/sync-module-bootstraps.py`
 
@@ -839,9 +839,9 @@ Format: `symbol` — `path:line`. Symbols are grouped by source so searches retu
 
 ### `core/tests/test_split_install.py`
 
-- `git` — `core/tests/test_split_install.py:17`
-- `GuestCommandTests` — `core/tests/test_split_install.py:21`
-- `SplitInstallTests` — `core/tests/test_split_install.py:46`
+- `git` — `core/tests/test_split_install.py:18`
+- `GuestCommandTests` — `core/tests/test_split_install.py:22`
+- `SplitInstallTests` — `core/tests/test_split_install.py:47`
 
 ### `core/tests/test_support_ui.py`
 
@@ -1577,7 +1577,7 @@ Format: `path` — kind, lines for text files, bytes. This covers every tracked 
 
 ### `README.md`
 
-- `README.md` — documentation, 80 lines, 6220 bytes
+- `README.md` — documentation, 80 lines, 6209 bytes
 
 ### `core`
 
@@ -1601,7 +1601,7 @@ Format: `path` — kind, lines for text files, bytes. This covers every tracked 
 - `core/rtd-oem-linux-config.sh` — shell, 278 lines, 13141 bytes
 - `core/rtd-oem-windows-setup.ps1` — powershell, 2148 lines, 93970 bytes
 - `core/rtd-vm-template-finalize-linux.sh` — shell, 283 lines, 11627 bytes
-- `core/rtd_install.py` — python, 312 lines, 14029 bytes
+- `core/rtd_install.py` — python, 319 lines, 14681 bytes
 - `core/sigs/AudioBookConverter.sig` — signature, 1 lines, 56 bytes
 - `core/sigs/RustDesk.sig` — signature, 1 lines, 46 bytes
 - `core/sigs/Teamviewer.sig` — signature, 1 lines, 48 bytes
@@ -1633,7 +1633,7 @@ Format: `path` — kind, lines for text files, bytes. This covers every tracked 
 - `core/tests/test_oem_themes.py` — python, 162 lines, 7058 bytes
 - `core/tests/test_operation_results.py` — python, 207 lines, 11417 bytes
 - `core/tests/test_shared_workflows.py` — python, 92 lines, 4380 bytes
-- `core/tests/test_split_install.py` — python, 137 lines, 6868 bytes
+- `core/tests/test_split_install.py` — python, 149 lines, 7748 bytes
 - `core/tests/test_support_ui.py` — python, 140 lines, 5494 bytes
 - `core/tests/test_suse_bootstrap.py` — python, 183 lines, 10918 bytes
 - `core/tests/test_update_dialog_native.py` — python, 85 lines, 3488 bytes
@@ -1646,7 +1646,7 @@ Format: `path` — kind, lines for text files, bytes. This covers every tracked 
 ### `docs`
 
 - `docs/BACKUP_AND_MEDIA.md` — documentation, 134 lines, 11518 bytes
-- `docs/DEPLOYMENT.md` — documentation, 23 lines, 3335 bytes
+- `docs/DEPLOYMENT.md` — documentation, 23 lines, 3653 bytes
 - `docs/DESKTOP.md` — documentation, 3 lines, 632 bytes
 - `docs/GETTING_STARTED.md` — documentation, 32 lines, 2247 bytes
 - `docs/MAINTENANCE.md` — documentation, 73 lines, 7907 bytes
@@ -1656,7 +1656,7 @@ Format: `path` — kind, lines for text files, bytes. This covers every tracked 
 - `docs/RTD_LIBRARY_COMPATIBILITY.md` — documentation, 97 lines, 7271 bytes
 - `docs/RTD_LIBRARY_REVIEW.md` — documentation, 770 lines, 80145 bytes
 - `docs/RTD_LIBRARY_USAGE.csv` — csv, 419 lines, 95972 bytes
-- `docs/TOOLS.md` — documentation, 107 lines, 9397 bytes
+- `docs/TOOLS.md` — documentation, 107 lines, 9360 bytes
 - `docs/TROUBLESHOOTING.md` — documentation, 55 lines, 6249 bytes
 - `docs/USE_CASES.md` — documentation, 36 lines, 3847 bytes
 - `docs/VIRTUAL_MACHINES.md` — documentation, 67 lines, 8738 bytes
@@ -1696,7 +1696,7 @@ Format: `path` — kind, lines for text files, bytes. This covers every tracked 
 
 ### `modules`
 
-- `modules/README.md` — documentation, 38 lines, 3486 bytes
+- `modules/README.md` — documentation, 38 lines, 3453 bytes
 - `modules/Security-tool.mod/Media_files/README.md` — documentation, 3 lines, 119 bytes
 - `modules/Security-tool.mod/Media_files/Screenshot.png` — image, 61455 bytes
 - `modules/Security-tool.mod/Media_files/header-time.jpg` — image, 132397 bytes

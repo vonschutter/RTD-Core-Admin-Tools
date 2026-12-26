@@ -11,6 +11,7 @@ from test_oem_themes import library_function
 
 CORE = Path(__file__).resolve().parents[2]
 DESKTOP = CORE.parent / "RTD-Desktop-Admin-Tools"
+THEMES = CORE.parent / "RTD-Themes"
 SETUP = CORE.parent / "RTD-Setup" / "rtd-me.sh.cmd"
 
 
@@ -42,7 +43,7 @@ class GuestCommandTests(unittest.TestCase):
             self.assertNotIn("/opt/rtd", code)
 
 
-@unittest.skipUnless(DESKTOP.is_dir() and SETUP.exists(), "requires sibling Desktop and Setup")
+@unittest.skipUnless(DESKTOP.is_dir() and THEMES.is_dir() and SETUP.exists(), "requires sibling Themes, Desktop and Setup")
 class SplitInstallTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -60,7 +61,7 @@ class SplitInstallTests(unittest.TestCase):
         # repositories, real package managers, mounted disks, or sudo.
         for key, name, source in (
             ("core", CORE.name, CORE), ("desktop", DESKTOP.name, DESKTOP),
-            ("themes", "RTD-Themes", None), ("setup", self.setup.name, None),
+            ("themes", THEMES.name, THEMES), ("setup", self.setup.name, None),
         ):
             repo = self.work / name
             repo.mkdir(exist_ok=True)
@@ -76,8 +77,10 @@ class SplitInstallTests(unittest.TestCase):
                         shutil.copy(descriptor.parent / cmd, directory)
                         if gui.get("requires"):
                             shutil.copy(descriptor.parent / gui["requires"], directory)
-            elif key == "themes":
-                (repo / "plus-themes.sh").write_text("exit 99\n")
+                if key == "themes":
+                    for path in ("plus-themes.sh", "packs.json", "modules/theme-manager/plus.py",
+                                 "modules/Theme-Studio/studio.py"):
+                        shutil.copy(source / path, repo / path)
             else:
                 self.installer.write_text(script)
             git(repo, "init", "-q", "-b", "main")
@@ -108,6 +111,15 @@ class SplitInstallTests(unittest.TestCase):
         self.assertFalse((self.apps / "rtd-simple-support-tool.desktop").exists())
         self.assertIn("--gui", (self.apps / "rtd-vm-tool.desktop").read_text())
         self.assertTrue((self.live / "themes/plus-themes.sh").is_file())
+        self.assertTrue((self.live / "themes/packs.json").is_file())
+        self.assertFalse((self.live / "themes/modules").exists())
+        for name in ("rtd-theme-studio", "rtd-theme-manager", "rtd-desktop-look-switcher"):
+            self.assertTrue((self.bin / name).is_file())
+        self.assertIn("KDE;", (self.apps / "rtd-theme-manager.desktop").read_text())
+        packs = subprocess.check_output([self.bin / "rtd-theme-manager", "--list-packs"], text=True)
+        self.assertIn("classic-95", packs)
+        self.assertEqual(packs, subprocess.check_output(
+            [self.live / "themes/plus-themes.sh", "--list-packs"], text=True))
         self.install("--rollback")
         self.assertFalse((self.bin / "rtd-theme-studio").is_symlink())
         self.assertFalse(list(self.apps.glob("*.desktop")))

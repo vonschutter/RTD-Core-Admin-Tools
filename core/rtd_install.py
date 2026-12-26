@@ -155,7 +155,9 @@ def assemble(stage, candidate, installer, profile, revisions, previous, repair):
                 continue
             if component == "core" and relative in ("docs/REPOSITORY_INDEX.md", "docs/RTD_LIBRARY_USAGE.csv"):
                 continue
-            if component == "themes":
+            # Theme applications share the public module layout and registry.
+            # The asset catalog and legacy installer stay under /opt/rtd/themes.
+            if component == "themes" and not (name.parts[0] == "modules" and len(name.parts) > 2):
                 name = Path("themes") / name
             elif component == "desktop" and (len(name.parts) == 1 or relative == "modules/README.md"):
                 name = Path("docs/desktop") / name
@@ -188,7 +190,12 @@ def assemble(stage, candidate, installer, profile, revisions, previous, repair):
                  "rtd-oem-enable-config.sh", "rtd-oem-linux-config.sh"):
         require("core/" + name in managed, f"Missing Core file {name}")
     if profile != "headless":
-        require("modules/Theme-Studio/rtd-theme-studio" in managed, "Incomplete Desktop checkout")
+        require("modules/rtd-oem-tweaks.mod/rtd-oem-tweaks" in managed, "Incomplete Desktop checkout")
+        for required in ("modules/Theme-Studio/rtd-theme-studio", "modules/theme-manager/rtd-theme-manager",
+                         "modules/Theme-Studio/studio.py", "modules/theme-manager/plus.py",
+                         "modules/theme-manager/tools.json", "modules/Theme-Studio/tools.json",
+                         "themes/packs.json"):
+            require(required in managed, f"Incomplete Themes checkout: {required}")
     subprocess.run(["bash", "-n", candidate / "core/_rtd_library"], check=True)
     subprocess.run(["bash", "-c", 'source "$1/core/_rtd_library" "" && library::is_ready "" oem::register_all_tools',
                     "verify", candidate], env=dict(os.environ, _OEM_DIR=str(candidate)), check=True, stdout=subprocess.DEVNULL)

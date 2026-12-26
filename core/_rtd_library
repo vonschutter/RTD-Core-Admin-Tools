@@ -32384,7 +32384,7 @@ template::preseed_cfg::expert_recipe() {
 template::rtd_guest_install() {
     local profile=$1 handoff=oem
     local url="${GIT_RTD_SRC_URL:-https://github.com/vonschutter/RTD-Setup.git}"
-    local ref="${RTD_SETUP_REF:-rtd-split-v1.1}"
+    local ref="${RTD_SETUP_REF:-rtd-split-v1.2}"
     [[ $url =~ ^(https://|file:///)[A-Za-z0-9._/-]+$ && $ref =~ ^[A-Za-z0-9][A-Za-z0-9._/-]*$ ]] || return 1
     case $profile in
         headless) ;;
@@ -33408,7 +33408,7 @@ exec >>/var/log/rtd/rtd-install-bootstrap.log 2>&1
 cat >/etc/rtd-bootstrap.conf <<'RTD_BOOTSTRAP_CONFIG'
 RTD_STAGE_HEAD
 	printf 'RTD_BOOTSTRAP_GIT_URL=%q\n' "${GIT_RTD_SRC_URL}"
-	printf 'RTD_BOOTSTRAP_REF=%q\n' "${RTD_SETUP_REF:-rtd-split-v1.1}"
+	printf 'RTD_BOOTSTRAP_REF=%q\n' "${RTD_SETUP_REF:-rtd-split-v1.2}"
     printf 'RTD_BOOTSTRAP_PROFILE=%q\n' "${3:-vdi}"
     printf 'RTD_BOOTSTRAP_DIR=%q\n' "${_OEM_DIR:-/opt/rtd}"
 	printf 'RTD_BOOTSTRAP_NON_OSS=%q\n' "${1:-}"
