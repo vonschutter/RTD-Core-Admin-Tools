@@ -20,6 +20,7 @@ class SuseBootstrapTests(unittest.TestCase):
                  '\ntemplate::AutoYast_xml "$_autoyast_filename"'],
                 capture_output=True, text=True,
                 env={**os.environ, '_autoyast_filename': str(target),
+                     'RTD_SETUP_REF': '',
                      '_UserProductSelection': 'Tumbleweed',
                      'GIT_RTD_SRC_URL': 'https://example.invalid/RTD.git'},
             )
@@ -33,6 +34,7 @@ class SuseBootstrapTests(unittest.TestCase):
             self.assertEqual(script.findtext('y:chrooted', namespaces=ns), 'true')
             code = script.findtext('y:source', namespaces=ns)
             self.assertIn('RTD_BOOTSTRAP_GIT_URL=https://example.invalid/RTD.git', code)
+            self.assertIn('RTD_BOOTSTRAP_REF=main', code)
             self.assertIn('After=network-online.target nss-lookup.target', code)
             self.assertIn('Requires=rtd-firstboot-bootstrap.service', code)
             self.assertNotIn('\nreboot\n', code)

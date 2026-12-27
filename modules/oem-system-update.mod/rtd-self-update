@@ -49,8 +49,9 @@ fi
 stage=$(mktemp -d)
 trap 'rm -rf -- "$stage"' EXIT
 repo="${RTD_SETUP_URL:-https://github.com/${_GIT_PROFILE:-vonschutter}/RTD-Setup.git}"
-git clone --depth=1 -- "$repo" "$stage/setup"
+git clone --depth=1 --single-branch --no-tags --branch main -- "$repo" "$stage/setup"
+git -C "$stage/setup" rev-parse --verify 'refs/remotes/origin/main^{commit}' >/dev/null
 installer=$stage/setup/rtd-me.sh.cmd
 # Never replace a complete installation with only a checkout of Setup.
-grep -q '^core_rev=' "$installer" || { echo "Setup does not contain a split release." >&2; exit 1; }
+grep -q '^core_rev=' "$installer" || { echo "Setup does not contain the component installer." >&2; exit 1; }
 bash "$installer" "${args[@]}"

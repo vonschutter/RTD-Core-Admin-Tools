@@ -36,8 +36,9 @@ class GuestCommandTests(unittest.TestCase):
         for profile in ("headless", "desktop", "vdi"):
             code = subprocess.check_output(
                 ["bash", "-c", library_function("template::rtd_guest_install") +
-                 '\ntemplate::rtd_guest_install "$1"', "test", profile], text=True)
+                 '\nunset RTD_SETUP_REF; template::rtd_guest_install "$1"', "test", profile], text=True)
             subprocess.run(["bash", "-n"], input=code, text=True, check=True)
+            self.assertIn("--branch main ", code)
             self.assertIn("rtd-me.sh.cmd", code)
             self.assertIn("--profile " + profile, code)
             self.assertIn("--handoff " + ("oem" if profile == "headless" else "template"), code)
@@ -90,7 +91,6 @@ class SplitInstallTests(unittest.TestCase):
         self.setup = self.work / "RTD-Setup"
         self.setup.mkdir()
         self.installer = self.setup / SETUP.name
-        script = SETUP.read_text()
         # Copy only registered public fixtures and companions. No external
         # repositories, real package managers, mounted disks, or sudo.
         for key, name, source in (
@@ -119,20 +119,56 @@ class SplitInstallTests(unittest.TestCase):
                     for helper in (source / "modules/Theme-Studio").glob("*.py"):
                         shutil.copy(helper, repo / helper.relative_to(source))
             else:
-                self.installer.write_text(script)
+                shutil.copyfile(SETUP, self.installer)
             git(repo, "init", "-q", "-b", "main")
             git(repo, "add", ".")
             git(repo, "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
                 "commit", "-qm", "test fixture")
-            if source or key == "themes":
-                import re
-                script = re.sub(f"^{key}_rev=.*$", f"{key}_rev={git(repo, 'rev-parse', 'HEAD')}",
-                                script, flags=re.MULTILINE)
 
     def install(self, *args, success=True):
         result = subprocess.run(["bash", self.installer, "--source-dir", self.work,
                                  "--root", self.root, *args], capture_output=True, text=True)
         self.assertEqual(result.returncode == 0, success, result.stdout + result.stderr)
+
+    def test_self_update_follows_component_main_without_a_setup_change(self):
+        self.install("--profile", "vdi")
+        previous = (self.live / ".rtd-install.json").read_bytes()
+        expected = {}
+        for component, source in (("core", CORE), ("desktop", DESKTOP), ("themes", THEMES)):
+            repo = self.work / source.name
+            git(repo, "branch", "old-default")
+            marker = repo / ("new-" + component)
+            marker.write_text("updated")
+            git(repo, "add", marker.name)
+            git(repo, "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                "commit", "-qm", "publish component only")
+            expected[component] = git(repo, "rev-parse", "main")
+            git(repo, "checkout", "-q", "old-default")
+        # A non-main default branch must not dictate the installer either.
+        git(self.setup, "checkout", "-qb", "old-default")
+        self.installer.write_text("exit 99\n")
+        git(self.setup, "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+            "commit", "-qam", "unrelated installer")
+        subprocess.run([self.bin / "rtd-self-update", "--autoconfirm"], check=True,
+                       capture_output=True, env={**os.environ, "RTD_SETUP_URL": self.setup.as_uri(),
+                       "RTD_SOURCE_DIR": str(self.work), "RTD_TEST_ROOT": str(self.root)})
+        receipt = json.loads((self.live / ".rtd-install.json").read_text())
+        self.assertEqual(receipt["components"], expected)
+        self.assertEqual(receipt["profile"], "vdi")
+        for marker in ("new-core", "docs/desktop/new-desktop", "themes/new-themes"):
+            self.assertEqual((self.live / marker).read_text(), "updated")
+        subprocess.run([self.bin / "rtd-self-update", "--rollback", "--autoconfirm"], check=True,
+                       capture_output=True, env={**os.environ, "RTD_TEST_ROOT": str(self.root)})
+        self.assertEqual((self.live / ".rtd-install.json").read_bytes(), previous)
+
+    def test_a_main_tag_cannot_replace_the_main_branch(self):
+        self.install()
+        previous = (self.live / ".rtd-install.json").read_bytes()
+        repo = self.work / CORE.name
+        git(repo, "branch", "-m", "other")
+        git(repo, "tag", "main")
+        self.install("--update", success=False)
+        self.assertEqual((self.live / ".rtd-install.json").read_bytes(), previous)
 
     def test_migration_promotion_update_and_rollback(self):
         self.live.mkdir(parents=True)

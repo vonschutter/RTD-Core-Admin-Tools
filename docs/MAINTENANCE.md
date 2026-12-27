@@ -18,9 +18,9 @@
 
 ## Update RTD itself
 
-Run `rtd-self-update` from your administrative account. It checks out the installer in a temporary directory, then runs the matching Core, Desktop and Themes release for the recorded profile. Running over SSH does not downgrade a desktop. Registration is automatic. Use `--autoconfirm` for unattended operation.
+Run `rtd-self-update` from your administrative account. It fetches Setup and each component for the saved profile from `main`. Quit and reopen running tools, including those in Byobu, to load the updated code. Running over SSH does not downgrade a desktop. Registration is automatic. Use `--autoconfirm` for unattended operation.
 
-If an old updater fetched only Setup, run `bash /opt/rtd/rtd-me.sh.cmd --update`. Check the [migration instructions](https://github.com/vonschutter/RTD-Setup#upgrading-an-existing-installation) first, especially after an old clean refresh. For a split installation, use `rtd-self-update --rollback` to restore the previous tree and registrations. A rollback does not undo package or account changes. Back up local edits before using `--repair` to replace managed files.
+If an old updater fetched only Setup or the installed installer still lists fixed revisions, follow the [migration instructions](https://github.com/vonschutter/RTD-Setup#upgrading-an-existing-installation) to get the current installer. For a split installation, use `rtd-self-update --rollback` to restore the previous tree and registrations. A rollback does not undo package or account changes. Back up local edits before using `--repair` to replace managed files.
 
 ## Support a Linux computer remotely
 
