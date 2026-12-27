@@ -82,6 +82,33 @@ echo "cancel=$? value=$value choices=${choices//$'\n'/,}"
         self.screen("Type here", "Down", "Space", "Enter")
         self.screen("cancel=1 value= choices=one,two", "Escape")
 
+    def security_screen(self, mode):
+        self.start(f'rtd_support_select_ui "{mode}"\n' + r'''
+python3() {
+    if [[ $2 == */rtd_support_security.py ]]; then
+        [[ -r $2 && $3 == dashboard ]] || return 92
+        printf 'Now\nfirewall\tFixture posture results\tReview fixture rules\n'
+    else
+        command python3 "$@"
+    fi
+}
+show_main_menu
+''')
+        self.screen("Users & groups")
+        self.screen("Security overview", "Down", "Down", "Down", "Enter")
+        self.screen("Fixture posture results", "Enter")
+        self.screen("Review fixture rules", "Enter")
+        self.screen("Review active rules", "Enter")
+        self.screen("Trusted source", "Down", "Enter")
+        self.screen("Review active rules", "Escape")
+
+    def test_security_dashboard_and_cancel_in_curses(self):
+        self.security_screen("")
+
+    @unittest.skipUnless(shutil.which("dialog"), "requires dialog")
+    def test_security_dashboard_and_cancel_in_dialog(self):
+        self.security_screen("--dialog")
+
     def test_explicit_mode_survives_byobu_launch(self):
         self.start(r'''
 unset TMUX STY BYOBU_BACKEND

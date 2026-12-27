@@ -29,6 +29,8 @@ The menu exposes workflows such as:
 - Reporting on or cleaning package repository configuration.
 - Showing public system location information.
 - Checking whether a proposed password appears in a breach-data service.
+- Reviewing local security controls, cached vendor advisories, access logs and configuration changes.
+- Managing temporary firewall grants, SSH restrictions, ClamAV scans and scheduled checks.
 
 The exact operations available depend on the installed RTD library and tools on the target system.
 
@@ -37,7 +39,9 @@ The exact operations available depend on the installed RTD library and tools on 
 - Bash and the RTD `_rtd_library`.
 - Byobu for reconnectable sessions. An existing tmux or Screen session is reused.
 - Python 3 with the standard `curses` module for the default interface, or
-  `dialog` for the classic interface. No Python packages need to be installed with pip.
+  `dialog` for the classic interface. The security dashboard and its related actions
+  use the [Core security worker](../../core/rtd_support_security.py) and Python 3 in
+  **both** modes. No Python packages need to be installed with pip.
 - Administrator authorization for tasks that change the system.
 - Network access for operations that query remote services or download packages.
 
@@ -96,7 +100,7 @@ External full-screen monitors such as Glances keep their own controls.
 | ⚙ System | System information, performance, logs, and systemd services |
 | ♟ Users & groups | Browse and create local users and groups |
 | ▦ Software | Search, install and remove packages, update software, manage Ubuntu PPAs, install terminal tools, remove fonts, and upgrade the OS |
-| ◇ Security | Change your password, check for breached passwords, and change the disk passphrase |
+| ◇ Security | Security overview, hardening, firewall, SSH, antivirus, advisories, privileges, logs, Fail2Ban, integrity, encryption, schedules, exports, passwords and passphrases |
 | ▣ VMs & media | Manage virtual machines and create server or desktop installation media |
 | ⓘ Help | Reconnect to Byobu after an SSH interruption or read about the tool |
 
@@ -119,6 +123,84 @@ action. The first action shows account details, group members, or service status
 **Back** returns to the list with your filter and selection preserved.
 
 Changes require confirmation. Deleting a user keeps their home directory.
+
+### Security overview
+
+Open **Security → Security overview**. The first screen reports local observations;
+it does not refresh repositories, start scans, apply hardening or change rules.
+Select a row for its recommendation, then press **Enter** to open the corresponding
+tool. Return to the overview to refresh it. The standalone Bash launcher offers to
+fetch a temporary, checksum-verified worker if the Core copy is missing. Missing
+Python, ClamAV and Fail2Ban packages are offered when needed, not during inventory
+of optional controls. Declining a dependency leaves the action unstarted.
+
+- **OK** applies to the specific check only. **INFO** provides context, not a pass.
+  **REVIEW** and **ATTENTION** call for investigation; neither proves compromise.
+  **UNKNOWN**, **MISSING** and **N/A** distinguish insufficient evidence, missing tools
+  and inapplicable checks.
+- **Hardening assessment** provides server, desktop, internet-facing and virtualization
+  guidance. Desktop and VM profiles check Secure Boot; others emphasize login policy
+  or forwarding. **Custom** filters the report to the selected categories. This is
+  a review, not an automatic policy rewrite.
+- **Security updates and advisories** uses the local APT simulation, DNF security
+  advisories (including vendor details), or Zypper security patches. APT shows
+  security-labelled candidate origins, not an exhaustive CVE list. Held packages,
+  stale caches and missing repositories can hide updates. Standard support dates
+  come from local distribution metadata when available. Verify extended support
+  separately. Use **Software → Choose software updates** for maintenance.
+- **Local privileges**, **Authentication and audit logs**, **Fail2Ban management**
+  and **Disk encryption status** show local accounts/groups, SSH events, sessions,
+  recent audit entries, jail status and the storage tree. Group membership is not
+  the entire sudo policy. SSH counts are log entries, not distinct people or
+  attempts. Raw details may contain identifying information.
+
+### Changes during a remote session
+
+Keep a second administrative connection and recovery access available.
+
+1. **Firewall rules and temporary access** shows UFW, firewalld and native nftables
+   information. A grant needs one active UFW or firewalld manager, a specific
+   source address or CIDR, port, TCP/UDP and a lifetime of 15 or 60 minutes.
+   UFW prepends a tagged allowance after arming a persistent systemd expiry job.
+   Firewalld uses a runtime timeout in its default zone. Check that the intended
+   interface uses that zone. Native nftables is inspection-only. This action never
+   enables a firewall, changes default policy or resets other rules.
+2. **SSH access policy** can prohibit direct root login, require public keys, or
+   limit authentication attempts. Check conditional Match rules and MFA first.
+   Each trial writes a separate `00-rtd-support-*.conf` in the OpenSSH server
+   drop-in directory. RTD checks syntax and effective global values and reloads
+   the active systemd service. **Test a fresh non-root connection and sudo before
+   choosing Yes.** No/Esc undoes the change; if disconnected, the three-minute
+   systemd timer reverts it. Existing files are never replaced. If an administrator
+   edits a trial file, RTD refuses to remove it; inspect it from recovery access.
+3. Check **Scheduled security checks → Show scheduled jobs** for pending
+   `rtd-security-undo-*` timers. Check the matching service journal if an undo
+   fails, then recheck actual rules or SSH settings. No timer can recover a
+   host with a stopped service manager or broken configuration.
+
+### Malware, integrity and recurring checks
+
+- **Antivirus and quarantine** offers Downloads, an absolute directory or the root
+  filesystem. The default is report-only. Scans stay on one filesystem and skip
+  symlinks, virtual filesystems and RTD security storage. Scan separate mounts
+  individually. Review the engine/database version; a refresh request to a
+  running freshclam service is asynchronous. ClamAV detections are reported
+  separately from execution errors. The explicit **move detections** action can
+  disrupt applications. **Release for manual review** puts an isolated file in
+  private storage, not back into a live application.
+- **Configuration integrity** compares content hashes, ownership, permissions and
+  symlink targets for selected local account, SSH, sudo, PAM, sysctl and firewall
+  configuration. Accept a baseline only on a trusted host. Local baselines are
+  not tamper-proof and are not backups.
+- **Scheduled security checks** creates daily or weekly systemd timers for a
+  report or a report-only scan of `/home`. Each runs a private copy of the worker
+  as root and retains the latest result. Remove and recreate the timer to change
+  frequency or adopt an updated worker. Removal does not delete reports.
+- **Export security report** saves text, HTML or JSON with private permissions in
+  `/var/lib/rtd-support-security/reports`. Exports omit usernames, addresses,
+  raw logs and rule text. The parent directory also contains security-worker
+  history, the approved baseline, job data, quarantine and released files.
+  Review reports before sharing. Nothing is uploaded automatically.
 
 ## What It Changes
 

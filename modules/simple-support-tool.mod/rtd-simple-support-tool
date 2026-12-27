@@ -4,13 +4,13 @@
 #::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
 #:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::// Linux //::::::::
 #:: Author(s):   	SLS, KLS, NB.  Buffalo Center, IA & Avarua, Cook Islands
-	RTD_Version=2.2.0
+	RTD_Version=2.3.0
 :	${GIT_Profile:=vonschutter}
 #::
 #::
 # Usage: rtd-simple-support-tool [--dialog] [--help]
-# The optional Python renderer owns terminal views only. Keep the menu data,
-# routing and workers here so a standalone Bash copy can still use Dialog.
+# The optional Python renderer owns terminal views only. Both frontends
+# share this catalog and the security worker shipped with Core.
 
 if (( BASH_VERSINFO[0] < 4 || (BASH_VERSINFO[0] == 4 && BASH_VERSINFO[1] < 4) )); then
 	echo "ERROR: RTD _rtd_library requires Bash 4.4 or newer. Current shell: Bash ${BASH_VERSION}." >&2
@@ -723,6 +723,307 @@ rtd_admin_packages() {
     done
 }
 
+# Security actions share the renderer, confirmation policy and installed Core worker.
+rtd_security_confirm() {
+    $RTD_GUI --title "Review security change" --defaultno --yesno "$1" 0 0
+}
+
+rtd_security_choose() {
+    local title=$1
+    shift
+    rtd_admin_select --no-tags --title "$title" --cancel-button Back --menu "" 0 0 "$(( $# / 2 ))" "$@"
+}
+
+rtd_security_require() {
+    local tool=$1 package=$2
+    shift 2
+    type -P "$tool" >/dev/null && return 0
+    rtd_security_confirm "This action needs $tool. Install $package $* through the system package manager and continue?" || return 1
+    rtd_support_report "Install $package" software::check_native_package_dependency "$package" "$@" || return 1
+    type -P "$tool" >/dev/null || {
+        dialog::display_error "$tool is still unavailable. Check the package manager report."
+        return 1
+    }
+}
+
+rtd_security_view() {
+    local title=$1 report rc
+    shift
+    if [[ $RTD_GUI == rtd_support_widget ]]; then
+        rtd_support_report "$title" python3 -I "$worker" "$@"
+    else
+        # The classic programbox only shows the last screen. Keep a scrollable copy.
+        report=$(mktemp) || return 1
+        python3 -I "$worker" "$@" 2>&1 | tee "$report" | dialog --progressbox "$title" 0 0
+        rc=${PIPESTATUS[0]}
+        dialog --title "$title" --textbox "$report" 0 0
+        rm -f -- "$report"
+        return "$rc"
+    fi
+}
+
+rtd_security_firewall() {
+    local action source port proto minutes
+    while action=$(rtd_security_choose "Firewall" rules "Review active rules and zones" \
+            grant "Allow temporary access from a trusted source"); do
+        case $action in
+            rules) rtd_security_view "Local firewall policy" firewall ;;
+            grant)
+                source=$(rtd_admin_select --inputbox "Trusted source IP or network (CIDR):" 0 0) || continue
+                port=$(rtd_admin_select --inputbox "Destination port (1–65535):" 0 0) || continue
+                proto=$(rtd_security_choose "Protocol" tcp TCP udp UDP) || continue
+                minutes=$(rtd_security_choose "Expire automatically" 15 "15 minutes" 60 "One hour") || continue
+                rtd_security_confirm "Allow incoming $proto/$port from $source for $minutes minutes? UFW prepends a rule; firewalld uses the default zone. This can override existing restrictions." || continue
+                rtd_security_view "Temporary access" grant "$source" "$port" "$proto" "$minutes" ;;
+        esac
+    done
+}
+
+rtd_security_ssh() {
+    local action token decision description
+    while action=$(rtd_security_choose "SSH access policy" status "Review effective global settings" \
+            root "Disallow root login" keys "Require public keys" tries "Limit authentication attempts to four"); do
+        case $action in
+            status) rtd_security_view "SSH access policy" ssh; continue ;;
+            root) description="Disallow direct SSH root login" ;;
+            keys) description="Require public keys; disable password and keyboard-interactive login (including keyboard MFA)" ;;
+            tries) description="Set MaxAuthTries to 4" ;;
+            *) continue ;;
+        esac
+        rtd_security_confirm "$description? First verify a separate non-root key login and recovery access. This reloads SSH and arms a three-minute automatic rollback." || continue
+        if ! token=$(python3 -I "$worker" trial "$action" 2>&1); then
+            dialog::display_error "$token"
+            continue
+        fi
+        decision=undo
+        rtd_security_confirm "Open a NEW SSH connection and test login and sudo. Keep this policy only if that succeeded. No or Esc reverts immediately; otherwise rollback runs after three minutes." && decision=keep
+        rtd_security_view "SSH policy" finish "$token" "$decision"
+    done
+}
+
+rtd_security_refresh() {
+    local package=clamav
+    if type -P apt-get >/dev/null || type -P dnf >/dev/null; then package=clamav-freshclam; fi
+    rtd_security_require freshclam "$package" || return 1
+    rtd_security_confirm "Contact ClamAV mirrors and update the virus database?" || return 1
+    if systemctl is-active --quiet clamav-freshclam.service 2>/dev/null; then
+        rtd_support_report "Request signature refresh" rtd_support_execute systemctl kill --kill-whom=main --signal=USR1 clamav-freshclam.service
+    else
+        rtd_support_console "Update signatures" freshclam
+    fi
+}
+
+rtd_security_scanner() {
+    local attempt
+    rtd_security_require clamscan clamav || return 1
+    clamscan --version 2>/dev/null | grep -q '/[0-9]' && return 0
+    rtd_security_refresh || return 1
+    for ((attempt=0; attempt<30; attempt++)); do
+        clamscan --version 2>/dev/null | grep -q '/[0-9]' && return 0
+        sleep 1
+    done
+    dialog::display_error "No signature database detected yet. Check the freshclam log and retry after the first download finishes."
+    return 1
+}
+
+rtd_security_av() {
+    local action dir mode file account home
+    account=${SUDO_USER:-$(id -un)}
+    home=$(getent passwd "$account" | cut -d: -f6)
+    while action=$(rtd_security_choose "ClamAV" quick "Scan my Downloads (report only)" \
+            scan "Scan a directory (report only)" full "Scan root filesystem (report only)" \
+            version "Engine and signature version" refresh "Update signatures" \
+            quarantine "Scan a directory and move detections" list "Review quarantine" release "Release for manual review"); do
+        case $action in
+            list) rtd_security_view "Quarantine" quarantine; continue ;;
+            release)
+                file=$(rtd_admin_select --inputbox "Quarantined batch/file from the list:" 0 0) || continue
+                rtd_security_confirm "Move $file to private review storage? It will NOT be restored to its original path." &&
+                    rtd_security_view "Release" release "$file"
+                continue ;;
+            refresh) rtd_security_refresh; continue ;;
+            version)
+                rtd_security_require clamscan clamav && rtd_support_report "ClamAV version" clamscan --version
+                continue ;;
+            quick) [[ -n $home ]] || continue; dir=$home/Downloads ;;
+            full) dir=/ ;;
+            scan|quarantine)
+                dir=$(rtd_admin_select --inputbox "Absolute directory to scan:" 0 0 "$home") || continue
+                [[ -n $dir ]] || continue ;;
+            *) continue ;;
+        esac
+        mode=report
+        if [[ $action == quarantine ]]; then
+            rtd_security_confirm "Scan $dir and MOVE detected files into private quarantine? This can break applications. Run a report-only scan first." || continue
+            mode=quarantine
+        else
+            rtd_security_confirm "Scan $dir without moving or deleting files? Large scans may take a long time." || continue
+        fi
+        rtd_security_scanner || continue
+        rtd_security_view "ClamAV · $mode" scan "$dir" "$mode"
+    done
+}
+
+rtd_security_bans() {
+    local action jail address
+    rtd_security_require fail2ban-client fail2ban || return
+    while action=$(rtd_security_choose "Fail2Ban" status "Status and active jails" jail "Jail and banned addresses" \
+            unban "Unban a trusted address" start "Enable and start the service"); do
+        case $action in
+            status) rtd_security_view "Fail2Ban" bans ;;
+            start) rtd_admin_run "Enable Fail2Ban at boot and start configured jails" systemctl enable --now fail2ban.service ;;
+            jail|unban)
+                jail=$(rtd_admin_select --inputbox "Jail name:" 0 0 sshd) || continue
+                if [[ $action == jail ]]; then
+                    rtd_security_view "Fail2Ban jail" jail "$jail"
+                else
+                    address=$(rtd_admin_select --inputbox "IP address to unban:" 0 0) || continue
+                    rtd_security_confirm "Remove the ban on $address in $jail?" &&
+                        rtd_security_view "Unban" jail "$jail" "$address"
+                fi ;;
+        esac
+    done
+}
+
+rtd_security_schedule() {
+    local action frequency
+    while action=$(rtd_security_choose "Security checks" timers "Show scheduled jobs" \
+            latest "Last automatic assessment" scanlog "Last automatic antivirus log" \
+            check "Schedule or remove security assessment" av "Schedule or remove /home antivirus scan"); do
+        case $action in
+            timers|latest|scanlog) rtd_security_view "Scheduled security checks" "$action" ;;
+            check|av)
+                frequency=$(rtd_security_choose "Systemd timer · $action" daily Daily weekly Weekly off "Remove timer") || continue
+                rtd_security_confirm "Set RTD $action schedule to $frequency? Scheduled checks run as root using a private worker copy. Scans are report-only. Existing timers must be removed before replacement." || continue
+                if [[ $action == av && $frequency != off ]]; then
+                    rtd_security_scanner || continue
+                fi
+                rtd_security_view "Security schedule" schedule "$action" "$frequency" ;;
+        esac
+    done
+}
+
+rtd_security_overview() {
+    local summary stamp key label advice choice last=0 i
+    local -a entries keys notes
+    while true; do
+        if ! summary=$(python3 -I "$worker" dashboard 2>&1); then
+            dialog::display_error "$summary"
+            return 1
+        fi
+        stamp=${summary%%$'\n'*}
+        entries=() keys=() notes=()
+        while IFS=$'\t' read -r key label advice; do
+            [[ -n $label ]] || continue
+            i=${#keys[@]}
+            entries+=("$i" "$label")
+            keys+=("$key")
+            notes+=("$advice")
+        done <<<"${summary#*$'\n'}"
+        entries+=(refresh "↻  Refresh observations")
+        choice=$(rtd_admin_select --no-tags --title "Security overview" --default-item "$last" \
+            --cancel-button Back --menu "$stamp · Enter for details" 0 0 12 "${entries[@]}") || return 0
+        [[ $choice != refresh ]] || continue
+        [[ $choice =~ ^[0-9]+$ && $choice -lt ${#keys[@]} ]] || return 1
+        last=$choice
+        $RTD_GUI --title "Security overview" --msgbox "${entries[choice*2+1]}
+
+${notes[choice]}" 0 0 || continue
+        rtd_security_action "${keys[choice]}"
+    done
+}
+
+# Standalone launchers may have bootstrapped a temporary Bash library without
+# the Python companion. Only accept the exact worker shipped with this script.
+rtd_security_standalone() (
+    local worker checksum=4e853fc19239d918d99beb53936102b67b00201e2bfee8fd35ee627c3f15c525
+    rtd_security_confirm "The Core security worker is missing. Fetch a checksum-verified temporary copy from RTD Core on GitHub for this action?" || return 1
+    rtd_security_require curl curl || return 1
+    rtd_security_require sha256sum coreutils || return 1
+    worker=$(mktemp) || return 1
+    trap 'rm -f -- "$worker"' EXIT
+    if ! curl -fsSL --max-time 45 --proto '=https' --proto-redir '=https' \
+            https://raw.githubusercontent.com/vonschutter/RTD-Core-Admin-Tools/main/core/rtd_support_security.py \
+            -o "$worker" || ! printf '%s  %s\n' "$checksum" "$worker" | sha256sum --status -c -; then
+        dialog::display_error "Could not verify the matching security worker. Update RTD Core or use a complete checkout."
+        return 1
+    fi
+    rtd_security_action "$1"
+)
+
+rtd_support_security() {
+    local worker="" path
+    rtd_security_require python3 python3 || return 1
+    local -a paths=(/opt/rtd/core)
+    if [[ ${RTD_SUPPORT_UI:-} == */modules/simple-support-tool.mod/support_menu.py ]]; then
+        paths=("${RTD_SUPPORT_UI%/*}/../../core" "${paths[@]}")
+    fi
+    if [[ ${_RTD_LIBRARY_SOURCE:-} == */core/_rtd_library ]]; then
+        paths=("${_RTD_LIBRARY_SOURCE%/*}" "${paths[@]}")
+    fi
+    for path in "${paths[@]}"; do
+        [[ -r $path/rtd_support_security.py && -f $path/rtd_support_security.py ]] || continue
+        worker=$path/rtd_support_security.py
+        rtd_security_action "$1"
+        return
+    done
+    rtd_security_standalone "$1"
+}
+
+rtd_security_action() {
+    local action profile format selected
+    case $1 in
+        overview) rtd_security_overview ;;
+        firewall) rtd_security_firewall ;;
+        hardening|export)
+            profile=$(rtd_security_choose "Assessment profile" server "Server" desktop "Desktop workstation" \
+                public "Internet-facing server" vm "Virtualization host" custom "Custom policy review") || return
+            if [[ $profile == custom ]]; then
+                selected=$(rtd_admin_select --no-tags --separate-output --checklist "Include in report" 0 0 10 \
+                    firewall Firewall on ssh SSH on patches Updates on av Antivirus on bans Fail2Ban on \
+                    logs "Login and audit" on hardening "Kernel and access controls" on disks Encryption on \
+                    accounts Accounts on integrity Integrity on) || return
+                [[ -n $selected ]] || return 0
+                profile="custom:${selected//$'\n'/,}"
+            fi
+            if [[ $1 == hardening ]]; then
+                rtd_security_view "Hardening recommendations" hardening "$profile"
+            else
+                format=$(rtd_security_choose "Sanitized report" txt "Plain text" json JSON html HTML) || return
+                rtd_security_confirm "Save a private $format report in /var/lib/rtd-support-security/reports? No raw logs, addresses or account names are exported." &&
+                    rtd_security_view "Security report" export "$format" "$profile"
+            fi ;;
+        av) rtd_security_av ;;
+        patches) rtd_security_view "Cached security advisories" patches ;;
+        ssh) rtd_security_ssh ;;
+        accounts) rtd_security_view "Local privileges" accounts ;;
+        logs)
+            while action=$(rtd_security_choose "Security logs" ssh "SSH logins and failures · 24 h" \
+                    sessions "Current sessions" audit "Recent audit records" live "Follow SSH authentication log"); do
+                case $action in
+                    ssh) rtd_security_view "SSH logins" logs ;;
+                    sessions) rtd_support_report "Logged-in users" who ;;
+                    audit) rtd_support_report "Audit log" journalctl --no-pager -n 100 _TRANSPORT=audit ;;
+                    live) rtd_support_follow "SSH log" journalctl --no-pager -f -n 25 _COMM=sshd + _COMM=sshd-session ;;
+                esac
+            done ;;
+        bans) rtd_security_bans ;;
+        integrity)
+            while action=$(rtd_security_choose "Configuration integrity" compare "Compare with saved baseline" \
+                    baseline "Accept current configuration as baseline"); do
+                case $action in
+                    compare) rtd_security_view "Configuration changes" integrity ;;
+                    baseline) rtd_security_confirm "Replace the saved baseline with current system file hashes and permissions? Only accept a known-good configuration." &&
+                        rtd_security_view "Configuration baseline" baseline ;;
+                esac
+            done ;;
+        disks) rtd_security_view "Disk encryption" disks ;;
+        schedule) rtd_security_schedule ;;
+        history) rtd_security_view "RTD security changes" history ;;
+        *) return 1 ;;
+    esac
+}
+
 # Each @ tag starts a category. Both launchers use the same ordered pairs;
 # only the fixed dispatch table below can invoke an administration command.
 rtd_support_catalog() {
@@ -749,6 +1050,20 @@ rtd_support_catalog() {
         upgrade    "⇧  Upgrade the operating system"
 
         @security  "◇  Security"
+        sec_overview  "◉  Security overview"
+        sec_firewall  "◇  Firewall rules and temporary access"
+        sec_hardening "✓  Hardening assessment"
+        sec_av        "◇  Antivirus and quarantine"
+        sec_patches   "↻  Security updates and advisories"
+        sec_ssh       "◇  SSH access policy"
+        sec_accounts  "♟  Local privileges"
+        sec_logs      "▤  Authentication and audit logs"
+        sec_bans      "◇  Fail2Ban management"
+        sec_integrity "✓  Configuration integrity"
+        sec_disks     "◆  Disk encryption status"
+        sec_schedule  "◷  Scheduled security checks"
+        sec_export    "↓  Export security report"
+        sec_history   "▤  Security change history"
         password   "◇  Change my password"
         breach     "✓  Check a password for breaches"
         disk_key   "◆  Change disk encryption passphrase"
@@ -822,6 +1137,7 @@ rtd_support_dispatch() {
         upgrade)
             $RTD_GUI --defaultno --yesno "Start the operating system upgrade? This can change repositories and reboot the host." 0 0 &&
                 oem::distro_release_upgrade --interactive ;;
+        sec_*) rtd_support_security "${1#sec_}" ;;
         password) rtd_support_console "Change password" passwd -- "${SUDO_USER:-$(id -un)}" ;;
         breach) security::check_if_password_pOwned ;;
         disk_key)

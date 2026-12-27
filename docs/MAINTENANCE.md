@@ -34,6 +34,14 @@ If an old updater fetched only Setup, run `bash /opt/rtd/rtd-me.sh.cmd --update`
 
 Use **Tab** or arrow keys to change panes, **Enter** to choose, **Esc** to go back and **Q** to exit the curses menu. In Dialog use **Back** and **Exit**. The session can remember the previous selection; always read the highlighted action.
 
+### Review local security
+
+Start with **Security → Security overview**. Select a row to see its recommendation
+and open the related tool. Review cached security updates and the hardening
+assessment before making changes. Use **Export security report** for a sanitized
+summary rather than sharing authentication logs. Keep a second connection available
+when testing SSH restrictions. See the [security workflows and rollback instructions](../modules/simple-support-tool.mod/README.md#security-overview).
+
 ### Check hardware from a desktop
 
 1. Run `rtd-system-hardware-information` in the affected computer's graphical session. Review dependency prompts. Start on the overview and confirm the machine and OS.
