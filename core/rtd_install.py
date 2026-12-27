@@ -233,10 +233,9 @@ def assemble(stage, candidate, installer, profile, revisions, previous, repair):
         require("core/" + name in managed, f"Missing Core file {name}")
     if profile != "headless":
         require("modules/rtd-oem-tweaks.mod/rtd-oem-tweaks" in managed, "Incomplete Desktop checkout")
-        for required in ("modules/Theme-Studio/rtd-theme-studio", "modules/theme-manager/rtd-theme-manager",
-                         "modules/Theme-Studio/studio.py", "modules/theme-manager/plus.py",
-                         "modules/theme-manager/tools.json", "modules/Theme-Studio/tools.json",
-                         "modules/Theme-Studio/packs.json"):
+        for name in ("rtd-theme-studio", "studio.py", "theme_archives.py", "tools.json", "packs.json",
+                     "terminal_fonts.json", "catalog.json"):
+            required = "modules/Theme-Studio/" + name
             require(required in managed, f"Incomplete Themes checkout: {required}")
     subprocess.run(["bash", "-n", candidate / "core/_rtd_library"], check=True)
     subprocess.run(["bash", "-c", 'source "$1/core/_rtd_library" "" && library::is_ready "" oem::register_all_tools',

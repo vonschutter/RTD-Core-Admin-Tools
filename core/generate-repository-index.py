@@ -45,7 +45,6 @@ MODULE_PURPOSES = {
     "oem-ventoy.mod": "Build and maintain branded multi-ISO Ventoy media.",
     "rtd-ai-chat.mod": "Launch local Ollama chat with an OpenAI-client fallback.",
     "rtd-check-sec.mod": "Inspect exploit-mitigation properties of Linux binaries and processes.",
-    "rtd-desktop-look-switcher.mod": "Compatibility launcher for integrated desktop profiles.",
     "rtd-oem-tweaks.mod": "GTK frontend for reusable GNOME/OEM tweaks.",
     "rtd-vpn-router.mod": "Configure a fail-closed Linux VPN router.",
     "setup-whonix.mod": "Discover, verify, and define Whonix KVM guests.",
@@ -54,7 +53,6 @@ MODULE_PURPOSES = {
     "steam-world-of-warships-utility.mod": "Manage World of Warships replays and GE-Proton.",
     "system-hardware-information.mod": "Display hardware and sensor information in a YAD dashboard.",
     "system-user-backup.mod": "Create encrypted migration backups through GTK or CLI.",
-    "theme-manager": "Apply GNOME themes, appearance elements, wallpapers, and desktop profiles.",
     "vm-tool.mod": "Create and manage libvirt/KVM VMs through TUI and GTK frontends.",
     "windows.mod": "Payloads injected into unattended Windows VM installations.",
 }

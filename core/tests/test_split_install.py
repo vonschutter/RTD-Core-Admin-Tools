@@ -112,10 +112,9 @@ class SplitInstallTests(unittest.TestCase):
                         if gui.get("requires"):
                             shutil.copy(descriptor.parent / gui["requires"], directory)
                 if key == "themes":
-                    for path in ("plus-themes.sh", "modules/Theme-Studio/packs.json", "modules/theme-manager/plus.py"):
+                    for path in ("plus-themes.sh", "modules/Theme-Studio/packs.json",
+                                 "modules/Theme-Studio/terminal_fonts.json", "modules/Theme-Studio/catalog.json"):
                         shutil.copy(source / path, repo / path)
-                    # Include the shared backend's companion modules, not just
-                    # studio.py. Both launchers use its dependency resolver.
                     for helper in (source / "modules/Theme-Studio").glob("*.py"):
                         shutil.copy(helper, repo / helper.relative_to(source))
             else:
@@ -179,16 +178,15 @@ class SplitInstallTests(unittest.TestCase):
         self.assertFalse((self.live / "themes").exists())
         self.assertTrue((self.bin / "rtd-macos-kvm-gui").is_file())
         self.install("--profile", "vdi")
-        self.assertEqual(len(list(self.bin.iterdir())), 59)
-        self.assertEqual(len(list(self.apps.glob("*.desktop"))), 15)
+        self.assertEqual(len(list(self.bin.iterdir())), 57)
+        self.assertEqual(len(list(self.apps.glob("*.desktop"))), 14)
         self.assertFalse((self.apps / "rtd-simple-support-tool.desktop").exists())
         self.assertIn("--gui", (self.apps / "rtd-vm-tool.desktop").read_text())
         self.assertTrue((self.live / "themes/plus-themes.sh").is_file())
         self.assertTrue((self.live / "modules/Theme-Studio/packs.json").is_file())
         self.assertFalse((self.live / "themes/modules").exists())
-        for name in ("rtd-theme-studio", "rtd-theme-manager", "rtd-desktop-look-switcher"):
-            self.assertTrue((self.bin / name).is_file())
-        self.assertIn("KDE;", (self.apps / "rtd-theme-manager.desktop").read_text())
+        self.assertTrue((self.bin / "rtd-theme-studio").is_file())
+        self.assertIn("GNOME;", (self.apps / "rtd-theme-studio.desktop").read_text())
         menu = self.root / "etc/xdg/menus/applications-merged/rtd.menu"
         folder = self.root / "usr/share/desktop-directories/rtd.directory"
         login = self.root / "etc/xdg/autostart/rtd-app-folder.desktop"
@@ -198,10 +196,10 @@ class SplitInstallTests(unittest.TestCase):
         for entry in self.apps.glob("*.desktop"):
             self.assertEqual([line for line in entry.read_text().splitlines()
                               if line.startswith("Categories=")], ["Categories=X-RTD;"])
-        packs = subprocess.check_output([self.bin / "rtd-theme-manager", "--list-packs"], text=True)
-        self.assertIn("classic-95", packs)
-        self.assertEqual(packs, subprocess.check_output(
-            [self.live / "themes/plus-themes.sh", "--list-packs"], text=True))
+        looks = subprocess.check_output([self.bin / "rtd-theme-studio", "list", "os"], text=True)
+        self.assertIn("classic-light", looks)
+        self.assertEqual(looks, subprocess.check_output(
+            [self.live / "themes/plus-themes.sh", "--studio", "list", "os"], text=True))
         self.install("--rollback")
         self.assertFalse((self.bin / "rtd-theme-studio").is_symlink())
         self.assertFalse(list(self.apps.glob("*.desktop")))

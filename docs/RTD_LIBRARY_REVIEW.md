@@ -368,7 +368,7 @@ Recommendation: capture the library source path once, parse the catalog/document
 
 Evidence: library initialization line 717 (`set +u`), CLI `main` definition line 36902, dispatch line 37174 (`main $*`), and `software::add_software_task:22103`.
 
-Loading disables the caller's nounset option globally, installs a generic `main`, and dispatches if source arguments are nonempty. Dispatch with `$*` splits arguments and expands globs. Most copied loaders pass an empty source argument deliberately; several older direct source paths do not. `rtd-macos-kvm`, theme-manager, and VM GTK explicitly manage stricter shell options, so restoring/changing options requires consumer review.
+Loading disables the caller's nounset option globally, installs a generic `main`, and dispatches if source arguments are nonempty. Dispatch with `$*` splits arguments and expands globs. Most copied loaders pass an empty source argument deliberately; several older direct source paths do not. `rtd-macos-kvm` and VM GTK explicitly manage stricter shell options, so restoring/changing options requires consumer review.
 
 The generic task helper invokes `${*}` and reports failure with a successful `printf`. An isolated `false` task returns **0**; a single argument `one item` reaches a stub command as **two arguments**.
 
@@ -441,7 +441,7 @@ Every source/delegating entrypoint is listed in the appendix. The following tabl
 | Ventoy GUI and CLI | GTK → `rtd-ventoy-usb` → select/confirm device → `setup_usb` → recreate/update/sync-only → copy/classify ISOs/theme/config. | Recreate may wipe; update must preserve data; sync-only must not install Ventoy. Preserve caller-confirmation contract, partition style/reserved space, and mount ownership. Missing-value parser and failure cleanup need correction. |
 | Bundle managers and recipes | current/legacy GUI or default-install CLI → dynamic `recipe:_...` dispatch → package channels → completed ledger. | Preserve recipe discovery and all recipes, including dynamically selected ones, `--remove`, retry, and default flags. Do not replace required checks with best-effort installation. Existing tests verify selected recipe policies, not all package availability. |
 | System update / self update | update tool → text/UI channel helper; self-update → repository replacement and re-registration. | Keep optional channels and reboot policy explicit; retain registration APIs. Update result aggregation and repeated transactions need correction. Bootstrap/update failures must not be hidden by later reporting. |
-| Desktop themes/tweaks | GTK → theme-manager or tweaks backend → explicitly mapped GNOME functions; KDE theme-manager opens native settings, while recipes call selected KDE library APIs; look-switcher delegates to theme-manager. | Keep user-session execution, GNOME profile names, Qt5/Qt6 differences, extension schemas, shell reload behavior, and settings scope. “Private” GNOME helpers are called by the tweaks module and cannot be removed as internal-only. |
+| Desktop themes/tweaks | The tweaks backend calls GNOME functions. Recipes call selected KDE library APIs. | Keep user-session execution, GNOME profile names, Qt5/Qt6 differences, extension schemas, shell reload behavior, and settings scope. “Private” GNOME helpers are called by the tweaks module and cannot be removed as internal-only. |
 | Theme Studio | launcher → `rtd_ui` prompts/admin/dependency checks → Python application; extension repair is separate. | Preserve setup flow and package names per distro. Studio's Python `main` and local `dialog` helpers in unrelated scripts are not library calls. |
 | Compression and administration | four 7z commands → two compression wrappers → worker; other admin tools → targeted system/security helpers or local commands after bootstrap. | Preserve each CLI's arguments and exit status; no blanket merge of distinct commands. Many wrappers load the library only for bootstrap/logging, which suggests a future smaller core. |
 | Support/security menus | support/security entrypoint → selected library callback → system report, malware/hardening, update, ISO, package task. | Enumerate all menu targets, cancellation and return-to-menu paths. Fix the hardening, PPA, Preseed-cancel, and Minecraft target errors above. |
@@ -673,10 +673,6 @@ These are exact library-symbol references outside comment-only lines, including 
 **[modules/system-user-backup.mod/rtd-oem-backup-linux-config](../modules/system-user-backup.mod/rtd-oem-backup-linux-config)**
 
 `dependency::command_exists`, `software::check_native_package_dependency`, `system::distribution_type`, `system::log_item`, `write_error`, `write_information`, `write_status`, `write_warning`
-
-**[modules/theme-manager/rtd-theme-manager](https://github.com/vonschutter/RTD-Setup/blob/eed6875ecda46eea7534f5be710a0be24fca57cf/modules/theme-manager/rtd-theme-manager)**
-
-`dependency::desktop`, `dialog`, `gnome::set_ui_corporate_crisp_tweaks_for_user`, `gnome::set_ui_mac_tweaks_for_user`, `gnome::set_ui_moca_tweaks_for_user`, `gnome::set_ui_win10_tweaks_for_user`, `security::ensure_admin`, `software::check_native_package_dependency`, `system::distribution_type`
 
 **[modules/vm-tool.mod/rtd-vm-tool](../modules/vm-tool.mod/rtd-vm-tool)**
 
