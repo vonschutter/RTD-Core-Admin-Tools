@@ -112,7 +112,7 @@ class SplitInstallTests(unittest.TestCase):
                         if gui.get("requires"):
                             shutil.copy(descriptor.parent / gui["requires"], directory)
                 if key == "themes":
-                    for path in ("plus-themes.sh", "packs.json", "modules/theme-manager/plus.py"):
+                    for path in ("plus-themes.sh", "modules/Theme-Studio/packs.json", "modules/theme-manager/plus.py"):
                         shutil.copy(source / path, repo / path)
                     # Include the shared backend's companion modules, not just
                     # studio.py. Both launchers use its dependency resolver.
@@ -184,7 +184,7 @@ class SplitInstallTests(unittest.TestCase):
         self.assertFalse((self.apps / "rtd-simple-support-tool.desktop").exists())
         self.assertIn("--gui", (self.apps / "rtd-vm-tool.desktop").read_text())
         self.assertTrue((self.live / "themes/plus-themes.sh").is_file())
-        self.assertTrue((self.live / "themes/packs.json").is_file())
+        self.assertTrue((self.live / "modules/Theme-Studio/packs.json").is_file())
         self.assertFalse((self.live / "themes/modules").exists())
         for name in ("rtd-theme-studio", "rtd-theme-manager", "rtd-desktop-look-switcher"):
             self.assertTrue((self.bin / name).is_file())

@@ -198,7 +198,7 @@ def assemble(stage, candidate, installer, profile, revisions, previous, repair):
             if component == "core" and relative in ("docs/REPOSITORY_INDEX.md", "docs/RTD_LIBRARY_USAGE.csv"):
                 continue
             # Theme applications share the public module layout and registry.
-            # The asset catalog and legacy installer stay under /opt/rtd/themes.
+            # Theme assets and the legacy installer stay under /opt/rtd/themes.
             if component == "themes" and not (name.parts[0] == "modules" and len(name.parts) > 2):
                 name = Path("themes") / name
             elif component == "desktop" and (len(name.parts) == 1 or relative == "modules/README.md"):
@@ -236,7 +236,7 @@ def assemble(stage, candidate, installer, profile, revisions, previous, repair):
         for required in ("modules/Theme-Studio/rtd-theme-studio", "modules/theme-manager/rtd-theme-manager",
                          "modules/Theme-Studio/studio.py", "modules/theme-manager/plus.py",
                          "modules/theme-manager/tools.json", "modules/Theme-Studio/tools.json",
-                         "themes/packs.json"):
+                         "modules/Theme-Studio/packs.json"):
             require(required in managed, f"Incomplete Themes checkout: {required}")
     subprocess.run(["bash", "-n", candidate / "core/_rtd_library"], check=True)
     subprocess.run(["bash", "-c", 'source "$1/core/_rtd_library" "" && library::is_ready "" oem::register_all_tools',
