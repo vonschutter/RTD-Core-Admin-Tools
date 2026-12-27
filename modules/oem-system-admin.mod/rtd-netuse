@@ -111,14 +111,6 @@ require_option_value() {
 	fi
 }
 
-clear_screen() {
-	if [[ -w /dev/tty ]]; then
-		clear > /dev/tty 2>/dev/null || true
-	else
-		clear >&2 2>/dev/null || true
-	fi
-}
-
 usage() {
 	cat <<-USAGE
 
@@ -231,7 +223,6 @@ prompt_text() {
 	if type -P dialog >/dev/null 2>&1; then
 		out=$(dialog --stdout --title "$title" --inputbox "$msg" 10 70 "$default")
 		local rc=$?
-		clear_screen
 		if [[ $rc -ne 0 ]]; then
 			return 1
 		fi
@@ -249,7 +240,6 @@ prompt_password() {
 	if type -P dialog >/dev/null 2>&1; then
 		out=$(dialog --stdout --insecure --title "$title" --passwordbox "$msg" 10 70)
 		local rc=$?
-		clear_screen
 		[[ $rc -eq 0 ]] || return 1
 	elif [[ -r /dev/tty && -w /dev/tty ]]; then
 		printf '%s\n' "$title" > /dev/tty
@@ -292,7 +282,6 @@ prompt_netuse_form() {
 			"Options:"     6 2 "${extra_opts}"  6 24 52 0 \
 			"List only:"   7 2 "no"            7 24 12 0)
 		rc=$?
-		clear_screen
 		if [[ $rc -ne 0 ]]; then
 			write_warning "Dialog form cancelled with rc=${rc}."
 			return 1

@@ -697,18 +697,17 @@ dialog::clear_screen() {
 	#
 	# This function clears /dev/tty directly when possible so terminal cleanup does not write
 	# escape sequences into STDOUT or STDERR streams that may be capturing dialog output.
-	# It prefers clear(1), matching dialog's own documentation for post-dialog cleanup, and
-	# falls back to ANSI clear sequences only when clear(1) cannot be used.
+	# Clear the visible screen without erasing scrollback. Fall back to ANSI if clear -x
+	# is unavailable or there is no controlling terminal.
 	#
 	# Globals:
 	#   - TERM: Used to avoid calling clear(1) for dumb terminals.
 	# Arguments:
 	#   - None.
 	# Outputs:
-	#   - Clears the controlling terminal, or STDERR only when STDERR is an interactive terminal.
+	#   - Clears the controlling terminal, falling back only to a terminal descriptor.
 	# Returns:
-	#   - 0 when /dev/tty was cleared successfully.
-	#   - Default status of the final printf when only STDERR is available.
+	#   - 0; best-effort cleanup must not change the result of a prompt.
 	#
 	# Usage:
 	#   dialog::clear_screen
@@ -719,17 +718,20 @@ dialog::clear_screen() {
 	# End of Documentation
 
 	if [[ -n "${TERM:-}" && "${TERM:-}" != "dumb" ]] && command -v clear >/dev/null 2>&1 &&
-		{ clear >/dev/tty; } 2>/dev/null; then
+		{ clear -x >/dev/tty; } 2>/dev/null; then
 		return 0
 	fi
 
-	if { printf '\033[H\033[2J\033[3J' >/dev/tty; } 2>/dev/null; then
+	if { printf '\033[H\033[2J' >/dev/tty; } 2>/dev/null; then
 		return 0
 	fi
 
 	if [[ -t 2 ]]; then
-		printf '\033[H\033[2J\033[3J' >&2
+		printf '\033[H\033[2J' >&2
+	elif [[ -t 1 ]]; then
+		printf '\033[H\033[2J'
 	fi
+	return 0
 }
 
 dialog::ensure_menu_command() {
@@ -759,13 +761,25 @@ dialog::ensure_menu_command() {
 
 	local gui_command="${RTD_GUI:-dialog}" gui_bin
 
-	gui_bin="${gui_command%% *}"
+	gui_bin="$gui_command"
+	[[ -x $gui_bin ]] || gui_bin="${gui_command%% *}"
 	if ! type -P "${gui_bin}" >/dev/null 2>&1; then
 		system::log_item "${gui_bin} not found..."
 		software::check_native_package_dependency "${gui_bin}" &>/dev/null || return 1
 	else
 		system::log_item "${gui_bin} found..."
 	fi
+}
+
+dialog::run() {
+	# Description: Clear around an external terminal widget, even on Cancel or ESC under set -e.
+	# Arguments: Executable name or path, followed by its unchanged options.
+	# End of documentation
+	local rc=0
+	dialog::clear_screen
+	command "$@" || rc=$?
+	dialog::clear_screen
+	return "$rc"
 }
 
 dialog() {
@@ -792,28 +806,37 @@ dialog() {
 	#
 	# Dependencies:
 	#   - dialog
-	#   - dialog::clear_screen
+	#   - dialog::run
 	#
 	# End of Documentation
 
-	local dialog_bin rc
-	local -a args=("$@")
-
-	dialog::clear_screen
-
-	dialog_bin="$(type -P dialog 2>/dev/null || true)"
-	if [[ -n "${dialog_bin}" ]]; then
-		"${dialog_bin}" "${args[@]}"
-		rc=$?
-	else
+	if ! type -P dialog >/dev/null 2>&1; then
 		printf 'ERROR: dialog is required for this menu.\n' >&2
-		rc=127
+		return 127
 	fi
-
-	dialog::clear_screen
-	return "${rc}"
+	dialog::run dialog "$@"
 }
 
+whiptail() {
+	# Description: Apply the same terminal cleanup to the fallback menu backend.
+	# End of documentation
+	dialog::run whiptail "$@"
+}
+
+dialog::configured() {
+	# Description: Run RTD_GUI with its optional flags, preserving custom shell renderers.
+	# End of documentation
+	local -a widget=("${RTD_GUI:-dialog}")
+	if [[ ${widget[0]} == *[[:space:]]* && ! -x ${widget[0]} ]]; then
+		IFS=$' \t' read -r -a widget <<<"$RTD_GUI"
+		(( ${#widget[@]} )) || return 127
+	fi
+	case ${widget[0]} in
+		# Explicit paths bypass the named shell wrappers.
+		*/dialog|*/whiptail) dialog::run "${widget[@]}" "$@" ;;
+		*) "${widget[@]}" "$@" ;;
+	esac
+}
 
 dialog::check_menu_availability() {
 	# Description: First discover what menu system is installed. Some systems use "dialog" and
@@ -833,10 +856,10 @@ dialog::check_menu_availability() {
 	if type -P dialog >/dev/null 2>&1; then
 		: "${RTD_GUI:=dialog}"
 		export RTD_GUI
-	elif hash whiptail 2>/dev/null; then
+	elif type -P whiptail >/dev/null 2>&1; then
 		: "${RTD_GUI:="whiptail --fb"}"
 		export RTD_GUI
-		if ($RTD_GUI --backtitle "$BRANDING" \
+		if (dialog::configured --backtitle "$BRANDING" \
 			--title "System Information Menu" \
 			--no-button "NO: Use whiptail" \
 			--yes-button "YES: Install dialog" \
@@ -1375,7 +1398,7 @@ dialog::display_cmd_output() {
 	# End of Documentation
 	_cmd="$*"
 
-	${_cmd} | ${RTD_GUI:-dialog} --backtitle "\Zb$PUBLICATION             $VERSION\ZB" --progressbox "RUNNING: ${_cmd}" 25 120
+	${_cmd} | dialog::configured --backtitle "\Zb$PUBLICATION             $VERSION\ZB" --progressbox "RUNNING: ${_cmd}" 25 120
 
 }
 
@@ -1596,7 +1619,6 @@ dialog::display_notice() {
 	system::log_item "Notice: ${*}"
 
 	dialog --backtitle "${PUBLICATION:-"Notice"}" --colors --no-collapse --title "Notice" --msgbox "\n ${*} \n" 15 78
-	clear
 	return 0
 }
 
@@ -1630,7 +1652,6 @@ dialog::display_error() {
 	system::log_item "Notice: ${*}"
 
 	dialog --backtitle "${PUBLICATION:-"ERROR"}" --colors --no-collapse --title "ERROR" --msgbox "\n ${*} \n" 15 78
-	clear
 	return 0
 }
 
@@ -1673,7 +1694,6 @@ dialog::display_summary_message() {
 			else
 				dialog --backtitle "$BRANDING" --colors --no-collapse --title "$1" --msgbox "${_summary_message}" "${HEIGHT:-"20"}" "${WIDTH:-"80"}"
 			fi
-			clear
 			;;
 	esac
 
@@ -1716,8 +1736,7 @@ dialog::display_result() {
 	dialog::ensure_menu_command || return 1
 
 	system::log_item "Displaying result: $1 "
-	${RTD_GUI:-dialog} --backtitle "$BRANDING" --colors --no-collapse --title "$1" --msgbox "$result" "${HEIGHT:-"20"}" "${WIDTH:-"80"}"
-	clear
+	dialog::configured --backtitle "$BRANDING" --colors --no-collapse --title "$1" --msgbox "$result" "${HEIGHT:-"20"}" "${WIDTH:-"80"}"
 }
 
 dialog::prompt_yes_no() {
@@ -1788,12 +1807,11 @@ dialog::prompt_yes_no() {
 	system::log_item "Displaying Yes/No prompt: $message"
 
 	# Display the Yes/No dialog
-	${RTD_GUI:-dialog} --backtitle "$backtitle" --title "$title" --yesno "\n$message\n" 10 50
+	dialog::configured --backtitle "$backtitle" --title "$title" --yesno "\n$message\n" 10 50
 
 	# Capture the exit status
 	local exit_status=$?
 	system::log_item "Exit status: $exit_status"
-	clear
 	return $exit_status
 }
 
@@ -7293,7 +7311,7 @@ oem::task::iso::post_build_menu() {
 
 	while true; do
 		exec 3>&1
-		selection=$($RTD_GUI \
+		selection=$(dialog::configured \
 			--backtitle "$BRANDING" --title "Create Automatic OS Install Media" --menu "Please select which media to create:" "$HEIGHT" "$WIDTH" "$LIST_HEIGHT" \
 			"1" "Create bootable USB Media" \
 			"2" "Add ISO to my Ventoy media (for multiple boot)" \
@@ -7302,7 +7320,6 @@ oem::task::iso::post_build_menu() {
 			2>&1 1>&3)
 		exit_status=$?
 		exec 3>&-
-		clear
 
 		case $exit_status in
 		"$DIALOG_CANCEL")
@@ -7317,24 +7334,24 @@ oem::task::iso::post_build_menu() {
 
 		case $selection in
 		1)
-			if $RTD_GUI --yesno "Proceed to make a bootable thumbdrive from this ISO media (${target_iso})?" "$HEIGHT" "$WIDTH"; then
+			if dialog::configured --yesno "Proceed to make a bootable thumbdrive from this ISO media (${target_iso})?" "$HEIGHT" "$WIDTH"; then
 				create_physical_media_from_iso "$target_iso"
 				action_rc=$?
 				[[ $action_rc -ne 0 ]] && rc=1
 			fi
 			;;
 		2)
-			if $RTD_GUI --yesno "Proceed to add this ISO (${target_iso}) to your Ventoy media for multiple boot options?" "$HEIGHT" "$WIDTH"; then
+			if dialog::configured --yesno "Proceed to add this ISO (${target_iso}) to your Ventoy media for multiple boot options?" "$HEIGHT" "$WIDTH"; then
 				util::add_iso_to_ventoy "$target_iso"
 				action_rc=$?
 				[[ $action_rc -ne 0 ]] && rc=1
 			fi
 			;;
 		3)
-			$RTD_GUI --msgbox "The new ISO file is located at: $target_iso" "$HEIGHT" "$WIDTH"
+			dialog::configured --msgbox "The new ISO file is located at: $target_iso" "$HEIGHT" "$WIDTH"
 			;;
 		4)
-			if $RTD_GUI --yesno "Test the new ISO in QEMU now? (${target_iso})" "$HEIGHT" "$WIDTH"; then
+			if dialog::configured --yesno "Test the new ISO in QEMU now? (${target_iso})" "$HEIGHT" "$WIDTH"; then
 				software::check_native_package_dependency qemu-kvm
 				qemu-img create -f qcow2 "$put_qcow_file_here_when_done/$(basename "$target_iso" .iso).qcow2" 10G
 				qemu-system-x86_64 -smp 2 -enable-kvm -m 4G --cdrom "$target_iso" "$put_qcow_file_here_when_done/$(basename "$target_iso" .iso).qcow2"
@@ -9509,12 +9526,10 @@ system::keyboard_set_layout() {
 
 		if ! selected=$(dialog --stdout --radiolist "Choose a keyboard layout" 20 60 15 "${dialog_opts[@]}"); then
 			dialog::display_notice "No layout selected. Aborting."
-			clear
 			return 1
 		fi
 
 		layout="$selected"
-		clear
 	else
 		for ((i = 0; i < ${#args[@]}; i++)); do
 			if [[ "${args[$i]}" == "--keyboard-layout" && -n "${args[$((i + 1))]}" ]]; then
@@ -10720,7 +10735,7 @@ system::generate_report_disk_space_used_by_directory() {
 
 	DIRS=$(ls $1)
 	store="/$(mktemp -d)/out.ct"
-	$RTD_GUI --backtitle "$BRANDING" --title "📋 Generating report for: $1" --gauge "Calculating disk space: this may take some time" $HEIGHT $WIDTH < <(
+	dialog::configured --backtitle "$BRANDING" --title "📋 Generating report for: $1" --gauge "Calculating disk space: this may take some time" $HEIGHT $WIDTH < <(
 		echo "Storage Utilization Report:" >>${store}
 		echo "______________________________" >>${store}
 		n=$(ls $1 | wc -l)
@@ -10737,7 +10752,7 @@ system::generate_report_disk_space_used_by_directory() {
 			sleep 1
 		done
 	)
-	total=$(echo ----- >>${store} && du -cksh $1 2>/dev/null | grep total >>${store}) | $RTD_GUI --backtitle "$BRANDING" --title "Completing report..." --progressbox "Working..." $HEIGHT $WIDTH
+	total=$(echo ----- >>${store} && du -cksh $1 2>/dev/null | grep total >>${store}) | dialog::configured --backtitle "$BRANDING" --title "Completing report..." --progressbox "Working..." $HEIGHT $WIDTH
 	result="$(cat ${store})"
 	rm ${store}
 }
@@ -12468,7 +12483,7 @@ system::cleanup_and_finish() {
 		- login as the temporary user (temporary password: letmein)
 		- Adjust passwords for the encrypted volume and login... "
 
-		$RTD_GUI --backtitle "RTD OEM System Builder" --title "DONE" --msgbox "$COMPLETION_MESSAGE" 15 80
+		dialog::configured --backtitle "RTD OEM System Builder" --title "DONE" --msgbox "$COMPLETION_MESSAGE" 15 80
 	else
 		echo "Cleanup..."
 	fi
@@ -12485,8 +12500,7 @@ system::cleanup_and_finish() {
 	unset CONFIG
 	unset PRESEED_FILE
 	unset SRVorVDI
-	clear
-	return
+	return 0
 }
 
 
@@ -12685,7 +12699,7 @@ oem::distro_release_upgrade() {
 			fi
 
 			if [[ "$interactive" == "interactive" ]]; then
-				$RTD_GUI --title "$distro_name Upgrade" \
+				dialog::configured --title "$distro_name Upgrade" \
 					--yesno "Proceed with upgrading $distro_name to the next release?" 8 78
 				case $? in
 					0) do-release-upgrade | tee -a "$_LOGFILE" ;;
@@ -12699,7 +12713,7 @@ oem::distro_release_upgrade() {
 		debian)
 			write_warning "Debian does not support automatic upgrades between major releases."
 			if [[ "$interactive" == "interactive" ]]; then
-				$RTD_GUI --title "Debian Upgrade" \
+				dialog::configured --title "Debian Upgrade" \
 					--yesno "Would you like to attempt a manual upgrade to the next release?" 10 78
 				case $? in
 					0)
@@ -12732,7 +12746,7 @@ oem::distro_release_upgrade() {
 				zypper refresh
 				zypper --releasever="$latest_version" dup --force-resolution | tee -a "$_LOGFILE"
 				if [[ $interactive == interactive ]]; then
-					${RTD_GUI:-dialog} --defaultno --yesno "Reboot this host now?" 0 0 || return 0
+					dialog::configured --defaultno --yesno "Reboot this host now?" 0 0 || return 0
 				fi
 				reboot
 			else
@@ -12750,7 +12764,7 @@ oem::distro_release_upgrade() {
 			latest_version=$(curl -s https://dl.fedoraproject.org/pub/fedora/linux/releases/ | grep -Eo 'href="[0-9]+/' | grep -Eo '[0-9]+' | sort -V | tail -n1)
 
 			if [[ "$interactive" == "interactive" ]]; then
-				releasever=$($RTD_GUI --title "Fedora Upgrade" \
+				releasever=$(dialog::configured --title "Fedora Upgrade" \
 					--inputbox "Enter Fedora version to upgrade to (Latest: $latest_version, Current: $current_version)" 10 78 "$latest_version" 3>&1 1>&2 2>&3)
 			else
 				releasever="$latest_version"
@@ -12766,14 +12780,14 @@ oem::distro_release_upgrade() {
 			dnf install -y dnf-plugin-system-upgrade
 			dnf system-upgrade download --refresh --releasever="$releasever" | tee -a "$_LOGFILE"
 			if [[ $interactive == interactive ]]; then
-				${RTD_GUI:-dialog} --defaultno --yesno "Reboot and begin the Fedora upgrade now?" 0 0 || return 0
+				dialog::configured --defaultno --yesno "Reboot and begin the Fedora upgrade now?" 0 0 || return 0
 			fi
 			dnf system-upgrade reboot
 			;;
 
 		*)
 			system::log_item "Unsupported distribution for automated upgrade: $distro_name"
-			[[ $interactive == interactive ]] && ${RTD_GUI:-dialog} --msgbox "Unsupported distribution: $distro_name" 0 0
+			[[ $interactive == interactive ]] && dialog::configured --msgbox "Unsupported distribution: $distro_name" 0 0
 			return 1
 			;;
 	esac
@@ -17969,13 +17983,7 @@ tool::compress_all_items_here() {
 
 	if (( ! no_prompt )); then
 		if type -P dialog >/dev/null 2>&1; then
-			if (dialog --backtitle "${BRANDING:-"${FUNCNAME[0]}"} ${1}" --title "Compress Content Here" --colors --cr-wrap --no-collapse --no-button "NO: Quit" --yes-button "YES: Compress" --yesno "Hello ${USER}... I am going to compress each file or folder that I find here: $(pwd) These are: \Z5 \n$(ls -h1 -F -I "*.7z")" 20 90); then
-				clear
-			else
-				ret=$?
-				clear
-				return "$ret"
-			fi
+			dialog --backtitle "${BRANDING:-"${FUNCNAME[0]}"} ${1}" --title "Compress Content Here" --colors --cr-wrap --no-collapse --no-button "NO: Quit" --yes-button "YES: Compress" --yesno "Hello ${USER}... I am going to compress each file or folder that I find here: $(pwd) These are: \Z5 \n$(ls -h1 -F -I "*.7z")" 20 90 || return "$?"
 		else
 			clear
 			write_host --cyan "Hello ${USER}... I am going to compress each file or folder that I find in this folder. These are:"
@@ -18272,8 +18280,7 @@ tool::test_iso_boot_media() {
 
 
 	system::log_item "Testing ${iso_test}..."
-	if ($RTD_GUI --title "BOOT Media Testing" --yesno "\n Would you like to test your boot media ${iso_test} to see if it works?" 10 80); then
-		clear
+	if (dialog::configured --title "BOOT Media Testing" --yesno "\n Would you like to test your boot media ${iso_test} to see if it works?" 10 80); then
 		write_information "TESTING ${iso_test}."
 		if ! hash qemu-system-x86_64; then software::check_native_package_dependency qemu-system-x86_64; fi
 		: "${bin_qemu_img:=$(type -P qemu-img)}"
@@ -18326,7 +18333,6 @@ tool::test_iso_boot_media() {
 			write_information "Successfully tested ${iso_test}."
 		fi
 	else
-		clear
 		dialog::display_notice "User selected No, exit status was $?."
 		system::log_item "User selected No, exit status was $?."
 	fi
@@ -18980,7 +18986,7 @@ security::check_if_password_pOwned() {
 		fi
 	done
 
-	pass_str=$($RTD_GUI --title "Breach check" --passwordbox "Enter the proposed password to check against Pwned Passwords." 8 78 3>&1 1>&2 2>&3) || return 1
+	pass_str=$(dialog::configured --title "Breach check" --passwordbox "Enter the proposed password to check against Pwned Passwords." 8 78 3>&1 1>&2 2>&3) || return 1
 	[[ -n $pass_str ]] || return 1
 	sha1=$(printf '%s' "$pass_str" | sha1sum) || return 1
 	unset pass_str
@@ -19894,7 +19900,6 @@ security::ensure_admin() {
 		if type -P dialog >/dev/null 2>&1; then
 			token=$(dialog --title "${Title:-"sudo"}" --backtitle "Authentication Required ${BackTitle:-"$(basename "$0")"}" --insecure --stdout --passwordbox "\n This functionality requires elevated privileges. \n Please provide your (sudo) password" 10 90)
 			ret=$?
-			clear
 			local rc=0
 			case $ret in
 				0)
@@ -21083,12 +21088,12 @@ software::_update_channel() {
 
 software::_update_progress() {
 	# Description: Display/log an update channel without hiding worker, log, or progress-dialog failures.
-	# Dependencies: dialog_command and _LOGFILE from software::update_all_ui's local scope.
+	# Dependencies: RTD_GUI and _LOGFILE from software::update_all_ui's local scope.
 	# End of documentation
 	local code
 	local -a pipeline_status=()
 	if software::_update_channel "$1" ui 2>&1 | tee -a "$_LOGFILE" | \
-		"${dialog_command[@]}" --progressbox "$2" 25 120; then
+		dialog::configured --progressbox "$2" 25 120; then
 		pipeline_status=("${PIPESTATUS[@]}")
 	else
 		pipeline_status=("${PIPESTATUS[@]}")
@@ -21136,10 +21141,9 @@ software::update_all_ui() {
 	local PUBLICATION="${BRANDING:-RTD} Update Manager for Linux"
 	local _LOGFILE="${_LOGFILE:-$0.log}" TERMUITXT="nocolor"
 	local selection selection_status status=0 batch_status channel title history summary
-	local -a dialog_command=()
-	read -r -a dialog_command <<<"${RTD_GUI:-dialog --erase-on-exit --colors}"
+	local RTD_GUI="${RTD_GUI:-dialog --erase-on-exit --colors}"
 	while true; do
-		if selection=$("${dialog_command[@]}" --ok-label Update --cancel-label QUIT \
+		if selection=$(dialog::configured --ok-label Update --cancel-label QUIT \
 			--backtitle "$PUBLICATION" --separate-output \
 			--checklist "Select what to update:" 20 80 10 \
 			Native_Software_Packages "Native packages" on Snap_Apps "Snap apps" on Flatpak_Apps "Flatpak apps" on \
@@ -21177,7 +21181,7 @@ software::update_all_ui() {
 		else
 			summary="All selected update channels completed successfully."
 		fi
-		"${dialog_command[@]}" --backtitle "$PUBLICATION" --title "Update Results" \
+		dialog::configured --backtitle "$PUBLICATION" --title "Update Results" \
 			--msgbox "$summary
 $history" 21 120 || batch_status=1
 		software::offer_reboot_if_required --dialog || batch_status=1
@@ -23328,13 +23332,11 @@ rtd_server_setup_choices_services() {
 		:
 	else
 		exit_status=$?
-		clear
 		case "$exit_status" in
 		1 | 255) return 0 ;;
 		*) return "$exit_status" ;;
 		esac
 	fi
-	clear
 	for choice in $choices; do
 		case $choice in
 		1)
@@ -23432,7 +23434,6 @@ rtd_server_setup_choices_productivity() {
 	)
 
 	choices=$("${cmd[@]}" "${options[@]}" 2>&1 >/dev/tty)
-	clear
 	for choice in $choices; do
 		case $choice in
 		1) for i in htop powertop iftop monit nethogs bmon darkstat mtr glances nmap multitail ncdu; do software::check_native_package_dependency "$i"; done ;;
@@ -23479,7 +23480,6 @@ oem::setup_choices_server() {
 	)
 
 	choices=$("${cmd[@]}" "${options[@]}" 2>&1 >/dev/tty)
-	clear
 	for choice in $choices; do
 		case $choice in
 		1) rtd_server_setup_choices_productivity ;;
@@ -24621,7 +24621,7 @@ ubuntu::get_target_version() {
 			menu_items+=("$extra_option" "Enter another supported version")
 
 			# Display a menu to choose an Ubuntu version, including an option for manual entry.
-			_tgt_ubuntu_ver=$("$RTD_GUI" --colors --title "Select Release Version of ${ubuntu_flavor:-Ubuntu} ${_role:-}" --menu "\n \Z1\n$dist_logo\Zn \n 👍 Please pick an available \Z1${ubuntu_flavor:-Ubuntu}\Zn version from the list below or choose to manually specify a version. Long Term Support (LTS) versions are as follows:\n\n " 35 90 "$(( ${#all_lts_versions[@]} + 1 ))" \
+			_tgt_ubuntu_ver=$(dialog::configured --colors --title "Select Release Version of ${ubuntu_flavor:-Ubuntu} ${_role:-}" --menu "\n \Z1\n$dist_logo\Zn \n 👍 Please pick an available \Z1${ubuntu_flavor:-Ubuntu}\Zn version from the list below or choose to manually specify a version. Long Term Support (LTS) versions are as follows:\n\n " 35 90 "$(( ${#all_lts_versions[@]} + 1 ))" \
 				"${menu_items[@]}" 3>&1 1>&2 2>&3)
 			dialog_status=$?
 
@@ -24643,7 +24643,7 @@ ubuntu::get_target_version() {
 
 			# Check if the user chose to manually specify a version
 			if [[ "${_tgt_ubuntu_ver}" == "${extra_option}" ]]; then
-				_tgt_ubuntu_ver=$("$RTD_GUI" --colors --title "Manual Version Input" --inputbox "\nPlease enter the desired Ubuntu version (e.g., 24.04):" 10 60 3>&1 1>&2 2>&3)
+				_tgt_ubuntu_ver=$(dialog::configured --colors --title "Manual Version Input" --inputbox "\nPlease enter the desired Ubuntu version (e.g., 24.04):" 10 60 3>&1 1>&2 2>&3)
 				input_status=$?
 
 				# Capture and handle the exit status of the input dialog
@@ -24663,7 +24663,6 @@ ubuntu::get_target_version() {
 				esac
 			fi
 
-			clear
 			;;
 		"no" | "NO" | "No" | "n" | "N")
 			write_information "🐧 - No version of Ubuntu specified, so using the latest LTS version: ${all_lts_versions[-1]}"
@@ -27181,8 +27180,6 @@ kvm::get_vm_config_preferences() {
 				--field "Copy you ssh public key to host?" "${Preference_CopySSHKey}")
 			exit_status=$?
 
-			clear
-
 		case $exit_status in
 		0)
 			system::log_item "Save choices and continue..."
@@ -27393,8 +27390,6 @@ kvm::get_vm_size_preferences() {
 				--field "XXL Memory (MB):" "${Preference_TShirt_MEM_XXL}" \
 				--field "XXL Disk (GB):" "${Preference_TShirt_DSK_XXL}")
 		exit_status=$?
-
-		clear
 
 		case $exit_status in
 		0)
@@ -28618,13 +28613,12 @@ kvm::make_vm_now_from_fedora_org() {
 	done
 
 	if [[ "$_skip_prompt" != "TRUE" ]]; then
-		: "${_os_version=$($RTD_GUI --title "🐧 Select Release Version of Fedora" --inputbox "Please pick an available OS version by entering it below. \
+		: "${_os_version=$(dialog::configured --title "🐧 Select Release Version of Fedora" --inputbox "Please pick an available OS version by entering it below. \
 		If you are not sure just let me choose for you... Please NOTE: fedora is sort of a permanent beta and the anaconda installer may behave in unexpected ways. \n ${fedoralogo} " 25 110 "${_DEFAULT_FEDORA_VER:-"40"}" 3>&1 1>&2 2>&3)}"
 		case $? in
 		"$DIALOG_CANCEL") return ;;
 		"$DIALOG_ESC") return ;;
 		esac
-		clear
 	fi
 
 	: "${_os_version:="${_DEFAULT_FEDORA_VER}"}"
@@ -28793,13 +28787,12 @@ kvm::make_vm_now_from_redhat_com() {
 		latest_alma_version="${_DEFAULT_REDHAT_VER}"
 	fi
 
-	: ${_os_version:-$($RTD_GUI --title "Select Release Version of AlmaLinux" --inputbox "Please pick an available OS version by entering it below. \
+	: ${_os_version:-$(dialog::configured --title "Select Release Version of AlmaLinux" --inputbox "Please pick an available OS version by entering it below. \
 	If you are not sure just let me choose for you... \n ${fedoralogo} " 25 110 "${latest_alma_version}" 3>&1 1>&2 2>&3)}
 	case $? in
 	"$DIALOG_CANCEL") return ;;
 	"$DIALOG_ESC") return ;;
 	esac
-	clear
 
 	: ${_os_version:="${_DEFAULT_REDHAT_VER}"}
 	: ${_mirrorlist_url="https://mirrors.almalinux.org/mirrorlist/${_os_version}/baseos"}
@@ -30135,7 +30128,7 @@ kvm::make_vm_now_from_microsoft() {
 
 	# Check for the needed ISO file and request it if not found...
 	if [[ ! -e "${WindowsMedia}" ]]; then
-		if ($RTD_GUI --backtitle "..$BRANDING" --title "💿 Windows Install Media Needed" \
+		if (dialog::configured --backtitle "..$BRANDING" --title "💿 Windows Install Media Needed" \
 			--no-button "NO: Just Cancel" \
 			--yes-button "OK: I am done upploading" \
 			--yesno "Windows install media was not found where expected ${WindowsMedia} \n It is not possible to automatically download the media due to restrictions from Microsoft. Please place a copy of it in 📂 /home/$SUDO_USER/ and press [ OK ] \n Please name it Win**something**.iso NOTE: you can download Windows from Microsoft for free" 20 90); then
@@ -30886,7 +30879,7 @@ kvm::clone_template_vm::_clone_from_category() {
 			exit_status=0
 		else
 			exec 3>&1
-			selected_tag=$("$RTD_GUI" \
+			selected_tag=$(dialog::configured \
 				--backtitle "$BACKTITLE" --cancel-button "Back" \
 				--title "$menu_title" \
 				--menu "$menu_prompt" "$HEIGHT" "$WIDTH" "$LIST_HEIGHT" \
@@ -30894,7 +30887,6 @@ kvm::clone_template_vm::_clone_from_category() {
 				2>&1 1>&3)
 			exit_status=$?
 			exec 3>&-
-			clear
 		fi
 
 		write_status "clone_from_category: dialog exit_status=${exit_status} selected_tag='${selected_tag}'"

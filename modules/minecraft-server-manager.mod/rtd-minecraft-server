@@ -47,28 +47,28 @@ MINECRAFT_JAR=server.jar
 
 dialog::clear_screen() {
 	if [[ -n "${TERM:-}" && "${TERM:-}" != "dumb" ]] && command -v clear >/dev/null 2>&1 &&
-		{ clear >/dev/tty; } 2>/dev/null; then
+		{ clear -x >/dev/tty; } 2>/dev/null; then
 		return 0
 	fi
 
-	if { printf '\033[H\033[2J\033[3J' >/dev/tty; } 2>/dev/null; then
+	if { printf '\033[H\033[2J' >/dev/tty; } 2>/dev/null; then
 		return 0
 	fi
 
 	if [[ -t 2 ]]; then
-		printf '\033[H\033[2J\033[3J' >&2
+		printf '\033[H\033[2J' >&2
+	elif [[ -t 1 ]]; then
+		printf '\033[H\033[2J'
 	fi
+	return 0
 }
 
 dialog() {
-	local dialog_bin rc
+	local rc=0
 	dialog::clear_screen
-	dialog_bin="$(type -P dialog 2>/dev/null || true)"
-	[[ -n "${dialog_bin}" ]] || return 127
-	"${dialog_bin}" "$@"
-	rc=$?
+	command dialog "$@" || rc=$?
 	dialog::clear_screen
-	return "${rc}"
+	return "$rc"
 }
 
 
@@ -211,12 +211,9 @@ function minecraft_update() {
 		mv $MINECRAFT_JAR $MINECRAFT_JAR.previous
 		mv $MINECRAFT_HOME/minecraft_server.jar.update $MINECRAFT_HOME/$MINECRAFT_JAR
 		dialog --timeout 10 --title 'Minecraft Updater' --msgbox "\n Minecraft successfully updated." 15 50
-		clear
 	fi
 	else
 		dialog --colors --title 'Minecraft Updater' --msgbox "\n \Zb\Z1ERROR: Minecraft update could not be downloaded." 15 50
-
-		clear
 	fi
 }
 
@@ -283,8 +280,11 @@ while True:
 
 
 start.sh () {
-	cat >> $1/start.sh <<-'EOF'
-#!/bin/bash
+	# The generated launcher runs in a separate Byobu shell.
+	{
+		printf '%s\n' '#!/bin/bash'
+		declare -f dialog::clear_screen dialog
+		cat <<-'EOF'
 #::             RTD System System Management Script
 #::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
 #::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
@@ -313,7 +313,6 @@ update_gamemode() {
         properties_file=$(dialog --title "Select server.properties" --fselect "$PWD" 10 60 3>&1 1>&2 2>&3)
         if [ $? -ne 0 ] || [ ! -f "$properties_file" ]; then
             dialog --title "Error" --msgbox "No valid server.properties file selected. Exiting..." 10 50
-            clear
             exit 1
         fi
     fi
@@ -338,8 +337,6 @@ case $choice in
         ;;
 esac
 
-# Clear the screen after dialog box
-clear
 while true; do
 
     start_epoch=$(date +%s)
@@ -371,6 +368,7 @@ done
 
 exit
 	EOF
+	} >> "$1/start.sh"
 }
 
 

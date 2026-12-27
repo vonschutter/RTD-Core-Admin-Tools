@@ -385,7 +385,6 @@ script::offer_remove_abandoned_flatpaks ()
 			20 100 10 \
 			"${checklist_rows[@]}")
 		answer=$?
-		clear
 		[[ $answer -eq 0 ]] || {
 			system::log_item "User declined removal of end-of-life Flatpak applications."
 			return 0

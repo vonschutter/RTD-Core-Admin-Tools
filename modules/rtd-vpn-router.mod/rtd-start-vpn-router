@@ -621,7 +621,7 @@ connect_vpn_client() {
 }
 
 check_menu_availability() {
-	if command -v whiptail >/dev/null 2>&1; then
+	if type -P whiptail >/dev/null 2>&1; then
 		rtd_menu="whiptail"
 	elif type -P dialog >/dev/null 2>&1; then
 		rtd_menu="dialog"

@@ -180,7 +180,6 @@ prompt_yes_no_or_exit() {
 
 	dialog::prompt_yes_no --back-title "${BRANDING:-"$_BACK_TITLE"}" --title "$title" --message "$message"
 	rc=$?
-	clear
 	[[ $rc -eq 0 ]] || cancelled
 }
 
@@ -272,26 +271,22 @@ get_task_information() {
 	# the name of and where to put th ISO file:
 	if [[ -z "${ISO_IMAGE:-}" ]]; then
 		ISO_IMAGE="$(prompt_input "\n Please enter the path/name of the ISO file to be created. \n For example: ~/MY-BOOT-CD.iso")" || cancelled
-		clear
 	fi
 	ISO_IMAGE="$(expand_user_path "${ISO_IMAGE}")"
 
 	# The label of the CD/DVD/BueRay
 	if [[ -z "${CD_LABEL:-}" ]]; then
 		CD_LABEL="$(prompt_input "\n Please enter the CD label for the new CD. \n For example: BOOT_MEDIA")" || cancelled
-		clear
 	fi
 
 	# The folder where the files are:
 	if [[ -z "${RH_BUILD_DIR:-}" ]]; then
 		RH_BUILD_DIR="$(prompt_input "\n Please enter the folder containing the files to be contained in the CD \n For example: ~/SLSBOOTCD")" || cancelled
-		clear
 	fi
 	RH_BUILD_DIR="$(expand_user_path "${RH_BUILD_DIR}")"
 
 	dialog --title "Confirm Information" --backtitle "${_BACK_TITLE:-"$( basename "$0" )"}" --stdout --yesno "\n Please confirm the following information: \n\n ISO Image: ${ISO_IMAGE:-"(none provided)"} \n CD Label: ${CD_LABEL:-"(none provided)"} \n Source Folder: ${RH_BUILD_DIR:-"(none provided)"}" 15 90
 	local rc=$?
-	clear
 	[[ $rc -eq 0 ]] || cancelled
 }
 

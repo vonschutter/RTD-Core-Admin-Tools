@@ -157,7 +157,7 @@ echo "Example: $me *.mp4 /media/camera ~/Videos"
 
 # First discover what menu system is installed. Some systems use "dialog" and
 # other systems use whiptail for the terminal to show menus and dialogs.
-if hash whiptail >/dev/null ; then
+if type -P whiptail >/dev/null 2>&1 ; then
 	export rtd_menu=whiptail
 elif type -P dialog >/dev/null 2>&1 ; then
 	export rtd_menu="dialog"
@@ -234,8 +234,12 @@ move_file_list () {
 
 
 display_help () {
-	$rtd_menu --fb --title "$BRANDING" --msgbox "$usage" 0 95
-	exit
+	# Help runs before the library bootstrap to stay available offline.
+	local rc=0
+	{ printf '\033[H\033[2J' >/dev/tty; } 2>/dev/null || :
+	$rtd_menu --fb --title "$BRANDING" --msgbox "$usage" 0 95 || rc=$?
+	{ printf '\033[H\033[2J' >/dev/tty; } 2>/dev/null || :
+	exit "$rc"
 }
 
 

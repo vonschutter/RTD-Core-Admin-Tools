@@ -55,6 +55,33 @@ hostnamectl() { :; }
 
 
 class LibraryLoadingTests(LibraryFixture, unittest.TestCase):
+    def test_terminal_widgets_clear_on_both_sides_without_changing_results(self):
+        for name in ('dialog', 'whiptail'):
+            widget = self.root / name
+            widget.write_text('''#!/bin/bash
+echo "widget:$*" >> "$EVENTS"
+printf 'selected value' >&2
+exit "$STATUS"
+''')
+            widget.chmod(0o755)
+        for backend in ('dialog', 'whiptail --fb', str(self.root / 'dialog') + ' --colors'):
+            for status in (0, 1, 255):
+                with self.subTest(backend=backend, status=status):
+                    result = self.run_shell('''
+source "$LIBRARY" "" >/dev/null || exit 99
+set -e
+dialog::clear_screen() { echo clear >> "$EVENTS"; }
+: > "$EVENTS"
+dialog::configured --menu "Choose one" 3>&1 1>&2 2>&3
+''', env={'PATH': str(self.root) + os.pathsep + os.environ['PATH'],
+          'RTD_GUI': backend, 'STATUS': str(status)})
+                    self.assertEqual(result.returncode, status, result.stderr)
+                    self.assertEqual(result.stdout, 'selected value')
+                    self.assertEqual(result.stderr, '')
+                    flags = backend.partition(' ')[2]
+                    self.assertEqual((self.root / 'events').read_text().splitlines(),
+                                     ['clear', 'widget:' + (flags + ' --menu Choose one').lstrip(), 'clear'])
+
     def test_library_loads_configuration_beside_it_from_an_unrelated_directory(self):
         result = self.run_shell('''
 source "$LIBRARY" "" || exit $?

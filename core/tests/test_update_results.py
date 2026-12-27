@@ -9,7 +9,7 @@ from test_oem_themes import library_function
 from test_workflow_routes import shell_function, ROOT
 
 HELPERS = '\n'.join(library_function(name) for name in (
-    'software::_update_apt_packages', 'software::_update_native_packages',
+    'dialog::configured', 'software::_update_apt_packages', 'software::_update_native_packages',
     'software::_update_channel', 'software::_update_progress',
     'software::update_system_txt', 'software::update_system', 'software::update_all_ui'))
 STUBS = r'''
@@ -175,8 +175,7 @@ class UpdateResultTests(unittest.TestCase):
             for status in ('0', '17'):
                 result, _, _ = self.run_update(pipefail + '''
 software::_update_channel() { echo output; return "$WORKER_STATUS"; }
-local_test() { local -a dialog_command=(dialog); software::_update_progress native title; }
-local_test
+software::_update_progress native title
 ''', WORKER_STATUS=status)
                 self.assertEqual(result.returncode, int(status), result.stderr)
 

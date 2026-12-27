@@ -91,7 +91,7 @@ software::from_snapcraft.io() { printf '<%s>\n' "$@"; return "$SNAP_STATUS"; }
                                      ['<plexmediaserver>', *[f'<{a}>' for a in args]])
 
     def test_breach_check_displays_counts_only_for_valid_responses(self):
-        source = library_function('security::check_if_password_pOwned') + r'''
+        source = library_function('dialog::configured') + library_function('security::check_if_password_pOwned') + r'''
 RTD_GUI=dialog
 dialog() { echo fixture >&2; }
 sha1sum() { printf '12345%035d  -\n' 1; }

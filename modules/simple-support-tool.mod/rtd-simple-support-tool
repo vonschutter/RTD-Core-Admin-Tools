@@ -186,8 +186,14 @@ rtd_support_dialog() {
         args[i+3]=$width
         break
     done
+    if declare -F dialog::run >/dev/null; then
+        dialog::run dialog "${args[@]}"
+        return
+    fi
+    # --help can open this widget before the library has been loaded.
+    { printf '\033[H\033[2J' >/dev/tty; } 2>/dev/null || :
     command dialog "${args[@]}" || rc=$?
-    if declare -F dialog::clear_screen >/dev/null; then dialog::clear_screen; fi
+    { printf '\033[H\033[2J' >/dev/tty; } 2>/dev/null || :
     return "$rc"
 }
 
@@ -333,7 +339,6 @@ rtd_setup_choices_cli_workstation () {
 		)
 
 		choices=$("${cmd[@]}" "${options[@]}" 2>&1 >/dev/tty) || return 0
-		clear
 		for choice in $choices
 		do
 			case $choice in

@@ -61,28 +61,28 @@ export _branding="NordVPN"
 
 dialog::clear_screen() {
 	if [[ -n "${TERM:-}" && "${TERM:-}" != "dumb" ]] && command -v clear >/dev/null 2>&1 &&
-		{ clear >/dev/tty; } 2>/dev/null; then
+		{ clear -x >/dev/tty; } 2>/dev/null; then
 		return 0
 	fi
 
-	if { printf '\033[H\033[2J\033[3J' >/dev/tty; } 2>/dev/null; then
+	if { printf '\033[H\033[2J' >/dev/tty; } 2>/dev/null; then
 		return 0
 	fi
 
 	if [[ -t 2 ]]; then
-		printf '\033[H\033[2J\033[3J' >&2
+		printf '\033[H\033[2J' >&2
+	elif [[ -t 1 ]]; then
+		printf '\033[H\033[2J'
 	fi
+	return 0
 }
 
-dialog() {
-	local dialog_bin rc
+run_menu() {
+	local rc=0
 	dialog::clear_screen
-	dialog_bin="$(type -P dialog 2>/dev/null || true)"
-	[[ -n "${dialog_bin}" ]] || return 127
-	"${dialog_bin}" "$@"
-	rc=$?
+	command "$rtd_menu" "$@" || rc=$?
 	dialog::clear_screen
-	return "${rc}"
+	return "$rc"
 }
 
 clear
@@ -148,7 +148,7 @@ install_software () {
 
 err_nordvpn_install () {
 	# Display and error if the installation of NordVPN was not possible. 
-	$rtd_menu --title "$_branding helper: PROBLEM" --msgbox "	I was not able to install Nordvn for you. Please do it manually and try again" 0 110
+	run_menu --title "$_branding helper: PROBLEM" --msgbox "	I was not able to install Nordvn for you. Please do it manually and try again" 0 110
 	_cleanup
 	exit 1
 }
@@ -167,7 +167,7 @@ err_no_menu_system_available () {
 check_if_first_run () {
 	# Notify the user that some things may need to be done if this is the first time the script is run.
 	if [ ! -f ~/.config/rtd-nordvpn-firstrun.ok ]; then
-		$rtd_menu --title "$_branding helper: First Run Dialog" --msgbox "	This appears to be the first time that $me is run. Please note that you
+		run_menu --title "$_branding helper: First Run Dialog" --msgbox "	This appears to be the first time that $me is run. Please note that you
 		may be prompted to allow me to do some things. I may need to:
 
 		- make sure that the Nordvpn client is installed
@@ -203,19 +203,17 @@ select_country_to_tunnel_to () {
 	local countries_for_rtdmenu=$( for ((i=2;i<${#countries_array[@]};i++)) ; do echo $i ${countries_array[$i]} ; done )
 	while : ; do
 		exec 3>&1
-		selection=$( $rtd_menu	--fb --ok-button "Connect VPN" --cancel-button "Cancel/Disconnect VPN" --title "$_branding Country Selector" --menu "" 0 110 0 "1" "Nearest server" $countries_for_rtdmenu 2>&1 1>&3)
+		selection=$( run_menu --fb --ok-button "Connect VPN" --cancel-button "Cancel/Disconnect VPN" --title "$_branding Country Selector" --menu "" 0 110 0 "1" "Nearest server" $countries_for_rtdmenu 2>&1 1>&3)
 		exit_status=$?
 		exec 3>&-
 
 		case $exit_status in
 			1)
-				clear
 				nordvpn disconnect
 				echo -e "$YELLOW Thankyou for being security concious... $ENDCOLOR "
 				exit
 			;;
 			255)
-				clear
 				echo "Program aborted." >&2
 				ps aux |grep nordvpn
 				echo "VPN is probably still running in the background... "
@@ -226,7 +224,6 @@ select_country_to_tunnel_to () {
 
 		case $selection in
 		0 )
-		clear
 		echo "Program terminated by user..."
 		;;
 		* )
@@ -244,7 +241,7 @@ run_nordvpn() {
 		select_country_to_tunnel_to
 
 	else
-		if ($rtd_menu --title "$_branding helper: Get VPN" --yesno "Nordvpn is not installed... I need to download it from the internet. Is this OK?" 8 78); then
+		if (run_menu --title "$_branding helper: Get VPN" --yesno "Nordvpn is not installed... I need to download it from the internet. Is this OK?" 8 78); then
 			echo "OK Thank you. Geting Nordvpn from the website..."
 			if hash rpm 2>/dev/null; then
 				sudo rpm -ivh $NORDVPN_RPM || sudo yum update -y
@@ -259,7 +256,7 @@ run_nordvpn() {
 				err_nordvpn_install
 			fi
 		else
-			$rtd_menu --title "$_branding helper: Get VPN" --msgbox "Nordvpn was not installed... Without the VPN software I cannot continue. My appologies, but I must exit." 8 78
+			run_menu --title "$_branding helper: Get VPN" --msgbox "Nordvpn was not installed... Without the VPN software I cannot continue. My appologies, but I must exit." 8 78
 			_cleanup
 			exit
 		fi

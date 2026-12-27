@@ -152,12 +152,11 @@ show_local_ssh_list ()
 
                         selected=$(dialog --ok-label "CONNECT" --cancel-label "EXIT" --backtitle "${_BACK_TITLE}    |     My IP = ${_LOCALNET}    |     Subnet = /${_LOCALSUB}" --title "Select a host to connect to" --menu "Available hosts:" 15 60 6 "${tags[@]}" 3>&1 1>&2 2>&3)
                         exit_status=$?
-			clear
 		exec 3>&-
 
 		case $exit_status in
-			1) clear && echo [Cancel] && exit ;;
-			255) clear && echo [ESC] && exit ;;
+			1) echo "[Cancel]"; exit ;;
+			255) echo "[ESC]"; exit ;;
 		esac
 
 		case ${selected} in
@@ -190,11 +189,10 @@ configure_remote_user ()
         mkdir -p "${HOME}"/.config/"${_TLA,,}"/
         _remote_user=$(dialog --title "ssh default username" --backtitle "${_BACK_TITLE}    |     My IP = ${_LOCALNET}    |     Subnet = /${_LOCALSUB}" --insecure --stdout --passwordbox "\n No default remote user has been chosen. Type the name of the remote user you want to use by default here. If you do not want to store a remore user just shose 'Cancel', if you want to always use your own username then type 'default'." 10 90)
         exit_status=$?
-        clear
 
         case $exit_status in
-                1) clear && echo [Cancel] && exit ;;
-                255) clear && echo [ESC] && exit ;;
+                1) echo "[Cancel]"; exit ;;
+                255) echo "[ESC]"; exit ;;
         esac
 
         echo "${_remote_user}" > "$HOME/.config/"${_TLA,,}"/remote.pref"

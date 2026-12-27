@@ -12,7 +12,51 @@ import time
 import unittest
 from pathlib import Path
 
-from test_oem_themes import library_function
+from test_oem_themes import CORE, library_function
+
+
+SELF_UPDATE = CORE.parent / 'modules/oem-system-update.mod/rtd-self-update'
+
+
+@unittest.skipUnless(shutil.which('dialog') and shutil.which('tmux'), 'requires dialog and tmux')
+class SelfUpdateDialogTests(unittest.TestCase):
+    def test_confirmation_leaves_clean_terminal_before_installer_or_exit(self):
+        # linux has no alternate screen: an uncleared widget remains under subsequent output.
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            installer = root / 'opt/rtd/rtd-me.sh.cmd'
+            installer.parent.mkdir(parents=True)
+            installer.write_text('echo "Installer: $1"\n')
+            script = root / 'test'
+            script.write_text('''export TERM=linux RTD_TEST_ROOT="$1" DIALOGRC=/dev/null DIALOGOPTS=''
+echo "Previous terminal output"
+bash "$2" --rollback
+echo "Finished: $?"
+read -r
+''')
+            def tmux(*args):
+                return subprocess.check_output(
+                    ['tmux', '-S', root / 'socket', '-f', '/dev/null', *args], text=True, timeout=5)
+
+            def screen(marker):
+                deadline = time.monotonic() + 5
+                while time.monotonic() < deadline:
+                    view = tmux('capture-pane', '-p')
+                    if marker in view:
+                        return view
+                    time.sleep(.03)
+                self.fail(f'Missing {marker!r} in {view!r}')
+
+            for keys, expected in [(('Left', 'Enter'), 'Installer: --rollback\nFinished: 0'),
+                                   (('Enter',), 'Finished: 0'), (('Escape', 'Escape'), 'Finished: 0')]:
+                with self.subTest(keys=keys):
+                    tmux('new-session', '-d', '-x', '100', '-y', '30', 'bash', script, root, SELF_UPDATE)
+                    try:
+                        screen('Apply RTD rollback')
+                        tmux('send-keys', *keys)
+                        self.assertEqual(screen('Finished:').rstrip(), expected)
+                    finally:
+                        tmux('kill-server')
 
 
 @unittest.skipUnless(shutil.which('dialog'), 'The dialog terminal UI is required')
@@ -20,7 +64,8 @@ class NativeUpdateDialogTests(unittest.TestCase):
     def test_selected_channels_and_failure_survive_real_dialog_and_quit(self):
         with tempfile.TemporaryDirectory(prefix='rtd-dialog-check-') as directory:
             root = Path(directory)
-            code = '''
+            code = ''.join(library_function(name) for name in (
+                'dialog::clear_screen', 'dialog::run', 'dialog::configured')) + '''
 security::ensure_admin() { :; }
 write_warning() { :; }
 write_error() { :; }
