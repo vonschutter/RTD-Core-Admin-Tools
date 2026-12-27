@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
 
 from test_oem_themes import library_function
 
@@ -41,6 +42,39 @@ class GuestCommandTests(unittest.TestCase):
             self.assertIn("--profile " + profile, code)
             self.assertIn("--handoff " + ("oem" if profile == "headless" else "template"), code)
             self.assertNotIn("/opt/rtd", code)
+
+
+@unittest.skipUnless(os.geteuid() and shutil.which("gsettings"), "GNOME settings unavailable")
+class AppFolderTests(unittest.TestCase):
+    def test_existing_gnome_folders_survive_repeated_logins(self):
+        with tempfile.TemporaryDirectory() as work:
+            env = dict(os.environ, HOME=work, XDG_CONFIG_HOME=work,
+                       XDG_DATA_HOME=work, XDG_CURRENT_DESKTOP="ubuntu:GNOME",
+                       GSETTINGS_BACKEND="keyfile")
+            grid = "org.gnome.desktop.app-folders"
+            folder = grid + ".folder:/org/gnome/desktop/app-folders/folders/RTD/"
+            if grid not in subprocess.check_output(["gsettings", "list-schemas"], env=env, text=True).splitlines():
+                self.skipTest("GNOME app-folder schemas unavailable")
+            def settings(*args):
+                return subprocess.check_output(["gsettings", *args], env=env, text=True).strip()
+
+            settings("set", grid, "folder-children", "['personal', 'system-tools', 'OEM']")
+            settings("set", folder, "apps", "['custom.desktop']")
+            studio = Path(work) / "applications/rtd-theme-studio.desktop"
+            studio.parent.mkdir()
+            studio.write_text('[Desktop Entry]\nType=Application\nName=RTD Theme Studio\n'
+                              'Comment=Create and manage your GNOME appearance\n'
+                              'Exec="/opt/rtd/modules/Theme-Studio/rtd-theme-studio"\n'
+                              'Icon=preferences-desktop-theme\nTerminal=false\nCategories=Settings;DesktopSettings;\n')
+            for _ in range(2):
+                subprocess.run(["python3", "-I", CORE / "core/rtd-app-folder.py"],
+                               env=env, check=True)
+            self.assertIn("Categories=X-RTD;", studio.read_text())
+            self.assertEqual(settings("get", grid, "folder-children"),
+                             "['personal', 'system-tools', 'OEM', 'RTD']")
+            self.assertEqual(settings("get", folder, "name"), "'RTD'")
+            self.assertEqual(settings("get", folder, "categories"), "['X-RTD']")
+            self.assertEqual(settings("get", folder, "apps"), "['custom.desktop']")
 
 
 @unittest.skipUnless(DESKTOP.is_dir() and THEMES.is_dir() and SETUP.exists(), "requires sibling Themes, Desktop and Setup")
@@ -116,6 +150,15 @@ class SplitInstallTests(unittest.TestCase):
         for name in ("rtd-theme-studio", "rtd-theme-manager", "rtd-desktop-look-switcher"):
             self.assertTrue((self.bin / name).is_file())
         self.assertIn("KDE;", (self.apps / "rtd-theme-manager.desktop").read_text())
+        menu = self.root / "etc/xdg/menus/applications-merged/rtd.menu"
+        folder = self.root / "usr/share/desktop-directories/rtd.directory"
+        login = self.root / "etc/xdg/autostart/rtd-app-folder.desktop"
+        self.assertEqual(ET.parse(menu).findtext("Menu/Include/Category"), "X-RTD")
+        self.assertIn("Name=RTD", folder.read_text())
+        self.assertIn("OnlyShowIn=GNOME;", login.read_text())
+        for entry in self.apps.glob("*.desktop"):
+            self.assertEqual([line for line in entry.read_text().splitlines()
+                              if line.startswith("Categories=")], ["Categories=X-RTD;"])
         packs = subprocess.check_output([self.bin / "rtd-theme-manager", "--list-packs"], text=True)
         self.assertIn("classic-95", packs)
         self.assertEqual(packs, subprocess.check_output(
@@ -123,6 +166,7 @@ class SplitInstallTests(unittest.TestCase):
         self.install("--rollback")
         self.assertFalse((self.bin / "rtd-theme-studio").is_symlink())
         self.assertFalse(list(self.apps.glob("*.desktop")))
+        self.assertFalse(any(path.exists() for path in (menu, folder, login)))
         subprocess.run([self.bin / "rtd-self-update", "--autoconfirm"], check=True,
                        stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                        env={**os.environ, "RTD_SETUP_URL": str(self.setup),

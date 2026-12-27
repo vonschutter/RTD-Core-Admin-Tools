@@ -13445,7 +13445,7 @@ gnome::organize_overlay_menu() {
 	#   - 0 on success.
 	# Usage: gnome::organize_overlay_menu
 	# End of documentation
-	gsettings set org.gnome.desktop.app-folders folder-children "['accessories', 'chrome-apps', 'games', 'graphics', 'internet', 'office', 'programming', 'science', 'sound---video', 'system-tools', 'universal-access', 'wine', 'OEM', '3D-Printing', 'Cloud']"
+	gsettings set org.gnome.desktop.app-folders folder-children "['accessories', 'chrome-apps', 'games', 'graphics', 'internet', 'office', 'programming', 'science', 'sound---video', 'system-tools', 'universal-access', 'wine', 'OEM', '3D-Printing', 'Cloud', 'RTD']"
 	gsettings set org.gnome.desktop.app-folders.folder:/org/gnome/desktop/app-folders/folders/accessories/ name "Accessories"
 	gsettings set org.gnome.desktop.app-folders.folder:/org/gnome/desktop/app-folders/folders/accessories/ categories "['Utility']"
 	gsettings set org.gnome.desktop.app-folders.folder:/org/gnome/desktop/app-folders/folders/chrome-apps/ name "Chrome Apps"
@@ -13470,6 +13470,8 @@ gnome::organize_overlay_menu() {
 	gsettings set org.gnome.desktop.app-folders.folder:/org/gnome/desktop/app-folders/folders/universal-access/ categories "['Accessibility']"
 	gsettings set org.gnome.desktop.app-folders.folder:/org/gnome/desktop/app-folders/folders/wine/ name "Wine"
 	gsettings set org.gnome.desktop.app-folders.folder:/org/gnome/desktop/app-folders/folders/wine/ categories "['Wine', 'X-Wine', 'Wine-Programs-Accessories']"
+	gsettings set org.gnome.desktop.app-folders.folder:/org/gnome/desktop/app-folders/folders/RTD/ name "RTD"
+	gsettings set org.gnome.desktop.app-folders.folder:/org/gnome/desktop/app-folders/folders/RTD/ categories "['X-RTD']"
 	gsettings set org.gnome.desktop.app-folders.folder:/org/gnome/desktop/app-folders/folders/OEM/ name "OEM"
 	gsettings set org.gnome.desktop.app-folders.folder:/org/gnome/desktop/app-folders/folders/OEM/ categories "['OEM']"
 	gsettings set org.gnome.desktop.app-folders.folder:/org/gnome/desktop/app-folders/folders/3D-Printing/ name "3D-Printing"
@@ -32384,7 +32386,7 @@ template::preseed_cfg::expert_recipe() {
 template::rtd_guest_install() {
     local profile=$1 handoff=oem
     local url="${GIT_RTD_SRC_URL:-https://github.com/vonschutter/RTD-Setup.git}"
-    local ref="${RTD_SETUP_REF:-rtd-split-v1.2}"
+    local ref="${RTD_SETUP_REF:-rtd-split-v1.3}"
     [[ $url =~ ^(https://|file:///)[A-Za-z0-9._/-]+$ && $ref =~ ^[A-Za-z0-9][A-Za-z0-9._/-]*$ ]] || return 1
     case $profile in
         headless) ;;
@@ -33408,7 +33410,7 @@ exec >>/var/log/rtd/rtd-install-bootstrap.log 2>&1
 cat >/etc/rtd-bootstrap.conf <<'RTD_BOOTSTRAP_CONFIG'
 RTD_STAGE_HEAD
 	printf 'RTD_BOOTSTRAP_GIT_URL=%q\n' "${GIT_RTD_SRC_URL}"
-	printf 'RTD_BOOTSTRAP_REF=%q\n' "${RTD_SETUP_REF:-rtd-split-v1.2}"
+	printf 'RTD_BOOTSTRAP_REF=%q\n' "${RTD_SETUP_REF:-rtd-split-v1.3}"
     printf 'RTD_BOOTSTRAP_PROFILE=%q\n' "${3:-vdi}"
     printf 'RTD_BOOTSTRAP_DIR=%q\n' "${_OEM_DIR:-/opt/rtd}"
 	printf 'RTD_BOOTSTRAP_NON_OSS=%q\n' "${1:-}"

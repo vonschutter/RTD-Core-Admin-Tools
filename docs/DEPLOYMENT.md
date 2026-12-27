@@ -1,6 +1,6 @@
 # Release and installation contract
 
-Use [RTD-Setup](https://github.com/vonschutter/RTD-Setup) for Linux installations. It pins the commits of Core, [Desktop](https://github.com/vonschutter/RTD-Desktop-Admin-Tools) and Themes. Keep every revision reachable and publish the versioned Setup tag referenced by guest templates (currently `rtd-split-v1.2`). Release Core and Desktop before publishing the installer. To issue a new release, set the next guest tag in the library, run the tests, commit all three component repositories, update the installer pins and the Windows splash URL, then tag the tested installer. Coordinate the Workstation installer digest with that tag. Do not move an existing release tag.
+Use [RTD-Setup](https://github.com/vonschutter/RTD-Setup) for Linux installations. It pins the commits of Core, [Desktop](https://github.com/vonschutter/RTD-Desktop-Admin-Tools) and Themes. Keep every revision reachable and publish the versioned Setup tag referenced by guest templates (currently `rtd-split-v1.3`). Release Core and Desktop before publishing the installer. To issue a new release, set the next guest tag in the library, run the tests, commit all three component repositories, update the installer pins and the Windows splash URL, then tag the tested installer. Coordinate the Workstation installer digest with that tag. Do not move an existing release tag.
 
 ## Installed layout
 
@@ -13,6 +13,12 @@ Each module declares public command filenames in a JSON object in `tools.json` (
 ```
 
 All declared commands get links under `/usr/local/bin`. Desktop and VDI also get menu entries in `/usr/share/applications`. Never register helpers by changing their executable bits. To reconcile a split installation, use the installed Core registration helper with `--register`. Do not launch package installers during discovery.
+
+## RTD application category
+
+All graphical commands use the custom category `X-RTD`. The desktop and VDI installers register a single **RTD** menu under the standard XDG applications merge directory with its own directory entry. No second System category is needed. The desktop validator may issue a hint about the lack of a standard main category; the supplied menu handles this category explicitly.
+
+GNOME Shell uses its own per-user folders. A GNOME-only login helper appends the RTD category without replacing existing folders or requiring the full OEM grid layout. To apply it immediately in an existing GNOME session, run `python3 -I /opt/rtd/core/rtd-app-folder.py` as the desktop user after updating. Other desktops use the XDG menu. Headless installations register neither a menu nor a login hook.
 
 ## Guest builds
 

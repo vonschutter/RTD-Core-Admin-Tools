@@ -18,6 +18,45 @@ LEGACY = {"rtd", "rtd-user-bakup", "rtd-minercraft-server", "rtd-software-bundle
           "rtd-steam-world-of-warships-utility", "rtd-theme-studio", "rtd-macos-kvm-gui", "rtd-oem-tweaks"}
 
 
+# XDG menus consume the merge file; GNOME Shell uses per-user app folders.
+MENU_PATH = "etc/xdg/menus/applications-merged/rtd.menu"
+DIRECTORY_PATH = "usr/share/desktop-directories/rtd.directory"
+AUTOSTART_PATH = "etc/xdg/autostart/rtd-app-folder.desktop"
+MENU_FILES = {MENU_PATH, DIRECTORY_PATH, AUTOSTART_PATH}
+
+
+def menu_entries(live):
+    return {
+        MENU_PATH: ("file", """<!DOCTYPE Menu PUBLIC "-//freedesktop//DTD Menu 1.0//EN"
+ "http://www.freedesktop.org/standards/menu-spec/1.0/menu.dtd">
+<!-- X-RTD-Managed=true -->
+<Menu>
+  <Name>Applications</Name>
+  <Menu>
+    <Name>RTD</Name>
+    <Directory>rtd.directory</Directory>
+    <Include><Category>X-RTD</Category></Include>
+  </Menu>
+</Menu>
+"""),
+        DIRECTORY_PATH: ("file", """[Desktop Entry]
+Type=Directory
+Name=RTD
+Icon=applications-other
+X-RTD-Managed=true
+"""),
+        AUTOSTART_PATH: ("file", f"""[Desktop Entry]
+Type=Application
+Name=RTD application folder
+Exec=/usr/bin/python3 -I "{live}/core/rtd-app-folder.py"
+OnlyShowIn=GNOME;
+NoDisplay=true
+Terminal=false
+X-RTD-Managed=true
+"""),
+    }
+
+
 def require(condition, message):
     if not condition:
         raise ValueError(message)
@@ -73,12 +112,15 @@ def registry(tree, live, profile):
             lines = ["[Desktop Entry]", "Type=Application", "Name=" + gui["name"],
                      "Exec=" + " ".join([f'"{target}"'] + args), "TryExec=" + str(target),
                      "Path=" + str(target.parent), "Icon=" + gui["icon"], "Terminal=false",
-                     "Categories=System;", "X-RTD-Managed=true"]
+                     "Categories=X-RTD;", "X-RTD-Managed=true"]
             if gui.get("only"):
                 lines.append("OnlyShowIn=" + gui["only"])
             require(all("\n" not in line for line in lines), cmd)
             entries["usr/share/applications/" + cmd + ".desktop"] = ("file", "\n".join(lines) + "\n")
     require("rtd-self-update" in seen and "rtd-simple-support-tool" in seen, "Incomplete Core registry")
+    if profile in ("desktop", "vdi"):
+        require((tree / "core/rtd-app-folder.py").is_file(), "Missing GNOME app-folder helper")
+        entries.update(menu_entries(live))
     return entries
 
 
@@ -87,7 +129,7 @@ def snapshot(path):
         return ["link", os.readlink(path)]
     if not path.exists():
         return None
-    require(path.is_file() and path.suffix == ".desktop", f"Refusing to overwrite {path}")
+    require(path.is_file() and path.suffix in (".desktop", ".menu", ".directory"), f"Refusing to overwrite {path}")
     return ["file", path.read_text()]
 
 
@@ -113,7 +155,7 @@ def changes(root, live, desired, old):
     """Never adopt unrelated commands, local overrides or arbitrary filesystem paths."""
     desired = dict(desired)
     for rel in old:
-        require(re.fullmatch(r"usr/(local/bin/rtd-[\w.-]+|share/applications/rtd[\w.-]*\.desktop)", rel), rel)
+        require(rel in MENU_FILES or re.fullmatch(r"usr/(local/bin/rtd-[\w.-]+|share/applications/rtd[\w.-]*\.desktop)", rel), rel)
         desired.setdefault(rel, None)
     for name in LEGACY:
         rel = f"usr/share/applications/{name}.desktop"
@@ -248,6 +290,8 @@ def deploy(args):
         actions, undo = changes(root, live, desired, previous.get("entries", []))
         try:
             apply(root, actions)
+            if previous:
+                write_json(receipt, dict(previous, entries=sorted(desired)))
         except BaseException:
             apply(root, undo)
             raise

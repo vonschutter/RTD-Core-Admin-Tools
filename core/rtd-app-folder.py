@@ -1,0 +1,60 @@
+"""Add the RTD category to one GNOME session, preserving other app folders."""
+import ast
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+GRID = "org.gnome.desktop.app-folders"
+FOLDER = GRID + ".folder:/org/gnome/desktop/app-folders/folders/RTD/"
+
+
+def setting(action, schema, key, *args):
+    return subprocess.check_output(
+        ["gsettings", action, schema, key, *args], text=True, timeout=10
+    ).strip()
+
+
+def append_value(schema, key, value):
+    # gsettings annotates an empty string array as "@as []".
+    current = setting("get", schema, key)
+    items = [] if current == "@as []" else ast.literal_eval(current)
+    if not isinstance(items, list) or not all(isinstance(item, str) for item in items):
+        raise ValueError(f"Unexpected GNOME setting: {key}")
+    if value not in items:
+        setting("set", schema, key, repr([*items, value]))
+
+
+def migrate_studio_shortcut():
+    # An older user-local Studio launcher takes precedence over the new
+    # system entry. Only update the exact old generated layout.
+    base = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
+    path = base / "applications/rtd-theme-studio.desktop"
+    if not base.is_absolute() or path.is_symlink() or not path.is_file():
+        return
+    lines = path.read_text().splitlines()
+    if (len(lines) == 8 and lines[:4] == [
+            "[Desktop Entry]", "Type=Application", "Name=RTD Theme Studio",
+            "Comment=Create and manage your GNOME appearance"]
+            and lines[4].startswith('Exec="') and lines[4].endswith('/rtd-theme-studio"')
+            and lines[5:] == ["Icon=preferences-desktop-theme", "Terminal=false",
+                              "Categories=Settings;DesktopSettings;"]):
+        lines[-1] = "Categories=X-RTD;"
+        path.write_text("\n".join(lines) + "\n")
+
+
+def main():
+    if os.geteuid() == 0 or "gnome" not in os.getenv("XDG_CURRENT_DESKTOP", "").lower():
+        return
+    if not ast.literal_eval(setting("get", FOLDER, "name")):
+        setting("set", FOLDER, "name", "RTD")
+    append_value(FOLDER, "categories", "X-RTD")
+    append_value(GRID, "folder-children", "RTD")
+    migrate_studio_shortcut()
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError, SyntaxError, subprocess.SubprocessError) as error:
+        sys.exit(f"Could not configure the RTD folder: {error}")
