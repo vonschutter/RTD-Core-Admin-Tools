@@ -112,9 +112,12 @@ class SplitInstallTests(unittest.TestCase):
                         if gui.get("requires"):
                             shutil.copy(descriptor.parent / gui["requires"], directory)
                 if key == "themes":
-                    for path in ("plus-themes.sh", "packs.json", "modules/theme-manager/plus.py",
-                                 "modules/Theme-Studio/studio.py"):
+                    for path in ("plus-themes.sh", "packs.json", "modules/theme-manager/plus.py"):
                         shutil.copy(source / path, repo / path)
+                    # Include the shared backend's companion modules, not just
+                    # studio.py. Both launchers use its dependency resolver.
+                    for helper in (source / "modules/Theme-Studio").glob("*.py"):
+                        shutil.copy(helper, repo / helper.relative_to(source))
             else:
                 self.installer.write_text(script)
             git(repo, "init", "-q", "-b", "main")
