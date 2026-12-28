@@ -27,7 +27,17 @@ Choose **Remove software** to see installed titles. **Remove bundle** selects th
 
 **Removal affects all users, including packages installed outside RTD.** Back up application data first. The manager does not run a global autoremove or request Flatpak data deletion. Native removal stops if it would break another package's dependency. Removing a title does not undo configuration changes or remove repositories. Personal Flatpaks are not managed here.
 
-**System setup** offers one-way OEM actions, such as installing fonts and applying workstation settings. These run separately, one at a time, and are not offered as uninstallable applications.
+## OEM setup
+
+Open **OEM setup** even when a software install is pending or failed. Choose one action, select **Review changes** and check its effects before choosing **Apply**. Selecting another action replaces the first. Returning to **Add software** or **Remove software** restores the pending choices for that tab. These one-way operations are never included in a package batch or offered as uninstallable applications.
+
+![OEM setup with one action selected and the original software choices retained](image/README/oem-setup.png)
+
+### openSUSE
+
+- Choose **Desktop customization → Extension Manager** for the SUSE package. If the AppIndicator extension is not packaged, RTD installs it from GNOME Extensions. Sign out and back in, then enable it in GNOME Extensions.
+- **Arc GTK theme** is optional and appears when the repository provides it. The bundled Arc icons in Theme Studio are separate. **RAR extraction** uses Unarchiver; it does not create proprietary RAR archives.
+- If another updater holds the package lock, RTD waits and retries without interrupting active transactions. If it stays busy, finish the other operation and choose **Retry failed**.
 
 ## Progress and recovery
 

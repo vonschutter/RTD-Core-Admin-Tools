@@ -24,9 +24,9 @@ All declared commands get links under `/usr/local/bin`. Desktop and VDI also get
 
 ## RTD application category
 
-All graphical commands use the custom category `X-RTD`. The desktop and VDI installers register a single **RTD** menu under the standard XDG applications merge directory with its own directory entry. No second System category is needed. The desktop validator may issue a hint about the lack of a standard main category; the supplied menu handles this category explicitly.
+All graphical commands use the custom category `X-RTD`. The desktop and VDI installers register a single **RTD** menu under the standard XDG applications merge directory with its own directory entry. SUSE launchers additionally declare the standard System category for menus that do not load the merge file. The desktop validator may issue a hint about the lack of a standard main category; the supplied menu handles this category explicitly.
 
-GNOME Shell uses its own per-user folders. A GNOME-only login helper appends the RTD category without replacing existing folders or requiring the full OEM grid layout. To apply it immediately in an existing GNOME session, run `python3 -I /opt/rtd/core/rtd-app-folder.py` as the desktop user after updating. Other desktops use the XDG menu. Headless installations register neither a menu nor a login hook.
+GNOME Shell uses its own per-user folders. A GNOME-only login helper adds the RTD category and installed launcher IDs while respecting exclusions, without replacing existing folders or requiring the full OEM grid layout. To apply it immediately in an existing GNOME session, run `python3 -I /opt/rtd/core/rtd-app-folder.py` as the desktop user after updating. Other desktops use the XDG menu. Headless installations register neither a menu nor a login hook.
 
 ## Guest builds
 

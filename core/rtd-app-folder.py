@@ -15,14 +15,38 @@ def setting(action, schema, key, *args):
     ).strip()
 
 
-def append_value(schema, key, value):
+def values(schema, key):
     # gsettings annotates an empty string array as "@as []".
     current = setting("get", schema, key)
     items = [] if current == "@as []" else ast.literal_eval(current)
     if not isinstance(items, list) or not all(isinstance(item, str) for item in items):
         raise ValueError(f"Unexpected GNOME setting: {key}")
-    if value not in items:
-        setting("set", schema, key, repr([*items, value]))
+    return items
+
+
+def append_values(schema, key, additions):
+    items = values(schema, key)
+    updated = list(dict.fromkeys([*items, *additions]))
+    if updated != items:
+        setting("set", schema, key, repr(updated))
+
+
+def registered_apps():
+    """Back up category matching with the installed launchers' desktop IDs."""
+    live = Path(__file__).resolve().parent.parent
+    if not (live / ".rtd-profile").is_file():
+        return []
+    folder = live.parent.parent / "usr/share/applications"
+    excluded = values(FOLDER, "excluded-apps")
+    apps = []
+    for path in sorted(folder.glob("rtd-*.desktop")):
+        if path.name in excluded or path.is_symlink() or not path.is_file():
+            continue
+        lines = path.read_text().splitlines()
+        if "X-RTD-Managed=true" in lines and "NoDisplay=true" not in lines:
+            if all("GNOME;" in line for line in lines if line.startswith("OnlyShowIn=")):
+                apps.append(path.name)
+    return apps
 
 
 def migrate_studio_shortcut():
@@ -48,8 +72,9 @@ def main():
         return
     if not ast.literal_eval(setting("get", FOLDER, "name")):
         setting("set", FOLDER, "name", "RTD")
-    append_value(FOLDER, "categories", "X-RTD")
-    append_value(GRID, "folder-children", "RTD")
+    append_values(FOLDER, "categories", ["X-RTD"])
+    append_values(FOLDER, "apps", registered_apps())
+    append_values(GRID, "folder-children", ["RTD"])
     migrate_studio_shortcut()
 
 

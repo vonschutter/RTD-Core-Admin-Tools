@@ -158,6 +158,30 @@ software::list_bundles --zformat-installable
         self.assertEqual(model.selected, {"native:two", "native:notes"})
 
 
+    def test_oem_tab_does_not_discard_or_combine_software_choices(self):
+        try:
+            ui = runpy.run_path(str(MODULE / "bundle_manager.py"), run_name="bundle_test")
+        except (ImportError, ValueError) as error:
+            self.skipTest(f"GTK bindings unavailable: {error}")
+        bundles = ui["parse_catalog"]([
+            "@Desktop|Tools|tools|Tools", "native:widget|Widget|missing",
+            "@Setup|OEM configuration|setup|Settings",
+            "setup:OEM:_First|One|action", "setup:OEM:_Second|Two|action",
+        ])
+        model = ui["Selection"](bundles)
+        model.toggle(bundles[0].apps)
+        self.assertEqual(len(model.filtered("")), 1)
+        model.oem = True
+        self.assertEqual(model.filtered("")[0][0].name, "OEM configuration")
+        for app in bundles[1].apps:
+            model.toggle([app])
+            self.assertEqual(model.plan(), [app])
+        model.oem = False
+        self.assertEqual(model.plan(), bundles[0].apps)
+        model.remove = True
+        self.assertFalse(model.filtered(""))
+
+
 class WorkerTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -219,6 +243,65 @@ dpkg() { [[ $1 == --remove ]] && remove "native:$2"; }
                                 capture_output=True, text=True, timeout=10, env={**self.env, **env})
         self.assertEqual(result.returncode, status, result.stdout + result.stderr)
         return result.stdout + result.stderr
+
+    def test_zypper_retries_lock_without_interrupting_a_transaction(self):
+        self.prelude += """
+bm::platform() { echo suse; }
+sleep() { :; }
+busctl() {
+    case ${!#} in
+        GetTransactionList) echo "$TRANSACTIONS" ;;
+        SuggestDaemonQuit) echo idle-release >> "$EVENTS" ;;
+    esac
+}
+zypper() {
+    if [[ $2 == --no-refresh ]]; then return 104; fi
+    [[ $* == "--non-interactive install -y extension-manager" ]] || return 2
+    echo attempt >> "$EVENTS"
+    if [[ ! -e "$HOME/retried" ]]; then
+        echo yes > "$HOME/retried"
+        return "$CODE"
+    fi
+    add "native:extension-manager"
+}
+"""
+        for transactions, code in (("ao 0", "7"), ("ao 1 /busy", "7"), ("ao 0", "104")):
+            self.state.write_text("")
+            self.events.write_text("")
+            (self.root / "retried").unlink(missing_ok=True)
+            self.apply("install", "native:extension-manager", CODE=code, TRANSACTIONS=transactions,
+                       status=0 if code == "7" else 1)
+            events = self.events.read_text()
+            self.assertEqual(events.count("attempt"), 2 if code == "7" else 1)
+            self.assertEqual("idle-release" in events, code == "7" and transactions == "ao 0")
+
+    def test_suse_native_aliases_and_extension_verification(self):
+        self.prelude += """
+bm::platform() { echo suse; }
+zypper() {
+    case "${!#}" in
+        gtk3-metatheme-arc|gnome-extensions-app) [[ $LEAP ]] || echo "  | ${!#} | OK | package" ;;
+    esac
+}
+bm::indicator_present() { [[ -s "$HOME/indicator" ]]; }
+software::add_gnome_extensions() {
+    [[ $1 == 615 ]] || return 1
+    [[ $SILENT ]] || echo installed > "$HOME/indicator"
+}
+"""
+        self.state.write_text("native:gnome-shell\n")
+        for leap in ("", "yes"):
+            result = subprocess.run(["bash", "-c", self.prelude + "\nbm::load list"],
+                                    env={**self.env, "LEAP": leap}, check=True, text=True, capture_output=True)
+            keys = {line.split("|")[0] for line in result.stdout.splitlines()}
+            self.assertTrue({"native:unar", "native:extension-manager", "extension:615"} <= keys)
+            self.assertFalse({"native:rar", "native:gnome-shell-extension-manager",
+                              "native:arc-theme", "native:gnome-shell-extension-appindicator"} & keys)
+            self.assertIn("native:gnome-extensions" if leap else "native:gnome-extensions-app", keys)
+            self.assertEqual("native:gtk3-metatheme-arc" in keys, not leap)
+        self.apply("install", "extension:615", SILENT="yes", status=1)
+        self.apply("install", "extension:615")
+        self.apply("remove", "extension:615", status=2)
 
     def test_new_recipe_drives_install_remove_and_custom_worker(self):
         module = self.root / "modules" / MODULE.name

@@ -129,6 +129,31 @@ class SplitInstallTests(unittest.TestCase):
                                  "--root", self.root, *args], capture_output=True, text=True)
         self.assertEqual(result.returncode == 0, success, result.stdout + result.stderr)
 
+    @unittest.skipUnless(os.geteuid() and shutil.which("gsettings"), "GNOME settings unavailable")
+    def test_suse_menu_and_explicit_gnome_launchers(self):
+        (self.root / "etc").mkdir(parents=True)
+        (self.root / "etc/os-release").write_text('ID="opensuse-tumbleweed"\n')
+        self.install("--profile", "vdi")
+        for entry in self.apps.glob("rtd-*.desktop"):
+            self.assertIn("Categories=X-RTD;System;", entry.read_text())
+        env = dict(os.environ, HOME=str(self.work), XDG_CONFIG_HOME=str(self.work),
+                   XDG_CURRENT_DESKTOP="GNOME", GSETTINGS_BACKEND="keyfile")
+        if "org.gnome.desktop.app-folders" not in subprocess.check_output(
+                ["gsettings", "list-schemas"], env=env, text=True).splitlines():
+            self.skipTest("GNOME app-folder schemas unavailable")
+        schema = "org.gnome.desktop.app-folders.folder:/org/gnome/desktop/app-folders/folders/RTD/"
+        def settings(*args):
+            return subprocess.check_output(["gsettings", args[0], schema, *args[1:]], env=env, text=True)
+        settings("set", "excluded-apps", "['rtd-oem-bundle-manager-legacy.desktop']")
+        settings("set", "apps", "['my.desktop']")
+        for _ in range(2):
+            subprocess.run(["python3", "-I", self.live / "core/rtd-app-folder.py"], check=True, env=env)
+        apps = settings("get", "apps")
+        self.assertIn("my.desktop", apps)
+        self.assertIn("rtd-theme-studio.desktop", apps)
+        self.assertEqual(apps.count("rtd-oem-bundle-manager.desktop"), 1)
+        self.assertNotIn("rtd-oem-bundle-manager-legacy.desktop", apps)
+
     def test_self_update_follows_component_main_without_a_setup_change(self):
         self.install("--profile", "vdi")
         previous = (self.live / ".rtd-install.json").read_bytes()

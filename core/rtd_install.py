@@ -91,6 +91,11 @@ def inside(tree, relative):
 
 def registry(tree, live, profile):
     """The same discovery rules serve initial installation and later registration."""
+    # SUSE menus may ignore a custom-only category without the XDG merge.
+    # Preserve the RTD folder and provide a standard fallback for those menus.
+    release = live.parent.parent / "etc/os-release"
+    suse = release.is_file() and re.search(r'^(?:ID|ID_LIKE)=.*(?:suse|sles)', release.read_text(), re.M | re.I)
+    categories = "X-RTD;System;" if suse else "X-RTD;"
     entries = {}
     seen = set()
     for descriptor in sorted(tree.glob("modules/*/*tools.json")):
@@ -112,7 +117,7 @@ def registry(tree, live, profile):
             lines = ["[Desktop Entry]", "Type=Application", "Name=" + gui["name"],
                      "Exec=" + " ".join([f'"{target}"'] + args), "TryExec=" + str(target),
                      "Path=" + str(target.parent), "Icon=" + gui["icon"], "Terminal=false",
-                     "Categories=X-RTD;", "X-RTD-Managed=true"]
+                     "Categories=" + categories, "X-RTD-Managed=true"]
             if gui.get("only"):
                 lines.append("OnlyShowIn=" + gui["only"])
             require(all("\n" not in line for line in lines), cmd)

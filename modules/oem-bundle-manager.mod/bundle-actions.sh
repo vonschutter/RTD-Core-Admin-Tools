@@ -94,6 +94,40 @@ bm::prefer_installed() {
     echo "$fallback"
 }
 
+bm::zypper() {
+    # GNOME Software may hold the libzypp lock between two selected titles.
+    # Retry only exit 7 (lock contention), never kill or interrupt an update.
+    local rc attempt tries=4
+    local -a kit=(busctl --system --auto-start=no --timeout=3 call org.freedesktop.PackageKit
+                  /org/freedesktop/PackageKit org.freedesktop.PackageKit)
+    [[ ${bm_applying:-} == yes ]] && tries=30
+    for ((attempt=1; attempt<=tries; attempt++)); do
+        LC_ALL=C zypper --non-interactive "$@" && return 0
+        rc=$?
+        (( rc == 7 && attempt < tries )) || return "$rc"
+        if [[ ${bm_applying:-} == yes ]]; then
+            (( attempt != 1 )) || echo "Waiting for the SUSE package manager…" >&2
+            if [[ $("${kit[@]}" GetTransactionList 2>/dev/null) == "ao 0" ]]; then
+                "${kit[@]}" SuggestDaemonQuit >/dev/null 2>&1 || :
+            fi
+        fi
+        sleep 2
+    done
+}
+
+bm::suse_has_package() {
+    # Read the local cache without a repository refresh or an elevation prompt.
+    [[ ${bm_packages[native:$1]:-} ]] && return 0
+    local output
+    output=$(bm::zypper --no-refresh search --type package --match-exact "$1" 2>/dev/null) || return 1
+    awk -F'|' -v wanted="$1" '{gsub(/^[ ]+|[ ]+$/, "", $2); if ($2 == wanted) found=1} END {exit !found}' <<< "$output"
+}
+
+bm::indicator_present() {
+    local folder=/usr/share/gnome-shell/extensions/appindicatorsupport@rgcjonas.gmail.com
+    [[ -s $folder/metadata.json && -s $folder/extension.js ]]
+}
+
 bm::package_key() {
     # Translate portable recipe names to the package on this distribution.
     local key=$1
@@ -118,6 +152,20 @@ bm::package_key() {
     esac
 
     case "$bm_platform:$key" in
+        suse:native:gnome-extensions-app)
+            if bm::suse_has_package gnome-extensions-app; then
+                echo native:gnome-extensions-app
+            else
+                echo native:gnome-extensions
+            fi
+            ;;
+        suse:native:gnome-shell-extension-appindicator)
+            if bm::suse_has_package gnome-shell-extension-appindicator; then
+                echo "$key"
+            else
+                echo extension:615
+            fi
+            ;;
         apt:native:netcat)       echo native:netcat-openbsd ;;
         dnf:native:netcat)       echo native:nmap-ncat ;;
         apt:native:qemu-kvm)     echo native:qemu-system-x86 ;;
@@ -132,6 +180,12 @@ bm::applies_here() {
     local package=$2
     local required
 
+    if [[ $bm_platform == suse ]]; then
+        case "$package" in
+            gtk3-metatheme-arc) bm::suse_has_package "$package" || return 1 ;;
+            gnome-shell-extension-appindicator) [[ ${bm_packages[native:gnome-shell]:-} ]] || return 1 ;;
+        esac
+    fi
     case "$condition" in
         '') return 0 ;;
         has:*)
@@ -156,7 +210,9 @@ bm::package_state() {
         store=native
     fi
 
-    if [[ $store == setup ]]; then
+    if [[ $key == extension:615 ]]; then
+        if bm::indicator_present; then bm_state[$key]=installed; else bm_state[$key]=missing; fi
+    elif [[ $store == setup ]]; then
         bm_state[$key]=action
     elif [[ ${bm_unreadable[$store]:-} ]]; then
         bm_state[$key]=unknown
@@ -275,10 +331,24 @@ bm::install() {
                 remmina-plugin-*) software::check_native_package_dependency remmina || return 1 ;;
                 7zip-rar)         software::check_native_package_dependency 7zip || return 1 ;;
             esac
-            software::check_native_package_dependency "$package"
+            if [[ $bm_platform == suse ]]; then
+                # One resolver transaction. A separate availability probe can
+                # mistake a transient PackageKit lock for an absent package.
+                bm::zypper install -y "$package"
+            else
+                software::check_native_package_dependency "$package"
+            fi
             ;;
         vendor:*)
             bm::run_recipe "${bm_recipes[$key]}" --product "$package"
+            ;;
+        extension:615)
+            # Fixed GNOME extension ID, never a URL or command from the UI.
+            command -v unzip >/dev/null || software::check_native_package_dependency unzip || return 1
+            command -v dbus-send >/dev/null || software::check_native_package_dependency dbus-1-tools || return 1
+            command -v curl >/dev/null || software::check_native_package_dependency curl || return 1
+            software::add_gnome_extensions 615 || bm::indicator_present || return 1
+            echo "Sign out and back in, then enable AppIndicator in GNOME Extensions."
             ;;
         setup:*)
             system::preserve_graphical_session_environment >/dev/null 2>&1 || true
@@ -318,6 +388,10 @@ bm::verify() {
     local store=${requested%%:*}
     local key backend actual
 
+    if [[ $requested == extension:615 ]]; then
+        [[ $expected == installed ]] && bm::indicator_present
+        return
+    fi
     # A configuration action has an exit status, not a package to query.
     if [[ $store == setup ]]; then
         return 0
@@ -419,6 +493,10 @@ bm::validate_selection() {
             echo "Unknown or duplicate software selection: $key" >&2
             return 2
         fi
+        if [[ $key == extension:* && $action != install ]]; then
+            echo 'Manage the installed extension in GNOME Extensions.' >&2
+            return 2
+        fi
         if [[ $key == setup:* && ( $action != install || $# != 1 ) ]]; then
             echo 'OEM actions must be applied individually and cannot be reversed.' >&2
             return 2
@@ -452,7 +530,7 @@ bm::apply() {
     : "${completed_bundles_list:=/etc/rtd/completed-bundles.info}"
     local action=$1
     local key target lock
-    local result=0 count=0
+    local result=0 count=0 bm_applying=yes
     local -a changed=()
     shift
     (( $# > 0 )) || return 2

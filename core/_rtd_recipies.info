@@ -221,7 +221,8 @@ recipe:_ADM:_Compression_Tools () {
     # APP=flatpak:io.github.peazip.PeaZip | PeaZip
     # APP=native:zip | ZIP
     # APP=native:7zip | 7-Zip
-    # APP=native:rar | RAR | apt,suse
+    # APP=native:rar | RAR | apt
+    # APP=native:unar | RAR extraction (Unarchiver) | suse
     # APP=native:7zip-rar | 7-Zip RAR support | apt
 
     local status=0
@@ -236,7 +237,7 @@ recipe:_ADM:_Compression_Tools () {
     elif hash zypper &>/dev/null ; then
         write_information "OpenSUSE based software management found, assuming OpenSUSE based distribution..."
         software::check_native_package_dependency 7zip || status=1
-        software::add_native_package zip rar
+        software::add_native_package zip unar
     elif hash apt &>/dev/null ; then
         write_information "Debian based software management found, assuming Debian based distribution..."
         software::check_native_package_dependency 7zip || status=1
@@ -1122,10 +1123,12 @@ recipe:_OEM:_Themes_and_Tweaks () {
     # DESCRIPTION=Change desktop appearance and manage extensions.
 
     # EXTRA=native:gnome-tweaks | GNOME Tweaks
-    # EXTRA=native:gnome-shell-extension-manager | Extension Manager
+    # EXTRA=native:gnome-shell-extension-manager | Extension Manager | apt,dnf
+    # EXTRA=native:extension-manager | Extension Manager | suse
     # EXTRA=native:gnome-extensions-app | GNOME Extensions
     # EXTRA=native:gnome-shell-extension-appindicator | AppIndicator extension
-    # EXTRA=native:arc-theme | Arc theme
+    # EXTRA=native:arc-theme | Arc theme | apt,dnf
+    # EXTRA=native:gtk3-metatheme-arc | Arc GTK theme (optional) | suse
     # EXTRA=snap:gtk-theme-breeze | Breeze GTK theme
 
     local RTD_NONINTERACTIVE=1 DEBIAN_FRONTEND=noninteractive GIT_TERMINAL_PROMPT=0
@@ -1158,7 +1161,15 @@ recipe:_OEM:_Themes_and_Tweaks () {
         software::add_native_package gnome-tweaks make sassc gettext
 
         # Prefer packaged versions of the extension managers.
-        software::add_native_package "gnome-shell-extension-manager" "gnome-extensions-app"
+        if command -v zypper >/dev/null; then
+            local extensions_app=gnome-extensions-app
+            if ! software::is_native_package_available "$extensions_app"; then
+                extensions_app=gnome-extensions
+            fi
+            software::add_native_package extension-manager "$extensions_app"
+        else
+            software::add_native_package gnome-shell-extension-manager gnome-extensions-app
+        fi
 
         # Install the wanted shell extensions that can be found in the distributions repository
         #   615:    appindicator        307:    dash-to-dock
@@ -1176,7 +1187,11 @@ recipe:_OEM:_Themes_and_Tweaks () {
         # Register global assets while privileged; the user phase only applies settings.
         oem::register_wallpapers_for_gnome "${_OEM_DIR}/wallpaper" || return 1
 
-        software::add_native_package arc-theme || write_error "There was a problem installing Arc-themes... "
+        # Theme Studio supplies its own icons. The optional Arc GTK theme
+        # belongs in the picker, not in the SUSE first-login requirements.
+        if ! command -v zypper >/dev/null; then
+            software::add_native_package arc-theme || write_warning "Optional Arc theme unavailable."
+        fi
 
         local tempfile
         tempfile=$(mktemp) || return 1

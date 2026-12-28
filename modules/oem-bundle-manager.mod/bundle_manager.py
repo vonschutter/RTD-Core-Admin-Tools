@@ -17,7 +17,7 @@ from gi.repository import Gdk, GdkPixbuf, GLib, Gtk, Pango
 HERE = Path(__file__).resolve().parent
 LAUNCHER = str(HERE / "rtd-oem-bundle-manager")
 STORES = {"native": "System", "flatpak": "Flathub", "snap": "Snap Store",
-          "vendor": "Vendor", "setup": "System action"}
+          "vendor": "Vendor", "extension": "GNOME Extensions", "setup": "System action"}
 
 
 @dataclass
@@ -32,7 +32,9 @@ class App:
         return STORES[kind] + ("  ·  " + package if kind != "setup" else "  ·  Cannot be undone")
 
     def eligible(self, remove):
-        return self.state == "installed" if remove else self.state in ("missing", "action")
+        if remove:
+            return self.state == "installed" and not self.key.startswith("extension:")
+        return self.state in ("missing", "action")
 
 
 @dataclass
@@ -49,7 +51,7 @@ class Bundle:
 
     def matches(self, query, remove):
         whole = query in f"{self.name} {self.category} {self.description}".casefold()
-        return [app for app in self.apps if (not remove or app.state == "installed")
+        return [app for app in self.apps if (not remove or app.eligible(True))
                 and (whole or query in f"{app.name} {app.key}".casefold())]
 
 
@@ -77,18 +79,27 @@ class Selection:
         self.bundles = bundles
         self.remove = remove
         self.baskets = {False: set(), True: set()}
+        self.oem = False
+        self.setup = set()
 
     @property
     def selected(self):
-        return self.baskets[self.remove]
+        return self.setup if self.oem else self.baskets[self.remove]
 
     def filtered(self, text):
         query = text.strip().casefold()
-        return [(bundle, matches) for bundle in self.bundles
+        return [(bundle, matches) for bundle in self.bundles if bundle.action == self.oem
                 if (matches := bundle.matches(query, self.remove))]
 
     def toggle(self, apps):
-        eligible = {app.key for app in apps if app.eligible(self.remove)}
+        eligible = {app.key for app in apps if app.eligible(self.remove)
+                    and (app.state == "action") == self.oem}
+        if self.oem:
+            # One explicit review per non-reversible action. Software choices
+            # remain in their own baskets, including after a failed install.
+            if len(eligible) == 1:
+                self.setup = set() if eligible == self.setup else eligible
+            return
         if eligible and eligible <= self.selected:
             self.selected.difference_update(eligible)
         else:
@@ -360,6 +371,9 @@ class Manager(Gtk.Window):
         previous = self.model
         self.model = Selection(bundles, self.remove)
         if previous:
+            self.model.oem = previous.oem
+            self.model.setup = {a.key for b in bundles if b.action for a in b.apps
+                                if a.key in previous.setup}
             for mode, keys in previous.baskets.items():
                 self.model.baskets[mode] = {app.key for bundle in bundles for app in bundle.apps
                                             if app.key in keys and app.eligible(mode)}
@@ -369,6 +383,7 @@ class Manager(Gtk.Window):
         row = self.page("Software bundles")
         self.add_tab = button(row, "Add software", lambda: self.change_mode(False))
         self.remove_tab = button(row, "Remove software", lambda: self.change_mode(True))
+        self.oem_tab = button(row, "OEM setup", lambda: self.change_mode(False, oem=True))
         button(row, "Refresh", self.refresh, small=True)
         self.search = Gtk.SearchEntry(placeholder_text="Search capabilities or applications  ·  Ctrl+F")
         self.search.set_tooltip_text("Search by capability, application or package name (Ctrl+F)")
@@ -388,10 +403,13 @@ class Manager(Gtk.Window):
         if self.active in self.nav_rows:
             self.nav_rows[self.active][0].grab_focus()
 
-    def change_mode(self, remove):
-        if remove == self.remove:
+    def change_mode(self, remove, oem=False):
+        if remove == self.remove and self.model.oem == oem:
             return
         self.remove = self.model.remove = remove
+        self.model.oem = oem
+        self.query = ""
+        self.search.set_text("")
         self.populate()
 
     def search_changed(self, entry):
@@ -402,11 +420,11 @@ class Manager(Gtk.Window):
         clear(self.nav)
         self.nav_rows = {}
         self.matches = self.model.filtered(self.query)
-        for tab in (self.add_tab, self.remove_tab):
+        for tab in (self.add_tab, self.remove_tab, self.oem_tab):
             tab.get_style_context().remove_class("selected")
             tab.get_style_context().remove_class("minus")
-        (self.remove_tab if self.remove else self.add_tab).get_style_context().add_class(
-            "minus" if self.remove else "selected")
+        tab = self.oem_tab if self.model.oem else self.remove_tab if self.remove else self.add_tab
+        tab.get_style_context().add_class("minus" if self.remove else "selected")
         category = None
         for bundle, apps in self.matches:
             if category != bundle.category:
@@ -494,14 +512,13 @@ class Manager(Gtk.Window):
                 all_selected = eligible and all(a.key in selected for a in eligible)
                 noun = "matches" if self.query and len(eligible) != sum(a.eligible(self.remove) for a in bundle.apps) else "bundle"
                 self.bulk.set_label(("Clear" if all_selected else action.capitalize()) + " " + noun)
-                self.bulk.set_sensitive(bool(eligible) and not any(k.startswith("setup:") for k in selected))
+                self.bulk.set_sensitive(bool(eligible))
             self.counter.set_text("Apply individually" if bundle.action else
                                   f"{installed} of {len(bundle.apps)} installed   ·   {picked} selected")
             for app in apps:
                 item, state, mark = self.app_rows[app.key]
                 chosen = app.key in selected
-                locked = count and (bundle.action or any(k.startswith("setup:") for k in selected)) and not chosen
-                item.set_sensitive(app.eligible(self.remove) and not locked)
+                item.set_sensitive(app.eligible(self.remove))
                 style = item.get_style_context()
                 style.remove_class("selected")
                 style.remove_class("minus")
@@ -520,12 +537,14 @@ class Manager(Gtk.Window):
                 mark.set_from_icon_name(symbol + "-symbolic", Gtk.IconSize.BUTTON)
         self.reset.set_sensitive(bool(count))
         self.review_button.set_sensitive(bool(count))
-        if count:
-            summary = "1 system action selected" if any(k.startswith("setup:") for k in selected) else f"{count} selected to {action}"
+        if self.model.oem:
+            summary = "One action selected." if count else "Select one OEM action to review."
+            if self.model.baskets[False] or self.model.baskets[True]:
+                summary += " Your software choices are saved."
+        elif count:
+            summary = f"{count} selected to {action}"
         else:
             summary = "Select installed apps to remove." if self.remove else "Select a bundle or individual applications."
-        if self.active and count and self.bulk is None and not any(k.startswith("setup:") for k in selected):
-            summary = "Clear your software selection to apply an OEM action."
         self.status.set_text(summary)
 
     def review(self):
@@ -547,6 +566,8 @@ class Manager(Gtk.Window):
                 extras.append("Flatpak and the Flathub repository")
             if "snap" in stores:
                 extras.append("Snap support")
+            if "extension" in stores:
+                extras.append("GNOME Shell extensions from extensions.gnome.org (sign out to load)")
             if "vendor" in stores:
                 extras.append("vendor downloads or repositories")
             if extras:
