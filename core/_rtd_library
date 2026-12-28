@@ -20317,6 +20317,7 @@ software::ensure_flatpak_package_managment() {
 	# Installs Flatpak, configures the system Flathub remote, installs Flatseal, registers Flatpak
 	# export paths, and refreshes desktop registration only when the desktop paths were missing.
 	# Globals: OSTYPE (r), PATH (rw), XDG_DATA_DIRS (rw), SUDO_USER (r), USER (r)
+	# RTD_FLATPAK_ADD_FLATSEAL=0 leaves the optional permissions editor to an explicit app selection.
 	# Dependencies: software::check_native_package_dependency, software::_flatpak_cmd,
 	# security::ensure_admin, software::refresh_flatpak_desktop_registration.
 	# Arguments: None.
@@ -20362,7 +20363,7 @@ software::ensure_flatpak_package_managment() {
 		}
 	fi
 
-	if ! software::_flatpak_cmd --system info "$flatseal_id" >/dev/null 2>&1; then
+	if [[ ${RTD_FLATPAK_ADD_FLATSEAL:-1} != 0 ]] && ! software::_flatpak_cmd --system info "$flatseal_id" >/dev/null 2>&1; then
 		write_status "Installing Flatseal security manager..."
 		software::_flatpak_cmd --system install --noninteractive -y flathub "$flatseal_id" || {
 			write_error "Failed to install Flatseal."

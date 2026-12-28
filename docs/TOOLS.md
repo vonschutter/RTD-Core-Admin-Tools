@@ -24,7 +24,7 @@ This catalog covers the `rtd-*` command entry points shipped in `modules/`. Comm
 
 | Command | Purpose | Notes | Documentation |
 | --- | --- | --- | --- |
-| `rtd-oem-bundle-manager` | Add or remove software/configuration bundles | Installs selected software | [Bundle Manager](../modules/oem-bundle-manager.mod/README.md) |
+| `rtd-oem-bundle-manager` | Add or remove capabilities and individual apps | Changes selected system software | [Bundle Manager](../modules/oem-bundle-manager.mod/README.md) |
 | `rtd-oem-tweaks` | Apply selected GNOME workstation tweaks | Run as the desktop user | [OEM Tweaks](https://github.com/vonschutter/RTD-Desktop-Admin-Tools/blob/main/modules/rtd-oem-tweaks.mod/README.md) |
 | `rtd-theme-studio` | Browse, install and compose GNOME looks, theme/icon variants and GTK4 styling | GTK4 GUI or terminal; user-local changes with undo/recovery | [Theme Studio](https://github.com/vonschutter/RTD-Themes/blob/main/modules/Theme-Studio/README.md) |
 | `rtd-gnome-shell-extension-installer` | Search for and install GNOME Shell extensions | Modifies installed user/system extensions | [GNOME Extension Installer](https://github.com/vonschutter/RTD-Desktop-Admin-Tools/blob/main/modules/gnome-shell-extension-installer.mod/README.md) |

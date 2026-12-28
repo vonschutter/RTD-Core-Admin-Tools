@@ -1,6 +1,7 @@
 {
   "rtd-oem-bundle-manager": {
     "name": "RTD Software Bundles",
+    "requires": "bundle_manager.py",
     "args": [],
     "icon": "system-software-install"
   },

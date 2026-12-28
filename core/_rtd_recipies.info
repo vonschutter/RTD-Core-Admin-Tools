@@ -702,45 +702,46 @@ recipe:_ADM:_Compression_Tools () {
 recipe:_Top_Curated_Games_for_Linux () {
 	# Top rated Games: Steam platform, and Minecraft, OpenaArena, 0AD, SuperTuxCart etc.
 
-	# 0 A.D. is a real-time strategy (RTS) game of ancient warfare.
-	#software::from_snapcraft.io 0ad $1
-	software::from_flathub.org "com.play0ad.zeroad" $1
+	if [[ ${1:-} != --steam-only ]]; then
+		# 0 A.D. is a real-time strategy (RTS) game of ancient warfare.
+		#software::from_snapcraft.io 0ad $1
+		software::from_flathub.org "com.play0ad.zeroad" $1
 
-	# A 3D arcade racer with a variety of characters, tracks, and modes to play
-	#software::from_snapcraft.io supertuxkart $1
-	software::from_flathub.org "net.supertuxkart.SuperTuxKart" $1
+		# A 3D arcade racer with a variety of characters, tracks, and modes to play
+		#software::from_snapcraft.io supertuxkart $1
+		software::from_flathub.org "net.supertuxkart.SuperTuxKart" $1
 
-	# A 2D space shooter with awesome visual effects and attractive physics.
-	#software::from_snapcraft.io marsshooter $1
-	software::from_flathub.org "com.github.fabiocolacio.marsshooter" $1
+		# A 2D space shooter with awesome visual effects and attractive physics.
+		#software::from_snapcraft.io marsshooter $1
+		software::from_flathub.org "com.github.fabiocolacio.marsshooter" $1
 
-	# dm-tools is a collection of tools for Dungeons and Dragons 5e	
-	#software::from_snapcraft.io dm-tools $1
-	
-	# Join people all over the world playing Minecraft, one of the most popular videogames around!
-	software::from_flathub.org "com.mojang.Minecraft" $1
+		# dm-tools is a collection of tools for Dungeons and Dragons 5e
+		#software::from_snapcraft.io dm-tools $1
 
-	# Survival horror set on a remote island known as Fort Oasis
-	software::from_flathub.org "com.moddb.TotalChaos" $1
+		# Join people all over the world playing Minecraft, one of the most popular videogames around!
+		software::from_flathub.org "com.mojang.Minecraft" $1
 
-	# Hardcore 3D space scroll-shooter with spaceship upgrade possibilities	
-	software::from_flathub.org "com.viewizard.AstroMenace" $1
+		# Survival horror set on a remote island known as Fort Oasis
+		software::from_flathub.org "com.moddb.TotalChaos" $1
 
-	# Space exploration and combat game		
-	software::from_flathub.org "io.github.EndlessSky.endless-sky" $1
+		# Hardcore 3D space scroll-shooter with spaceship upgrade possibilities
+		software::from_flathub.org "com.viewizard.AstroMenace" $1
 
-	# Albion Online is a sandbox MMORPG set in an open medieval fantasy world	
-	software::from_flathub.org "com.albiononline.AlbionOnline" $1
+		# Space exploration and combat game
+		software::from_flathub.org "io.github.EndlessSky.endless-sky" $1
 
-	# An immersive puzzle adventure game where you hack your way to saving the day!	
-	software::from_flathub.org "com.endlessnetwork.aqueducts" $1
+		# Albion Online is a sandbox MMORPG set in an open medieval fantasy world
+		software::from_flathub.org "com.albiononline.AlbionOnline" $1
 
-	# Do you love playing billiards, or have you ever wanted to learn how to play	
-	software::from_flathub.org "de.billardgl.Billardgl" $1
+		# An immersive puzzle adventure game where you hack your way to saving the day!
+		software::from_flathub.org "com.endlessnetwork.aqueducts" $1
 
-	# OpenArena is a free and open source first-person shooter game based heavily on the Quake III Arena-style deathmatch		
-	software::from_flathub.org "ws.openarena.OpenArena" $1
+		# Do you love playing billiards, or have you ever wanted to learn how to play
+		software::from_flathub.org "de.billardgl.Billardgl" $1
 
+		# OpenArena is a free and open source first-person shooter game based heavily on the Quake III Arena-style deathmatch
+		software::from_flathub.org "ws.openarena.OpenArena" $1
+	fi
 
 	# Install Valves Steam Client for gaming: gives access to thousands of commercial games.
 	
@@ -866,7 +867,8 @@ recipe:_OEM:_Restricted_Fonts () {
 	# This bundle depends on teh compressions tools bundle...
 	recipe:_ADM:_Compression_Tools "$@" || return 1
 	dependency::command_exists --silent 7z || return 1
-	bash $(find /opt -name plus-themes.sh) --fonts
+	[[ -f "${_THEME_DIR}/plus-themes.sh" ]] || oem::deploy_themes || return 1
+	bash "${_THEME_DIR}/plus-themes.sh" --fonts
 }
 
 
@@ -983,37 +985,53 @@ recipe:_SEC:_Proton_Suite_of_Ecrypted_Services () {
 		return 0
 	fi
 
-	# These packages provide Proton desktop apps on distributions beyond the native package targets below.
-	software::from_snapcraft.io proton-mail $1
-	software::from_snapcraft.io proton-pass $1
-	if software::from_snapcraft.io protonmail-bridge $1 ; then
-		snap connect protonmail-bridge:password-manager-service || write_warning "Connect protonmail-bridge:password-manager-service manually before using Bridge."
+	# The interactive manager can request a single vendor product. The
+	# unattended recipe continues to install the suite.
+	local product=all extension
+	if [[ ${1:-} == --product ]]; then
+		product=${2:-}
+		case "$product" in proton-vpn-cli|proton-vpn-gnome-desktop|proton-authenticator) ;; *) return 2 ;; esac
+	else
+		software::from_snapcraft.io proton-mail
+		software::from_snapcraft.io proton-pass
+		if software::from_snapcraft.io protonmail-bridge; then
+			snap connect protonmail-bridge:password-manager-service || write_warning "Connect protonmail-bridge:password-manager-service manually before using Bridge."
+		fi
 	fi
-
 	distribution_type=$(system::distribution_type)
-
-	case ${distribution_type} in
-		"ubuntu" | "debian")
-			software::vendor_download_and_install "https://repo.protonvpn.com/debian/dists/stable/main/binary-all/protonvpn-stable-release_1.0.8_all.deb"
-			apt-get update
-			software::add_native_package proton-vpn-gnome-desktop proton-vpn-cli
-			software::add_native_package libayatana-appindicator3-1
-			software::add_native_package gir1.2-ayatanaappindicator3-0.1
-			software::add_native_package gnome-shell-extension-appindicator
-			software::vendor_download_and_install "https://proton.me/download/authenticator/linux/ProtonAuthenticator.deb"
-		;;
-		"fedora" | "redhat" )
-			fedora_version=$(. /etc/os-release; printf '%s' "${VERSION_ID%%.*}")
-			software::vendor_download_and_install "https://repo.protonvpn.com/fedora-${fedora_version}-stable/protonvpn-stable-release/protonvpn-stable-release-1.0.3-1.noarch.rpm"
-			dnf -y makecache --refresh
-			software::add_native_package proton-vpn-gnome-desktop proton-vpn-cli
-			software::add_native_package libappindicator-gtk3 gnome-shell-extension-appindicator gnome-extensions-app
-			software::vendor_download_and_install "https://proton.me/download/authenticator/linux/ProtonAuthenticator.rpm"
-		;;
-		* )
-			write_warning "Proton VPN and Authenticator native installs are not configured for ${distribution_type}; installed available Snapcraft apps only."
-		;;
+	case $distribution_type in
+		ubuntu|debian) extension=deb ;;
+		fedora|redhat) extension=rpm ;;
+		*) write_warning "Proton native installs are not configured for ${distribution_type}."
+		   [[ $product == all ]]; return ;;
 	esac
+	if [[ $product != proton-authenticator ]]; then
+		if ! software::is_native_package_installed protonvpn-stable-release; then
+			if [[ $extension == deb ]]; then
+				software::vendor_download_and_install "https://repo.protonvpn.com/debian/dists/stable/main/binary-all/protonvpn-stable-release_1.0.8_all.deb" || return 1
+				apt-get update || return 1
+			else
+				fedora_version=$(. /etc/os-release; printf '%s' "${VERSION_ID%%.*}")
+				software::vendor_download_and_install "https://repo.protonvpn.com/fedora-${fedora_version}-stable/protonvpn-stable-release/protonvpn-stable-release-1.0.3-1.noarch.rpm" || return 1
+				dnf -y makecache --refresh || return 1
+			fi
+		fi
+		if [[ $product == all ]]; then
+			software::add_native_package proton-vpn-gnome-desktop proton-vpn-cli
+		else
+			software::check_native_package_dependency "$product" || return 1
+		fi
+		if [[ $product != proton-vpn-cli ]]; then
+			if [[ $extension == deb ]]; then
+				software::add_native_package libayatana-appindicator3-1 gir1.2-ayatanaappindicator3-0.1 gnome-shell-extension-appindicator
+			else
+				software::add_native_package libappindicator-gtk3 gnome-shell-extension-appindicator gnome-extensions-app
+			fi
+		fi
+	fi
+	if [[ $product == all || $product == proton-authenticator ]]; then
+		software::vendor_download_and_install "https://proton.me/download/authenticator/linux/ProtonAuthenticator.${extension}"
+	fi
 }
 
 recipe:_SEC:_VPN_Software () {
@@ -1023,25 +1041,27 @@ recipe:_SEC:_VPN_Software () {
 	# Loop through each item in this list of software and perform an install
 	# using the relevant packaging system.
 
-	software::add_native_package wireguard
-	software::add_native_package openvpn
+	if [[ ${1:-} != --mullvad-only ]]; then
+		software::add_native_package wireguard
+		software::add_native_package openvpn
+	fi
 
 	distribution_type=$(system::distribution_type)
 
 	case ${distribution_type} in
 		"ubuntu" | "debian" )
-			software::check_native_package_dependency curl
-			curl -fsSLo /usr/share/keyrings/mullvad-keyring.asc https://repository.mullvad.net/deb/mullvad-keyring.asc
+			software::check_native_package_dependency curl || return 1
+			curl -fsSLo /usr/share/keyrings/mullvad-keyring.asc https://repository.mullvad.net/deb/mullvad-keyring.asc || return 1
 			echo "deb [signed-by=/usr/share/keyrings/mullvad-keyring.asc arch=$( dpkg --print-architecture )] https://repository.mullvad.net/deb/stable $(lsb_release -cs) main" | sudo tee /etc/apt/sources.list.d/mullvad.list
-			tool::up_2_date
-			software::add_native_package mullvad-vpn
+			apt-get update || return 1
+			software::check_native_package_dependency mullvad-vpn
 		;;
 		"fedora" | "redhat" )
-			software::check_native_package_dependency curl
+			software::check_native_package_dependency curl || return 1
 			dnf config-manager addrepo --from-repofile=https://repository.mullvad.net/rpm/stable/mullvad.repo
 			dnf config-manager --add-repo https://repository.mullvad.net/rpm/stable/mullvad.repo
-			tool::up_2_date
-			software::add_native_package mullvad-vpn
+			dnf -y makecache --refresh || return 1
+			software::check_native_package_dependency mullvad-vpn
 		;;
 		* )
 			write_error "Supported distribution ( ${distribution_type} ) not found: skipping..."
@@ -1331,8 +1351,16 @@ recipe:_CLOUD:_MEGA_Cloud_Storage () {
 			write_information "✅ Installed: ${product}"
 		else
 			write_error "❌ Failed to install: ${product}"
+			return 1
 		fi
 	}
+	if [[ ${1:-} == --product ]]; then
+		case ${2:-} in
+			megasync|megacmd|nautilus-megasync|thunar-megasync|nemo-megasync|dolphin-megasync)
+				fetch_mega_file "$2"; return ;;
+			*) return 2 ;;
+		esac
+	fi
 	fetch_mega_file megasync
 	fetch_mega_file megacmd
 

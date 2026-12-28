@@ -1,66 +1,48 @@
-# Software Bundle Manager
+# RTD Software Bundles
 
-< [Back](https://github.com/vonschutter/RTD-Setup/blob/main/README.md) |
+[RTD Core](../../README.md) · [Install or update RTD](https://github.com/vonschutter/RTD-Setup#install)
 
-The OEM Bundle Manager is part of the Power Tools, and makes it easy to add and remove groups of packages. A group of packages are usually grouped around a capability or set of tasks, and could be considered roles.
+Choose a task, such as **3D printing**, **Video production** or **Remote support**, then install the entire bundle or just the titles you need. The manager also recognizes software installed outside RTD. It doesn't assume that a previous bundle run installed every app.
 
-For example, you may have a bundle called "3D_Printing" that will install all applications needed to work with 3D Printing. These applications can be added or removed by simply checking a box. A bundle can also be a collection of themes, or fonts, or a set of configurations; not just a list of software and plugins.
+Open **RTD → RTD Software Bundles** or run `rtd-oem-bundle-manager` as your desktop user. The GTK window starts full screen. **Esc** returns to a window; **F11** toggles full screen. You can browse without an administrator password.
 
-## Overview
+![The capability list and individual application panel](image/README/main.png)
 
-The purpose of this tool is to facilitate the easy adding and removal of extra apps/config and other items useful for a complete and productive desktop environment.
+## Install software
 
-- Feature: this tool "detects" how to install and update software and tweak the system.
-- Flexible: This tool works on several distributions of Linux since it uses "RTD Functions''. Of course, you could simply list all the "apt", "yum", or "zypper" commands along with the "snap" and "flatpak" to install the software needed. However, you would likely need separate scripts for each distribution AND you could not select or deselect software bundles or specific titles. The OEM Bundle Manager uses a simple GUI to select and make sure app configurations, and other items are added.
-- Smart: The "recipes" also downloads setup files from vendors with no repositories, and that do not have "snaps".
-- Resilient: This RTD bundle manager is therefore resilient, stable, and flexible since it is built to partially succeed rather than fail.
+1. Choose **Add software**. Browse on the left or use **Ctrl+F** to search by task, title or package ID. A count such as **1/4** means one of the four titles is installed for the system.
+2. Select a capability. **Add bundle** selects all missing titles, not the ones already installed. Click individual rows to add or exclude titles. For example, choose **Web compatibility**, select the bundle, then leave out Edge if you only need Opera and Vivaldi.
+3. You can select items from several bundles. When a search narrows the application list, **Add matches** selects only the visible results. **Clear** resets the selection in the current mode.
+4. Choose **Review changes**. Check the names and sources, then choose **Install** and authorize the operation. **Back** returns to the picker without applying changes.
 
-To use the OEM Bundle Manager open a terminal and type:
+![Selecting two applications rather than every browser](image/README/install.png)
 
-```bash
-rtd-oem-bundle-manager
-```
+RTD's Bash library handles required packages, Flatpak and Snap setup, and vendor installers. Native packages and their dependencies come from your distribution. Store availability, CPU support and licensing can vary by distribution. Flatseal is selectable separately. You do not need to select dependencies like Remmina when installing one of its plug-ins.
 
-## Main Window
+## Remove software
 
-The main window will let you choose between a few options: to add bundles, remove bundles, or detailed information about the tool itself.
+Choose **Remove software** to see installed titles. **Remove bundle** selects the installed members of the capability; click a row to keep it. If you only need to remove one application, select that row alone. Review the list and choose **Remove**.
 
-![1679592203031](image/README/main.png)
+![Selecting installed media players for removal](image/README/remove.png)
 
-## Install Bundles
+**Removal affects all users, including packages installed outside RTD.** Back up application data first. The manager does not run a global autoremove or request Flatpak data deletion. Native removal stops if it would break another package's dependency. Removing a title does not undo configuration changes or remove repositories. Personal Flatpaks are not managed here.
 
-When selecting "Install Bundles" you will see a list of bundles available to install on your computer. Only bundles that have not already been installed will be listed in this dialog. To the right of the Bundle name there is a brief description of the contents of the bundle. Bundles are defined in the "_rtd_recipes" file.
+**System setup** offers one-way OEM actions, such as installing fonts and applying workstation settings. These run separately, one at a time, and are not offered as uninstallable applications.
 
-NOTE: Software is not provided as part of the OEM Bundle Manager of the RTD Power Tools, but downloaded from the internet when needed.
+## Progress and recovery
 
-![1679592132039](image/README/install.png)
+The window shows the current title, overall progress, command output and success count. **Hide** lets work finish without the window. **Retry failed** runs only the items that did not complete. Resolve package locks, connectivity, missing repository or authorization errors first. **Back to bundles** scans again; **Refresh** picks up external changes. If a package service cannot be queried, its applications are unavailable rather than reported as missing.
 
-## Remove Bundles
+## Commands and maintenance
 
-Once a bundle is added to your computer, it may be removed by choosing the "Remove Bundles from this computer" from the selection in the main window. Any installed bundles will be listed here. Selecting it in this window will remove it from your computer.
+| Command option | Behavior |
+| --- | --- |
+| No options or `--install-menu` | Browse capabilities and add applications. |
+| `--remove-menu` or `--installed` | Browse installed software. No removal until confirmed. |
+| `--catalog` | Print the applicable bundles, package IDs and system inventory without GTK or elevation. |
+| `--noninteractive` or `--install-defaults` | Run the existing default OEM recipes without a display, as used in automated builds. |
+| `--about`, `--help` | Desktop overview or terminal usage. |
 
-![1679592243988](image/README/remove.png)
+The supported installation is [RTD Setup](https://github.com/vonschutter/RTD-Setup#install). A standalone launcher can use an installed module or offer to download the current Core checkout. `rtd-oem-bundle-manager-legacy` remains available for the older interface.
 
-### Installation Guide
-
-To install this tool it is recommended to install the RTD Power Tools for which it is a part.
-
-```bash
-wget https://github.com/vonschutter/RTD-Setup/raw/main/rtd-me.sh.cmd && bash ./rtd-me.sh.cmd
-```
-
-It may also be possible to download the script and run it directly because it attempts to satisfy its own dependencies when required:
-
-```bash
-wget https://raw.githubusercontent.com/vonschutter/RTD-Core-Admin-Tools/main/modules/oem-bundle-manager.mod/rtd-oem-bundle-manager
-chmod +x rtd-oem-bundle-manager
-./rtd-oem-bundle-manager
-```
-
-Alternatively, try using the direct download link:
-
-[Direct Download Link](https://raw.githubusercontent.com/vonschutter/RTD-Core-Admin-Tools/main/modules/oem-bundle-manager.mod/rtd-oem-bundle-manager)
-
-## Questions and comments
-
-If you have any trouble running this tool, please log an issue.
+The [catalog](catalog.psv) groups titles by capability. Each row has an allowlisted source and package ID, a display name, the previous [recipe](../../core/_rtd_recipies.info) IDs it contributes to, and optionally a platform or file-manager restriction. Use `-` for no prior receipt. [The worker](bundle-actions.sh) checks the selected IDs and verifies package state after each change. It updates affected records in `/etc/rtd/completed-bundles.info` without treating a partial selection as a completed recipe. The [tests](../../core/tests/test_bundle_manager.py) check coverage and use substitute package managers.

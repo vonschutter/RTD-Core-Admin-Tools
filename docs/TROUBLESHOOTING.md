@@ -19,9 +19,9 @@ Start with the exact command, user, host, time and last visible message. Determi
 
 ## An update or bundle failed
 
-1. Distinguish the three operations: **system update** changes packages, **self-update** refreshes RTD, and **Bundle Manager** runs selected recipes.
+1. Distinguish the three operations: **system update** changes packages, **self-update** refreshes RTD, and **Bundle Manager** installs or removes the software you reviewed.
 2. Read the first failed step. Check free space, clock, DNS, access to the reported repository and whether another package manager is running. Wait for genuine locks rather than removing them.
-3. Review the summary and logs. Check which packages actually installed before repeating a bundle. A desktop change may require a new login. Do not use a distribution upgrade or clean reinitialize as the first retry.
+3. Review the summary and logs. Use **Retry failed** for incomplete items or **Refresh** to rescan installed software. A desktop change may require a new login. Do not use a distribution upgrade or clean reinitialize as the first retry.
 4. For a failed RTD update, check the backup and staging paths in the output. Preserve both the current tree and backup until you know which contains your local edits.
 
 ## Login shows a script or an xhost error

@@ -17,7 +17,7 @@ Core provides the common library, terminal tools and their optional graphical fr
 | Update installed software | `rtd-update-system`  | Updates native packages, Flatpaks, and snaps when configured | May require a reboot |
 | See updates installed today | `rtd-update-system --show` | Displays package activity for today | Read-only |
 | Update RTD Power Tools | `rtd-self-update` | Backs up and synchronizes the installed RTD files | Changes `/opt/rtd` |
-| Install software by role | `rtd-oem-bundle-manager` | Installs selected application/configuration bundles | Downloads and installs software |
+| Install software by role | `rtd-oem-bundle-manager` | Select capabilities or individual applications | Downloads and installs software |
 | Back up a user before a reinstall | `rtd-oem-backup-linux-config` | Builds encrypted archives of selected user data | Provide external or mounted storage |
 | Diagnose or maintain a remote system | `rtd-simple-support-tool` | Presents common support tasks in one menu | Some tasks elevate privileges |
 | View system hardware | `rtd-system-hardware-information` | Shows hardware and sensor information in a dashboard | Desktop UI required |
