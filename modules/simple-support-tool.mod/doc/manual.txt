@@ -1,14 +1,22 @@
 # RTD Simple Support manual
 
-Find the task before you run it. This manual is read-only. Opening a
-topic never starts the action it describes.
+Pick a section on the left with Up or Down. Enter or Right opens its
+topics. Left goes back one level. Reading help never runs the action.
 
 ### Find your way
 
-In the ncurses menu, highlight an action and press ? or F1 for its
-instructions. In this reader press C for contents, / to find text, and
-n for the next match or Shift+N for the previous one. Use the arrows,
-Page Up, Page Down, Home and End to read. Esc or Q returns to the menu.
+On the main menu, highlight an action and press ? or F1 to see its
+instructions. In the ncurses browser the right pane follows your
+selection. Page Up and Page Down scroll the text. Tab switches panes
+so you can also scroll with the arrows, Home and End.
+
+On narrow screens the two panes appear one at a time. Tab displays
+the selected page; Left returns to the list. C returns to the chapter
+list. Esc or Q closes the manual.
+
+Press / to search all chapters. Enter a word or phrase, then press
+Enter. The browser opens the matching topic. Use n for the next match
+or Shift+N for the previous one. Submit an empty search to clear it.
 
 In classic Dialog, choose a chapter or the full manual. Use Page Up
 and Page Down, / to search, and Left or Right to pan long lines. Press
@@ -61,6 +69,10 @@ special case. Redact host details, keys and account names before
 sharing output. Never put a password into a search or log field.
 
 # System
+
+Check the host and available resources, watch activity as it happens
+or inspect a service. Start with System information if you are
+unsure which machine or operating system you are supporting.
 
 ## System information
 
@@ -284,6 +296,10 @@ separately according to your site's access policy.
 
 # Software
 
+Choose the package browser for an individual application. Choose
+software updates lets you select channels. Update all software starts
+immediately. A distribution upgrade is a separate operation.
+
 ## Search, install or remove packages
 
 This browser uses Zypper or APT. Enter one search term or package
@@ -470,6 +486,10 @@ version, network access and important services after the upgrade.
 
 # Security
 
+Start with Security overview for a read-only assessment. Use the
+individual tools to investigate a finding. Keep a second way into
+the machine before changing remote access.
+
 ## Security overview
 
 Start here for a read-only snapshot. Highlight a finding and press
@@ -487,6 +507,9 @@ does not guarantee a safe policy. An open encrypted mapping does not
 mean every disk is encrypted. Use the detailed actions below.
 
 ## Firewall rules and temporary access
+
+Review the current policy first. If a trusted client needs access,
+you can grant it for a limited time without resetting the firewall.
 
 ### Review active rules and zones
 
@@ -651,6 +674,10 @@ rights, directory accounts or access inherited from other policies.
 
 ## Authentication and audit logs
 
+Compare recent SSH attempts with current sessions, or follow the
+log while someone tries to connect. Treat account names and client
+addresses as private information.
+
 ### SSH logins and failures · 24 h
 
 Compare accepted and failed logins with expected times and sources.
@@ -701,6 +728,9 @@ and active jails to verify which protections actually started.
 
 ## Configuration integrity
 
+Check which tracked system files have changed since your last trusted
+snapshot. Compare first: accepting a new baseline replaces the old one.
+
 ### Compare with saved baseline
 
 Lists tracked files added, removed or changed since approval. Checks
@@ -722,6 +752,9 @@ devices. Look for crypt mappings and crypto_LUKS containers. Check
 /, /home and swap separately. This report does not change any key.
 
 ## Scheduled security checks
+
+Use systemd timers to collect reports when nobody is logged in.
+Check the last result before deciding whether to change the schedule.
 
 ### Show scheduled jobs
 
@@ -790,6 +823,9 @@ until you have verified a working unlock method. This changes disk
 access, not your Linux login password.
 
 # VMs & media
+
+Use the VM Tool to create, clone or control guests. Choose an
+installation media action instead to build a bootable ISO file.
 
 ## Manage virtual machines
 
@@ -994,12 +1030,16 @@ an existing Ventoy volume; check the selected volume and free space.
 
 # Help
 
+Read instructions, find a disconnected support session or check which
+version is running. Nothing in this chapter changes the host.
+
 ## User manual
 
-Opens this guide without executing a maintenance action. In ncurses
-press C for the topic list, / to search, n for next and N for
-previous. On the main screen ? or F1 opens help for the highlighted
-category or action. In Dialog choose a chapter or Full manual.
+Browse sections with Up and Down. Right opens the next level; Left
+goes back. Tab switches between the list and the text. Press / to
+search, n for next and N for previous. Press C for the chapter list.
+On the main screen ? or F1 opens help for the highlighted category
+or action. In Dialog choose a chapter or Full manual.
 An offline copy is stored beside the launcher in doc/manual.txt.
 
 ## Reconnect over SSH

@@ -112,6 +112,42 @@ def manual_blocks(text):
             yield 0, " ".join(block.splitlines())
 
 
+class ManualSection:
+    """One heading, its own paragraphs and the links to its immediate children."""
+
+    def __init__(self, title, parent=None):
+        self.title = title
+        self.parent = parent
+        self.depth = parent.depth + 1 if parent else 0
+        self.children = []
+        self.paragraphs = []
+        if parent:
+            parent.children.append(self)
+
+    def parents(self):
+        node = self.parent
+        while node:
+            yield node
+            node = node.parent
+
+
+def manual_sections(text):
+    # The introduction goes straight from # to ###, so use the nearest
+    # lower-level heading rather than assuming every level is present.
+    sections, stack = [], []
+    for level, text in manual_blocks(text):
+        if not level:
+            if stack:
+                stack[-1][1].paragraphs.append(text)
+            continue
+        while stack and stack[-1][0] >= level:
+            stack.pop()
+        section = ManualSection(text, stack[-1][1] if stack else None)
+        stack.append((level, section))
+        sections.append(section)
+    return sections
+
+
 class Terminal:
     def __init__(self, screen):
         self.screen = screen
@@ -340,73 +376,149 @@ class Terminal:
             else:
                 top = move(key, top, max(1, len(lines) - page + 1), page)
 
+    def manual_index(self, visible, index, expanded, reading, nav_width, page):
+        selected = visible[index]
+        first = max(0, min(index - page // 2, len(visible) - page))
+        for y, section in enumerate(visible[first:first + page], 4):
+            label = "Getting started" if section is visible[0] else section.title
+            indent = "  " * section.depth
+            arrow = ("▾ " if section in expanded else "▸ ") if section.children else "  "
+            line = indent + arrow + label
+            if len(line) > nav_width:
+                line = line[:nav_width - 1] + "…"
+            if section is selected:
+                style = self.pinned if reading else self.active | curses.A_BOLD
+                self.bar(y, self.left + 2, nav_width, line, style)
+            else:
+                style = self.body if section.parent else self.accent | curses.A_BOLD
+                self.put(y, self.left + 2, line, style, nav_width)
+        self.put(self.bottom, self.left + 2, f"{index + 1} / {len(visible)}   C Chapters", self.dim, nav_width)
+
+    def manual_page(self, selected, left, width, page, top, jump, hit, search):
+        trail = [s.title for s in selected.parents()]
+        heading = " / ".join(reversed(trail)) or "Overview"
+        lines = []
+        for i, text in enumerate([selected.title, *selected.paragraphs]):
+            style = self.accent | curses.A_BOLD if i == 0 else self.body
+            if hit == (selected, i):
+                style = self.active
+            if jump == i:
+                top = len(lines)
+            lines.extend((line, style) for line in textwrap.wrap(text, width, break_on_hyphens=False))
+            lines.append(("", self.body))
+        if selected.children:
+            lines.append(("Topics  ·  → Open", self.accent | curses.A_BOLD))
+            for child in selected.children:
+                lines.extend((line, self.body) for line in textwrap.wrap(
+                    child.title, width, initial_indent="• ", subsequent_indent="  "))
+        limit = max(0, len(lines) - page)
+        top = min(top, limit)
+        self.put(2, left, selected.title if top else heading, self.accent | curses.A_BOLD, width)
+        for y, (line, style) in enumerate(lines[top:top + page], 4):
+            self.put(y, left, line, style, width)
+        status = f"{top + 1}–{min(top + page, len(lines))}/{len(lines)}" if limit else ""
+        self.put(self.bottom, left, "   ".join(filter(None, (status, search))), self.dim, width)
+        return top, limit
+
     def manual(self, path, topic=""):
         try:
-            blocks = list(manual_blocks(Path(path).read_text(encoding="utf-8")))
+            sections = manual_sections(Path(path).read_text(encoding="utf-8"))
         except OSError:
             return self.view("User manual", "Cannot read doc/manual.txt. Run rtd-self-update or restore the module folder.")
-        contents = [(str(i), ("  " if level == 2 else "") + text, False)
-                    for i, (level, text) in enumerate(blocks) if level in (1, 2)]
-        if not contents:
+        if not sections:
             return self.view("User manual", "The manual has no chapters. Restore doc/manual.txt.")
-        target = next((int(tag) for tag, label, _ in contents if label.strip() == topic), 0)
-        styles = (self.body, self.pinned | curses.A_BOLD, self.accent | curses.A_BOLD,
-                  self.body | curses.A_BOLD)
-        width = top = match = 0
-        query = ""
-        hits = []
+
+        selected = next((s for s in sections if s.title == topic), sections[0])
+        expanded = set(selected.parents())
+        wide = self.screen.getmaxyx()[1] >= 68
+        reading = bool(topic) and not wide
+        query, hits, match = "", [], 0
+        top = 0
+        jump = None
         while True:
-            wide = self.screen.getmaxyx()[1] >= 73
-            self.frame("User manual", "↑↓ Scroll   PgUp/Dn Page   C Contents   / Find   n/N Next/Prev   Esc Back"
-                       if wide else "↑↓ Read  C Index  / Find  Esc Back")
-            page = max(1, self.bottom - 4)
-            if width != self.width - 4:
-                # Anchor the viewport to the paragraph, not a stale line number.
-                if width and target is None:
-                    target = lines[top][0]
-                width = max(1, self.width - 4)
-                lines, starts = [], []
-                for i, (_, text) in enumerate(blocks):
-                    starts.append(len(lines))
-                    lines.extend((i, line) for line in textwrap.wrap(text, width, break_on_hyphens=False))
-                    lines.append((i, ""))
-            if target is not None:
-                top, target = starts[target], None
-            top = min(top, max(0, len(lines) - page))
-            current = next((tag for tag, _, _ in reversed(contents) if int(tag) <= lines[top][0]), contents[0][0])
-            for y, (i, line) in enumerate(lines[top:top + page], 4):
-                level = blocks[i][0]
-                style = self.active if hits and hits[match] == i else styles[level]
-                if level == 1 and line:
-                    self.bar(y, self.left + 2, width, " " + line, style)
-                else:
-                    self.put(y, self.left + 2, line, style, width)
-            status = f"{top + 1}–{min(top + page, len(lines))}/{len(lines)}"
-            if query:
-                status += f"   {match + 1}/{len(hits)} · {query}" if hits else f"   No matches: {query}"
+            was_wide, wide = wide, self.screen.getmaxyx()[1] >= 68
+            if was_wide and not wide and (selected.parent or top or hits):
+                reading = True
+                if hits and hits[match][0] is selected:
+                    jump = hits[match][1]
+            if reading:
+                hints = "↑↓ Scroll   PgUp/Dn Page   ← Sections   / Find   n/N Next/Prev   Q Exit"
             else:
-                status += "   " + blocks[int(current)][1]
-            self.put(self.bottom, self.left + 2, status, self.dim, width)
+                hints = "↑↓ Browse  → Open  ← Back  Tab Read  PgUp/Dn Page  / Find  Q Exit"
+            if not wide:
+                hints = "↑↓ Read  ← Index  / Find  Q Exit" if reading else "↑↓ Move  → Open  Tab Read  / Find"
+            self.frame("User manual", hints)
+            page = max(1, self.bottom - 4)
+            nav_width = min(40, self.width * 2 // 5) if wide else self.width - 4
+            visible = [s for s in sections if not s.parent or s.parent in expanded]
+            index = visible.index(selected)
+
+            if wide or not reading:
+                self.manual_index(visible, index, expanded, reading, nav_width, page)
+            if wide:
+                for y in range(2, self.bottom + 1):
+                    self.put(y, self.left + nav_width + 3, "│", self.dim)
+            if wide or reading:
+                left = self.left + (nav_width + 5 if wide else 2)
+                width = max(1, self.left + self.width - 2 - left)
+                search = ""
+                if query:
+                    search = f"n/N {match + 1}/{len(hits)} · {query}" if hits else f"No matches: {query}"
+                top, limit = self.manual_page(selected, left, width, page, top, jump,
+                                              hits[match] if hits else None, search)
+                jump = None
+
             key = self.screen.getch()
-            if key in BACK or key in ENTER or key in (ord("q"), ord("Q")):
+            if key in (27, ord("q"), ord("Q")):
                 return ""
             if key in (ord("c"), ord("C")):
-                choice = self.menu("Manual contents", "", contents, current)
-                if choice is not None:
-                    target, query, hits = int(choice), "", []
+                while selected.parent:
+                    selected = selected.parent
+                expanded.clear()
+                reading, top = False, 0
+                query, hits = "", []
+            elif key in BACK:
+                if reading:
+                    reading = False
+                elif selected in expanded:
+                    expanded = set(selected.parents())
+                elif selected.parent:
+                    selected = selected.parent
+                    expanded = set(selected.parents())
+                    top = 0
+            elif key == 9:
+                reading = not reading
+            elif key in ENTER or key == curses.KEY_RIGHT:
+                if selected.children:
+                    selected = selected.children[0]
+                    expanded = set(selected.parents())
+                    reading, top = not wide and not selected.children, 0
+                else:
+                    reading = True
             elif key == ord("/"):
                 value = self.field("Find in manual", "Words to find (empty clears search):")
                 if value is not None:
                     query, match = value.strip(), 0
-                    hits = [i for i, (_, text) in enumerate(blocks)
-                            if query and query.casefold() in text.casefold()]
+                    # Prefer the named task over incidental mentions elsewhere.
+                    needle = query.casefold()
+                    hits = [(s, 0) for s in sections if needle and needle in s.title.casefold()]
+                    hits.extend((s, i) for s in sections for i, text in enumerate(s.paragraphs, 1)
+                                if needle and needle in text.casefold())
                     if hits:
-                        target = hits[0]
+                        selected, jump = hits[match]
+                        expanded = set(selected.parents())
+                    reading = not wide
             elif key in (ord("n"), ord("N")) and hits:
                 match = (match + (1 if key == ord("n") else -1)) % len(hits)
-                target = hits[match]
+                selected, jump = hits[match]
+                expanded = set(selected.parents())
+                reading = not wide
+            elif reading or (wide and key in (curses.KEY_PPAGE, curses.KEY_NPAGE)):
+                top = move(key, top, limit + 1, page)
             else:
-                top = move(key, top, max(1, len(lines) - page + 1), page)
+                new = visible[move(key, index, len(visible), page)]
+                if new is not selected:
+                    selected, top = new, 0
 
     def view(self, title, text, wrap=True, tail=False):
         source = text.splitlines() or ["No output."]

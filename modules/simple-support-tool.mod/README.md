@@ -13,11 +13,17 @@
 ## User manual
 
 Open **Help → User manual** or [read the plain-text manual](doc/manual.txt).
-In ncurses, highlight any main menu category or action and press **?** or
-**F1** to jump to its instructions without running it. Press **C** for the
-contents, **/** to search, **n** or **N** for the next or previous match,
-and **Esc** to return. Classic Dialog offers chapters and a searchable full
-manual. The text is bundled with the module and works offline.
+In ncurses, the left pane lists sections and the right pane shows the
+highlighted topic. **↑/↓** browses, **Enter** or **→** opens a section,
+**←** goes back a level, and **C** returns to the chapter list. Scroll the
+text with **Page Up/Down** or switch panes with **Tab**. Narrow terminals
+display one pane at a time.
+
+Press **/** to search across all sections and **n** or **N** to move
+between matches. **Esc** closes the browser. From the main menu, **?** or
+**F1** jumps to the highlighted item's instructions without running it.
+Classic Dialog offers chapters and a searchable full manual. The text is
+bundled with the module and works offline.
 
 Run `rtd-simple-support-tool --manual` without Byobu or administrator
 privileges. Redirecting or piping the command prints the original file:
