@@ -16,14 +16,38 @@ MODULE = ROOT / "modules/oem-bundle-manager.mod"
 RECIPES = ROOT / "core/_rtd_recipies.info"
 
 
+# Fixtures are independent of the installed library: maintainers can paste the
+# documented Photography example into a real checkout without breaking tests.
+ART = """
+recipe:_Media:_Digital_Art_and_Imaging () {
+    # TITLE=Painting
+    # DEFAULT=FALSE
+    software::from_flathub.org org.gimp.GIMP "$@"
+    software::from_flathub.org org.kde.krita "$@"
+}
+"""
+
+PHOTOGRAPHY = """
+recipe:_Media:_Photography () {
+    # TITLE=Photography
+    # CATEGORY=Creative Applications
+    # ICON=camera-photo
+    # DESCRIPTION=Organize and edit photographs.
+    # DEFAULT=FALSE
+
+    software::from_flathub.org org.gimp.GIMP "$1"
+    software::from_flathub.org org.darktable.Darktable "$1" # darktable
+}
+"""
+
+
 class CatalogTests(unittest.TestCase):
     def test_all_recipes_and_direct_store_apps_accounted_for(self):
+        reader = runpy.run_path(str(MODULE / "recipe_catalog.py"))
         text = RECIPES.read_text()
         recipes = set(re.findall(r"^\s*recipe:_(\S+)\s*\(\)", text, re.M))
         members, names, ids = set(), set(), set()
-        for line in (MODULE / "catalog.psv").read_text().splitlines():
-            if line.startswith("#"):
-                continue
+        for line in reader["catalog"](RECIPES):
             if line.startswith("@"):
                 category, title, icon, description = line.split("|")
                 self.assertNotIn(title, names)
@@ -31,7 +55,6 @@ class CatalogTests(unittest.TestCase):
                 self.assertTrue(all((category, title, icon, description)))
                 continue
             key, label, old, *_ = line.split("|")
-            self.assertNotIn(key, ids)
             self.assertTrue(label)
             ids.add(key)
             members.update(old.split())
@@ -40,9 +63,75 @@ class CatalogTests(unittest.TestCase):
             for kind, package in re.findall(r'software::from_(flathub.org|snapcraft.io)\s+"?([.\w+-]+)',
                                             line.split("#")[0]):
                 source = "flatpak" if kind == "flathub.org" else "snap"
-                if package == "com.github.Eloston.UngoogledChromium":
-                    package = "io.github.ungoogled_software.ungoogled_chromium"
                 self.assertIn(f"{source}:{package}", ids)
+
+    def test_editing_only_the_recipe_file_changes_the_live_catalog(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            module = root / "modules" / MODULE.name
+            module.mkdir(parents=True)
+            for name in ("rtd-oem-bundle-manager", "bundle-actions.sh", "recipe_catalog.py"):
+                shutil.copy(MODULE / name, module)
+            source = root / "core" / RECIPES.name
+            source.parent.mkdir()
+            source.write_text(ART)
+            command = [module / "rtd-oem-bundle-manager", "--catalog"]
+
+            def menu():
+                return subprocess.check_output(command, cwd=root, text=True, timeout=60)
+
+            self.assertNotIn("|Photography|", menu())
+            with source.open("a") as out:
+                out.write(PHOTOGRAPHY)
+                out.write("""
+recipe:_Special () {
+    # TITLE=Single vendor download
+    # APP=vendor:test-product | Test product
+    touch DO_NOT_RUN
+    software::add_native_package internal-dependency
+}
+""")
+            updated = menu()
+            self.assertIn("@Creative Applications|Photography|camera-photo|Organize and edit photographs.", updated)
+            self.assertIn("flatpak:org.darktable.Darktable|darktable|", updated)
+            self.assertIn("vendor:test-product|Test product|", updated)
+            self.assertEqual(updated.count("flatpak:org.gimp.GIMP|"), 2)
+            self.assertNotIn("internal-dependency", updated)
+            self.assertFalse((root / "DO_NOT_RUN").exists())
+            source.write_text(source.read_text().replace("TITLE=Photography", "TITLE=New name"))
+            self.assertIn("|New name|", menu())
+
+    def test_rejects_dynamic_package_names_without_executing_them(self):
+        reader = runpy.run_path(str(MODULE / "recipe_catalog.py"))
+        with tempfile.TemporaryDirectory() as work:
+            path = Path(work) / RECIPES.name
+            marker = Path(work) / "unexpected"
+            path.write_text('recipe:_Unsafe () {\n    software::add_native_package "$(touch ' +
+                            str(marker) + ')"\n}\n')
+            with self.assertRaisesRegex(ValueError, "literal package"):
+                list(reader["catalog"](path))
+            self.assertFalse(marker.exists())
+
+    def test_unattended_defaults_follow_metadata_and_preserve_receipts(self):
+        with tempfile.TemporaryDirectory() as work:
+            path = Path(work) / RECIPES.name
+            path.write_text('bundle_prefix="recipe:_"\n' + ART + PHOTOGRAPHY.replace("DEFAULT=FALSE", "DEFAULT=TRUE"))
+            receipt = Path(work) / "completed"
+            receipt.write_text("Media:_Digital_Art_and_Imaging\n")
+            script = library_function("software::list_bundles") + """
+source "$1"
+available_bundles_list="$1"
+completed_bundles_list="$2"
+software::list_bundles --zformat-installable
+"""
+            result = subprocess.check_output(["bash", "-c", script, "test", path, receipt], text=True)
+            lines = [line.strip() for line in result.splitlines()]
+            self.assertEqual(len(lines) % 3, 0)
+            selected = {name for flag, name in zip(lines[::3], lines[1::3]) if flag == "true"}
+            self.assertEqual(selected, {"Media:_Photography"})
+            self.assertIn(": Organize and edit photographs.", lines)
+            self.assertNotIn("Media:_Digital_Art_and_Imaging", lines)
+            self.assertEqual(receipt.read_text(), "Media:_Digital_Art_and_Imaging\n")
 
     def test_bundle_individual_search_and_mode_selection(self):
         try:
@@ -52,7 +141,7 @@ class CatalogTests(unittest.TestCase):
         bundles = ui["parse_catalog"]([
             "@Media|Playback|sound|Watch videos", "flatpak:org.videolan.VLC|VLC|installed",
             "snap:one|One|missing", "native:two|Two|missing", "snap:unknown|Unknown|unknown",
-            "@Work|Notes|note|Write text", "native:notes|Notes|missing",
+            "@Work|Notes|note|Write text", "native:notes|Notes|missing", "native:two|Two|missing",
         ])
         model = ui["Selection"](bundles)
         model.toggle(bundles[0].apps)
@@ -81,7 +170,7 @@ class WorkerTests(unittest.TestCase):
         self.events = self.root / "events"
         self.events.touch()
         # Even a regression in the worker cannot find the host package managers.
-        for tool in ("mkdir", "mktemp", "mv", "rm", "flock", "cat", "awk", "sort", "grep", "sed"):
+        for tool in ("bash", "python3", "mkdir", "mktemp", "mv", "rm", "flock", "cat", "awk", "sort", "grep", "sed"):
             (self.root / tool).symlink_to(shutil.which(tool))
         self.env = dict(PATH=str(self.root), HOME=str(self.root), STATE=str(self.state),
                         EVENTS=str(self.events), completed_bundles_list=str(self.receipts),
@@ -130,6 +219,34 @@ dpkg() { [[ $1 == --remove ]] && remove "native:$2"; }
                                 capture_output=True, text=True, timeout=10, env={**self.env, **env})
         self.assertEqual(result.returncode, status, result.stdout + result.stderr)
         return result.stdout + result.stderr
+
+    def test_new_recipe_drives_install_remove_and_custom_worker(self):
+        module = self.root / "modules" / MODULE.name
+        module.mkdir(parents=True)
+        for name in ("bundle-actions.sh", "recipe_catalog.py"):
+            shutil.copy(MODULE / name, module)
+        path = self.root / "core" / RECIPES.name
+        path.parent.mkdir()
+        path.write_text(ART + PHOTOGRAPHY + """
+recipe:_Tools:_Example () {
+    # TITLE=Test vendor package
+    # APP=vendor:example-app | Example
+    [[ $1 == --product && $2 == example-app ]] || return 1
+    add native:example-app
+}
+""")
+        self.env["_SCRIPT_DIR"] = str(module)
+        self.prelude += '\nsource "$_SCRIPT_DIR/../../core/_rtd_recipies.info"\n'
+        gimp, darktable = "flatpak:org.gimp.GIMP", "flatpak:org.darktable.Darktable"
+        self.apply("install", gimp, darktable, "vendor:example-app")
+        self.assertIn("Media:_Photography", self.receipts.read_text())
+        self.assertIn("Tools:_Example", self.receipts.read_text())
+        self.assertNotIn("Media:_Digital_Art_and_Imaging", self.receipts.read_text())
+        self.assertEqual(self.events.read_text().count("add:" + gimp), 1)
+        self.apply("remove", darktable)
+        self.assertNotIn("Media:_Photography", self.receipts.read_text())
+        self.assertIn(gimp, self.state.read_text())
+        self.assertIn("native:example-app", self.state.read_text())
 
     def test_selected_app_and_full_bundle_reconcile_exact_records(self):
         one, two = "flatpak:org.cryptomator.Cryptomator", "flatpak:com.veracrypt.VeraCrypt"

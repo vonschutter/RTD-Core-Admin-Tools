@@ -20071,67 +20071,84 @@ software::package_kit::remove_package() {
 }
 
 software::list_bundles() {
-	# Description: Function to list all software bundles defined in _rtd_recipes that are either installable or removable.
-	# Globals:
-	# Arguments: none or [--zformat]
-	# Outputs: Standard out, list of functions either formatted for zenity or not. Output may be used to populate a zenity menu or dialog.
-	# Returns:
-	# Usage: software::list_bundles [] [--zformat-installable | --zformat-removable]
+	# Description: List the loaded OEM recipes for legacy menus and unattended builds.
+	# Arguments: --zformat-installable, --zformat-removable, or no option for a numbered list.
+	# Outputs: In zformat, each record is three lines: selected, recipe ID, description.
 	# End of documentation
+	local mode="${1:-}"
+	local recipe_file="${available_bundles_list:-${_OEM_DIR:-/opt/rtd}/core/_rtd_recipies.info}"
+	local receipt="${completed_bundles_list:-${_CONFIG_DIR:-$HOME/.config/rtd}/completed-bundles.info}"
+	local line recipe name selected field value number=0
+	local -A descriptions=() defaults=() installed=()
+	local -a installed_order=()
 
-	local true_false Description completed_bundles_list
-	: "${_CONFIG_DIR:=${HOME}/.config/${_TLA:-"rtd"}}"
-	: "${completed_bundles_list:=${_CONFIG_DIR}/completed-bundles.info}"
-
-	if [[ ! -f ${completed_bundles_list} ]]; then
-		mkdir -p "${completed_bundles_list%/*}"
-		touch "${completed_bundles_list}"
-	else
-		if [[ -s ${completed_bundles_list} ]]; then
-			local _dedupe_tmp
-			if _dedupe_tmp=$(mktemp 2>/dev/null); then
-				if awk 'NF && !seen[$0]++ {print}' "${completed_bundles_list}" >"${_dedupe_tmp}"; then
-					mv "${_dedupe_tmp}" "${completed_bundles_list}"
-				else
-					rm -f "${_dedupe_tmp}"
-				fi
+	# The first section describes the whole OEM recipe. Additional GROUP
+	# headings only organize the graphical menu. Only an explicit uppercase
+	# TRUE opts a recipe into unattended installation.
+	if [[ -r $recipe_file ]]; then
+		recipe=""
+		while read -r line; do
+			if [[ $line =~ ^(function[[:space:]]+)?recipe:_([[:alnum:]_:.+-]+)[[:space:]]*\( ]]; then
+				recipe=${BASH_REMATCH[2]}
+				continue
 			fi
-		fi
+			[[ -n $recipe ]] || continue
+
+			# Stop at the first command. Accept spaces around the equals sign.
+			if [[ -z $line ]]; then
+				continue
+			elif [[ $line != '#'* ]]; then
+				recipe=""
+			elif [[ $line =~ ^#[[:space:]]*([A-Z]+)[[:space:]]*=[[:space:]]*(.*)$ ]]; then
+				field=${BASH_REMATCH[1]}
+				value=${BASH_REMATCH[2]}
+				case "$field" in
+					GROUP) recipe="" ;;
+					DEFAULT)
+						if [[ $value == TRUE ]]; then
+							defaults[$recipe]=true
+						fi
+						;;
+					DESCRIPTION) descriptions[$recipe]=$value ;;
+					TITLE) descriptions[$recipe]=${descriptions[$recipe]:-$value} ;;
+				esac
+			elif [[ $line == '# '* && -z ${descriptions[$recipe]:-} ]]; then
+				# Older recipes used a single free-form description.
+				descriptions[$recipe]=${line#\# }
+			fi
+		done < "$recipe_file"
 	fi
 
-	case "$1" in
-	--zformat-installable)
-		# List software bundles for use with zenity
-		for _bundle in $(declare -F | awk '{print $NF}' | sort | grep -E -v "^_" | grep "${bundle_prefix}" | grep -v "Single_Install"); do
-			# Build each line to be displayed in the bundle installer...
-			true_false="$(grep -A 2 "$_bundle ()" "${_OEM_DIR:-"/opt/rtd"}/core/${_rtd_recipies_info}" )"
-			true_false="$(echo $true_false | grep "DEFAULT=TRUE"  &>/dev/null && echo "true" || echo "false")"
-			Description="$(grep -A 1 "$_bundle ()" "${_OEM_DIR:-"/opt/rtd"}/core/${_rtd_recipies_info}" | tail -1)"
-			Description="${Description/"# "/": "}"
-			Description="${Description/"	"/""}"
-			grep -Fxq "${_bundle/recipe:_/}" "${completed_bundles_list}" || echo -en "${true_false}\n ${_bundle/recipe:_/}\n ${Description}\n"
+	# Reading the menu must not create or rewrite the completion file.
+	if [[ -r $receipt ]]; then
+		while read -r recipe || [[ -n $recipe ]]; do
+			[[ $recipe =~ ^[[:alnum:]_:.+-]+$ ]] || continue
+			if [[ -z ${installed[$recipe]:-} ]]; then
+				installed_order+=("$recipe")
+				installed[$recipe]=1
+			fi
+		done < "$receipt"
+	fi
+
+	if [[ $mode == --zformat-removable ]]; then
+		for recipe in "${installed_order[@]}"; do
+			printf 'false\n %s\n : %s\n' "$recipe" "${descriptions[$recipe]:-$recipe}"
 		done
-		;;
-	--zformat-removable)
-		# List software bundles for use with zenity
-		while IFS= read -r _installed_bundle; do
-			[[ -z "${_installed_bundle}" ]] && continue
-			# Build each line to be displayed in the bundle installer...
-			Description=$(grep -A 1 "recipe:_$_installed_bundle ()" "${_OEM_DIR:-"/opt/rtd"}/core/${_rtd_recipies_info}" | tail -1)
-			Description="${Description/"# "/": "}"
-			Description="${Description/"	"/""}"
-			echo -e "false\n ${_installed_bundle}\n ${Description}\n"
-		done <"${completed_bundles_list}"
-		;;
-	*)
-		# Default list format
-		i=1
-		for index in $(declare -F | awk '{print $NF}' | sort | grep -E -v "^_" | grep ${bundle_prefix:-"recipe_"} | grep -v "Single_Install"); do
-			echo "$index #$i"
-			((i = i + 1))
-		done
-		;;
-	esac
+		return 0
+	fi
+
+	while read -r name; do
+		[[ $name == recipe:_* && $name != *Single_Install* ]] || continue
+		recipe=${name#recipe:_}
+		if [[ $mode == --zformat-installable ]]; then
+			[[ -z ${installed[$recipe]:-} ]] || continue
+			selected=${defaults[$recipe]:-false}
+			printf '%s\n %s\n : %s\n' "$selected" "$recipe" "${descriptions[$recipe]:-$recipe}"
+		else
+			number=$((number + 1))
+			echo "$name #$number"
+		fi
+	done < <(compgen -A function | sort)
 }
 
 software::ensure_gnome_software_store_available() {

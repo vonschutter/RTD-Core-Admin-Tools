@@ -212,7 +212,7 @@ def main() -> None:
         "",
         "1. Search the Symbol Index for an existing function before adding a helper.",
         "2. Put cross-module Bash behavior in `core/_rtd_library`; keep UI and command orchestration in modules.",
-        "3. Keep OEM recipes in `core/_rtd_recipies.info`, interactive capabilities in `modules/oem-bundle-manager.mod/catalog.psv` and command registration in each module’s `*tools.json`.",
+        "3. Define bundles and selectable applications in `core/_rtd_recipies.info`. See [the recipe guide](../modules/oem-bundle-manager.mod/README.md#add-a-bundle-by-editing-one-file). Register commands in each module’s `*tools.json`.",
         "4. Reuse `_branding.info`, shared media, and existing GTK/TUI launch patterns instead of copying constants or assets.",
         "5. Check sibling modules and their README before introducing another frontend or dependency wrapper.",
         "",

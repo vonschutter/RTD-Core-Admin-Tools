@@ -9,7 +9,7 @@ This document is for module authors and maintainers. Users looking for commands 
 | Path | Purpose |
 | --- | --- |
 | `_rtd_library` | Shared Linux Bash functions used by module scripts |
-| `_rtd_recipies.info` | Software bundles and installation recipes |
+| [`_rtd_recipies.info`](_rtd_recipies.info) | Software bundles, selectable applications and OEM defaults. [Add a bundle](../modules/oem-bundle-manager.mod/README.md#add-a-bundle-by-editing-one-file) |
 | `_branding.info` and location configuration | RTD names, paths, URLs, and presentation defaults |
 | `sigs/` | Hashes used when verifying packaged OEM applications |
 | `rtd-login-setup.sh` | Install or repair the interactive login greeting and local X11 startup guard |

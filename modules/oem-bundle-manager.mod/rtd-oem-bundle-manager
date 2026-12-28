@@ -1,16 +1,62 @@
 #!/usr/bin/env bash
-# RTD Software Bundles · GTK desktop and unattended OEM provisioning
-#:: Author(s): RTD
+#::                                      A D M I N   T O O L
+#::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+#:::::::::::::::::::::::::::::::::::// RTD OEM bundle manager //:::::::::::::::::::::::::::::::::::// Linux //:::::::::::
+#:: Author(s):    Vonschutter and the RTD team
+#:: Version:      2.00
+#::
+#:: Purpose:       Install or remove a complete capability or individual applications.
+#:: Value:         Select software once, review the plan and let RTD choose the package
+#::                manager. Failed titles can be retried without repeating successes.
+#::
+#:: Usage:         Start as the desktop user. The manager requests administrator access
+#::                only for setup or a confirmed change. The unattended mode runs the
+#::                original OEM defaults without loading the desktop interface.
+#::
+#:: Examples:      rtd-oem-bundle-manager
+#::                rtd-oem-bundle-manager --install-menu
+#::                rtd-oem-bundle-manager --remove-menu
+#::                rtd-oem-bundle-manager --catalog
+#::                rtd-oem-bundle-manager --noninteractive
+#::
+#:: Dependencies:  _rtd_library       Package handling, logging and installation checks.
+#::                _rtd_recipies.info Bundle definitions, default choices and installers.
+#::                recipe_catalog.py  Read-only discovery for the desktop and --catalog.
+#::                bundle-actions.sh  Package inventory, changes and completion records.
+#::                bundle_manager.py  Python 3.8+ and GTK 3 desktop interface.
+#::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+
+
+#::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+#::::::::::::::                                              ::::::::::::::::::
+#::::::::::::::             Script safety check              ::::::::::::::::::
+#::::::::::::::                                              ::::::::::::::::::
+#::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+
 if (( BASH_VERSINFO[0] < 4 || (BASH_VERSINFO[0] == 4 && BASH_VERSINFO[1] < 4) )); then
     echo "RTD requires Bash 4.4 or newer." >&2
     exit 1
 fi
+
+
+#::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+#::::::::::::::                                              ::::::::::::::::::
+#::::::::::::::               Script settings                ::::::::::::::::::
+#::::::::::::::                                              ::::::::::::::::::
+#::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
 
 _SCRIPT_PATH=$(readlink -e -- "${BASH_SOURCE[0]}") || exit 1
 _SCRIPT_DIR=${_SCRIPT_PATH%/*}
 _SCRIPTNAME=${_SCRIPT_PATH##*/}
 _TLA=rtd
 export TERM="${TERM:-dumb}"
+
+
+#::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+#::::::::::::::                                              ::::::::::::::::::
+#::::::::::::::      Shared library loader (generated)       ::::::::::::::::::
+#::::::::::::::                                              ::::::::::::::::::
+#::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
 
 rtd::bootstrap_library() {
 	# Generated from core/rtd-bootstrap-library.sh by core/sync-module-bootstraps.py.
@@ -92,90 +138,73 @@ rtd::bootstrap_library() {
 	return 1
 }
 
-bm::log() { system::log_item "$*"; }
+#::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+#::::::::::::::                                              ::::::::::::::::::
+#::::::::::::::         Unattended OEM installation          ::::::::::::::::::
+#::::::::::::::                                              ::::::::::::::::::
+#::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
 
-bm::trim() {
-    local value="${1:-}"
-    value="${value#"${value%%[![:space:]]*}"}"
-    printf '%s' "${value%"${value##*[![:space:]]}"}"
-}
 
-bm::completed_file() {
-    : "${completed_bundles_list:=/etc/rtd/completed-bundles.info}"
-    mkdir -p "${completed_bundles_list%/*}" && touch "$completed_bundles_list" || return 1
-    printf '%s' "$completed_bundles_list"
-}
-
-# Keep the template / first-boot contract: headless operation only needs
-# the original recipes, never GTK, a session bus or the interactive catalog.
+# The legacy text interface sends three lines per bundle. Bash read strips
+# the indentation. Do not select defaults by matching the application name.
 bm::default_installable_bundles() {
-	local line selected bundle clean_bundle
-	local -a record=()
-	while IFS= read -r line; do
-		line="$(bm::trim "$line")"
-		[[ -n "$line" ]] || continue
-		record+=("$line")
-		((${#record[@]} == 3)) || continue
+    local selected bundle description
 
-		selected="${record[0]}"
-		bundle="${record[1]}"
-		record=()
-
-		case "$(bm::trim "$selected")" in
-			true|TRUE)
-				clean_bundle="$(bm::trim "$bundle")"
-				[[ -n "$clean_bundle" ]] && printf '%s\n' "$clean_bundle"
-				;;
-		esac
-	done < <(software::list_bundles --zformat-installable)
+    while read -r selected && read -r bundle && read -r description; do
+        if [[ $selected == true && -n $bundle && -n $description ]]; then
+            echo "$bundle"
+        fi
+    done < <(software::list_bundles --zformat-installable)
 }
 
 bm::install_default_bundles_noninteractive() {
-	export RTD_NONINTERACTIVE=1 DEBIAN_FRONTEND=noninteractive GIT_TERMINAL_PROMPT=0
-	local completed_file total count current_bundle current_bundle_full_name failures=0
-	local -a default_bundles=()
+    local bundle function_name
+    local count=0 failures=0
+    local -a defaults
 
-	completed_file="$(bm::completed_file)" || return 1
-	mapfile -t default_bundles < <(bm::default_installable_bundles)
-	total=${#default_bundles[@]}
+    export RTD_NONINTERACTIVE=1 DEBIAN_FRONTEND=noninteractive GIT_TERMINAL_PROMPT=0
+    : "${completed_bundles_list:=/etc/rtd/completed-bundles.info}"
+    mkdir -p "${completed_bundles_list%/*}" || return 1
+    touch "$completed_bundles_list" || return 1
 
-	if (( total == 0 )); then
-		printf 'No default RTD software bundles are currently selected.\n'
-		return 0
-	fi
+    mapfile -t defaults < <(bm::default_installable_bundles)
+    if (( ${#defaults[@]} == 0 )); then
+        echo 'No default RTD software bundles are currently selected.'
+        return 0
+    fi
 
-	printf 'Installing %s default RTD software bundle(s).\n' "$total"
-	count=0
-	for current_bundle in "${default_bundles[@]}"; do
-		[[ -n "${current_bundle}" ]] || continue
-		((count++))
-		current_bundle_full_name="${bundle_prefix:-recipe:_}${current_bundle}"
+    for bundle in "${defaults[@]}"; do
+        count=$((count + 1))
+        function_name="recipe:_$bundle"
+        echo "[$count/${#defaults[@]}] Installing $bundle"
+        system::log_item "Bundle Manager: installing OEM default $bundle"
 
-		if ! declare -F "${current_bundle_full_name}" >/dev/null 2>&1; then
-			printf 'Failed\t%s\tmissing recipe function %s\n' "${current_bundle}" "${current_bundle_full_name}" | tee -a "${_LOGFILE}"
-			((failures++))
-			continue
-		fi
+        if ! declare -F "$function_name" >/dev/null; then
+            echo "Missing recipe function: $function_name" >&2
+        elif "$function_name" >> "$_LOGFILE" 2>&1; then
+            if ! grep -Fxq "$bundle" "$completed_bundles_list"; then
+                echo "$bundle" >> "$completed_bundles_list" || return 1
+            fi
+            printf 'Installed\t%s\n' "$bundle"
+            continue
+        fi
 
-		printf '[%s/%s] Installing %s\n' "$count" "$total" "$current_bundle"
-		bm::log "Bundle Manager noninteractive installing ${current_bundle}"
-		if "${current_bundle_full_name}" >>"${_LOGFILE}" 2>&1; then
-			grep -Fxq "${current_bundle}" "${completed_file}" || printf '%s\n' "${current_bundle}" >>"${completed_file}"
-			printf 'Installed\t%s\n' "${current_bundle}"
-		else
-			printf 'Failed\t%s\tsee %s\n' "${current_bundle}" "${_LOGFILE}"
-			((failures++))
-		fi
-	done
+        printf 'Failed\t%s\tsee %s\n' "$bundle" "$_LOGFILE" >&2
+        failures=$((failures + 1))
+    done
 
-	if (( failures > 0 )); then
-		printf 'Completed with %s failed default bundle(s). Log: %s\n' "$failures" "${_LOGFILE}" >&2
-		return 1
-	fi
-
-	printf 'Default RTD software bundle installation completed. Log: %s\n' "${_LOGFILE}"
-	return 0
+    if (( failures > 0 )); then
+        echo "$failures default bundle(s) failed. Log: $_LOGFILE" >&2
+        return 1
+    fi
+    echo "Default RTD software bundle installation completed. Log: $_LOGFILE"
 }
+
+#::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+#::::::::::::::                                              ::::::::::::::::::
+#::::::::::::::        Help and desktop prerequisites        ::::::::::::::::::
+#::::::::::::::                                              ::::::::::::::::::
+#::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
 
 bm::help() {
     cat <<'HELP'
@@ -197,9 +226,13 @@ sys.exit(sys.version_info < (3, 8))' >/dev/null 2>&1
 
 bm::prepare_gui() {
     local -a packages
-    if command -v apt-get >/dev/null; then packages=(python3 python3-gi gir1.2-gtk-3.0)
-    elif command -v zypper >/dev/null; then packages=(python3 python3-gobject-Gdk typelib-1_0-Gtk-3_0)
-    else packages=(python3 python3-gobject gtk3); fi
+    if command -v apt-get >/dev/null; then
+        packages=(python3 python3-gi gir1.2-gtk-3.0)
+    elif command -v zypper >/dev/null; then
+        packages=(python3 python3-gobject-Gdk typelib-1_0-Gtk-3_0)
+    else
+        packages=(python3 python3-gobject gtk3)
+    fi
     software::check_native_package_dependency "${packages[@]}" && bm::gtk_ready
 }
 
@@ -215,10 +248,17 @@ bm::ask() {
     fi
 }
 
+
+#::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+#::::::::::::::                                              ::::::::::::::::::
+#::::::::::::::             Standalone download              ::::::::::::::::::
+#::::::::::::::                                              ::::::::::::::::::
+#::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+
 bm::standalone() (
     # A launcher downloaded on its own has no adjacent UI or catalog.
     local repo="/opt/rtd/modules/oem-bundle-manager.mod" tmp
-    if [[ -r $repo/bundle_manager.py && ! $_SCRIPT_PATH -ef $repo/rtd-oem-bundle-manager ]]; then
+    if [[ -r $repo/recipe_catalog.py && -r $repo/bundle_manager.py && ! $_SCRIPT_PATH -ef $repo/rtd-oem-bundle-manager ]]; then
         exec bash "$repo/rtd-oem-bundle-manager" "$@"
     fi
     bm::ask 'Download the missing RTD Software Bundles files from RTD Core on GitHub?' || exit 1
@@ -234,59 +274,112 @@ bm::standalone() (
     bash "$tmp/core/modules/oem-bundle-manager.mod/rtd-oem-bundle-manager" "$@"
 )
 
-bm::main() {
-    case ${1:-} in
-        --help|-h) bm::help; return ;;
-        --noninteractive|--install-defaults|--apply|--prepare-gui)
-            if (( EUID != 0 )); then
-                if [[ $1 == --noninteractive || $1 == --install-defaults ]]; then
-                    exec sudo -H bash "$_SCRIPT_PATH" "$@"
-                fi
+
+#::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+#::::::::::::::                                              ::::::::::::::::::
+#::::::::::::::           Administrator operations           ::::::::::::::::::
+#::::::::::::::                                              ::::::::::::::::::
+#::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+
+
+bm::admin_operation() {
+    local action=$1
+    shift
+
+    if (( EUID != 0 )); then
+        case "$action" in
+            --noninteractive|--install-defaults)
+                exec sudo -H bash "$_SCRIPT_PATH" "$action" "$@"
+                ;;
+            *)
                 echo 'Use the manager to review and authorize changes.' >&2
                 return 1
-            fi
-            if [[ -n ${PKEXEC_UID:-} && -z ${SUDO_USER:-} ]]; then
-                SUDO_USER=$(id -un "$PKEXEC_UID") || return 1
-                export SUDO_USER
-            fi
-            rtd::bootstrap_library _rtd_library --check software::list_bundles || return 1
-            case $1 in
-                --prepare-gui) bm::prepare_gui ;;
-                --apply)
-                    # shellcheck source=bundle-actions.sh
-                    source "$_SCRIPT_DIR/bundle-actions.sh" || return 1
-                    shift
-                    bm::apply "$@" ;;
-                *) bm::install_default_bundles_noninteractive ;;
-            esac
-            return ;;
-        --catalog)
+                ;;
+        esac
+    fi
+
+    if [[ -n ${PKEXEC_UID:-} && -z ${SUDO_USER:-} ]]; then
+        SUDO_USER=$(id -un "$PKEXEC_UID") || return 1
+        export SUDO_USER
+    fi
+
+    rtd::bootstrap_library _rtd_library --check software::list_bundles || return 1
+
+    case "$action" in
+        --prepare-gui) bm::prepare_gui ;;
+        --apply)
             # shellcheck source=bundle-actions.sh
             source "$_SCRIPT_DIR/bundle-actions.sh" || return 1
-            bm::load list
-            return ;;
-        ''|--install-menu|--remove-menu|--installed|--about) ;;
-        *) bm::help >&2; return 2 ;;
+            bm::apply "$@"
+            ;;
+        --noninteractive|--install-defaults) bm::install_default_bundles_noninteractive ;;
     esac
-    if [[ ! -r $_SCRIPT_DIR/bundle_manager.py || ! -r $_SCRIPT_DIR/catalog.psv || ! -r $_SCRIPT_DIR/bundle-actions.sh ]]; then
-        bm::standalone "$@"
-        return
-    fi
+}
+
+#::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+#::::::::::::::                                              ::::::::::::::::::
+#::::::::::::::    Desktop and command-line entry points     ::::::::::::::::::
+#::::::::::::::                                              ::::::::::::::::::
+#::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+
+
+bm::open_desktop() {
+    local companion
+    local -a elevate=()
+
+    for companion in bundle_manager.py recipe_catalog.py bundle-actions.sh; do
+        if [[ ! -r $_SCRIPT_DIR/$companion ]]; then
+            bm::standalone "$@"
+            return
+        fi
+    done
+
     if [[ -z ${DISPLAY:-}${WAYLAND_DISPLAY:-} ]]; then
         echo 'A desktop is required. Use --catalog to inspect packages or --noninteractive for OEM defaults.' >&2
         return 1
     fi
+
     if ! bm::gtk_ready; then
         bm::ask 'Install the missing Python 3 and GTK 3 bindings for RTD Software Bundles?' || return 1
-        local -a elevate=()
         if (( EUID != 0 )); then
-            if command -v pkexec >/dev/null; then elevate=(pkexec)
-            else elevate=(sudo -H); fi
+            if command -v pkexec >/dev/null; then
+                elevate=(pkexec)
+            else
+                elevate=(sudo -H)
+            fi
         fi
-        "${elevate[@]}" /bin/bash "$_SCRIPT_PATH" --prepare-gui && bm::gtk_ready ||
-            { echo 'Check your package repositories and Python 3.8+ GTK 3 bindings.' >&2; return 1; }
+        "${elevate[@]}" /bin/bash "$_SCRIPT_PATH" --prepare-gui || return 1
+        if ! bm::gtk_ready; then
+            echo 'Check your package repositories and Python 3.8+ GTK 3 bindings.' >&2
+            return 1
+        fi
     fi
+
     exec python3 -I -B "$_SCRIPT_DIR/bundle_manager.py" "$@"
+}
+
+bm::main() {
+    case ${1:-} in
+        --help|-h)
+            bm::help
+            ;;
+        --noninteractive|--install-defaults|--apply|--prepare-gui)
+            bm::admin_operation "$@"
+            ;;
+        --catalog)
+            # Reading a menu must not source the installation recipes.
+            # shellcheck source=bundle-actions.sh
+            source "$_SCRIPT_DIR/bundle-actions.sh" || return 1
+            bm::load list
+            ;;
+        ''|--install-menu|--remove-menu|--installed|--about)
+            bm::open_desktop "$@"
+            ;;
+        *)
+            bm::help >&2
+            return 2
+            ;;
+    esac
 }
 
 bm::main "$@"

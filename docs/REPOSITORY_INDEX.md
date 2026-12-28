@@ -2,7 +2,7 @@
 
 This generated catalog is the routing layer for repository work. Search it first, then open only the listed source files and symbols needed for the task.
 
-Snapshot: commit `dc98bc9` with working-tree changes; 294 indexed paths; 1281 extracted code symbols. `docs/REPOSITORY_INDEX.md` excludes itself from counts.
+Snapshot: commit `df7aa31` with working-tree changes; 295 indexed paths; 1293 extracted code symbols. `docs/REPOSITORY_INDEX.md` excludes itself from counts.
 
 Regenerate after structural or symbol changes:
 
@@ -23,7 +23,7 @@ rg -n -F 'path_fragment' docs/REPOSITORY_INDEX.md
 
 1. Search the Symbol Index for an existing function before adding a helper.
 2. Put cross-module Bash behavior in `core/_rtd_library`; keep UI and command orchestration in modules.
-3. Keep OEM recipes in `core/_rtd_recipies.info`, interactive capabilities in `modules/oem-bundle-manager.mod/catalog.psv` and command registration in each module’s `*tools.json`.
+3. Define bundles and selectable applications in `core/_rtd_recipies.info`. See [the recipe guide](../modules/oem-bundle-manager.mod/README.md#add-a-bundle-by-editing-one-file). Register commands in each module’s `*tools.json`.
 4. Reuse `_branding.info`, shared media, and existing GTK/TUI launch patterns instead of copying constants or assets.
 5. Check sibling modules and their README before introducing another frontend or dependency wrapper.
 
@@ -38,18 +38,18 @@ rg -n -F 'path_fragment' docs/REPOSITORY_INDEX.md
 | `core` | 66 | Shared implementation, OEM flows, metadata, signatures, and core media. |
 | `docs` | 19 | Getting-started, tool-reference, use-case, and generated repository documentation. |
 | `media_files` | 26 | Repository-wide screenshots and branding assets. |
-| `modules` | 179 | User-facing tools, compatibility commands, and module-local assets/docs. |
+| `modules` | 180 | User-facing tools, compatibility commands, and module-local assets/docs. |
 
 ### File kinds
 
-archive: 1, c: 1, csv: 2, documentation: 49, image: 112, json: 14, metadata: 2, powershell: 3, psv: 1, python: 42, shell: 57, signature: 9, yml: 1
+archive: 1, c: 1, csv: 2, documentation: 49, image: 113, json: 14, metadata: 2, powershell: 3, python: 43, shell: 57, signature: 9, yml: 1
 
 ## Core Sources
 
 | Source | Lines | Symbols | Purpose |
 | --- | ---: | ---: | --- |
-| [`core/_rtd_library`](../core/_rtd_library) | 35779 | 487 | Shared Bash API: platform, package, desktop, security, media, and VM functions. |
-| [`core/_rtd_recipies.info`](../core/_rtd_recipies.info) | 1501 | 42 | Software bundle recipes consumed by the bundle managers. |
+| [`core/_rtd_library`](../core/_rtd_library) | 35796 | 487 | Shared Bash API: platform, package, desktop, security, media, and VM functions. |
+| [`core/_rtd_recipies.info`](../core/_rtd_recipies.info) | 1271 | 43 | Software bundle recipes consumed by the bundle managers. |
 | [`core/_locations.info`](../core/_locations.info) | 267 | 0 | Locations and upstream defaults. |
 | [`core/_branding.info`](../core/_branding.info) | 373 | 0 | Shared product names, paths, URLs, and presentation defaults. |
 | [`core/rtd-login-setup.sh`](../core/rtd-login-setup.sh) | 121 | 2 | Install and repair RTD login greetings and local-only X11 startup. |
@@ -384,239 +384,240 @@ Format: `symbol` — `path:line`. Symbols are grouped by source so searches retu
 - `software::package_kit::add_package` — `core/_rtd_library:19988`
 - `software::package_kit::remove_package` — `core/_rtd_library:20045`
 - `software::list_bundles` — `core/_rtd_library:20072`
-- `software::ensure_gnome_software_store_available` — `core/_rtd_library:20136`
-- `software::refresh_flatpak_desktop_registration` — `core/_rtd_library:20195`
-- `software::ensure_flatpak_package_managment` — `core/_rtd_library:20314`
-- `software::enable_extra_repos` — `core/_rtd_library:20414`
-- `software::offer_reboot_if_required` — `core/_rtd_library:20480`
-- `software::updates_installed_today::native` — `core/_rtd_library:20594`
-- `software::updates_installed_today::snap` — `core/_rtd_library:20647`
-- `software::updates_installed_today::flatpak` — `core/_rtd_library:20664`
-- `software::_flatpak_cmd` — `core/_rtd_library:20684`
-- `software::_flatpak_filter_advisories` — `core/_rtd_library:20753`
-- `software::update_flatpaks` — `core/_rtd_library:20810`
-- `software::flatpak_list_eol_apps` — `core/_rtd_library:20910`
-- `software::report_updates_installed_today` — `core/_rtd_library:20943`
-- `software::show_updates_installed_today` — `core/_rtd_library:20972`
-- `software::_update_native_packages` — `core/_rtd_library:20999`
-- `software::_update_apt_packages` — `core/_rtd_library:21038`
-- `software::_update_channel` — `core/_rtd_library:21065`
-- `software::_update_progress` — `core/_rtd_library:21092`
-- `software::stream_updates` — `core/_rtd_library:21110`
-- `software::update_system_txt` — `core/_rtd_library:21146`
-- `software::update_all_ui` — `core/_rtd_library:21174`
-- `software::from_flathub.org` — `core/_rtd_library:21243`
-- `software::from_snapcraft.io` — `core/_rtd_library:21372`
-- `software::from_snapcraft.io::_cleanup_tmp` — `core/_rtd_library:21423`
-- `software::from_snapcraft.io::_install_snap` — `core/_rtd_library:21431`
-- `software::add_software_task` — `core/_rtd_library:21533`
-- `software::ensure_restricted_codecs` — `core/_rtd_library:21561`
-- `software::vendor_download_and_install` — `core/_rtd_library:21596`
-- `fetch_file` — `core/_rtd_library:21616`
-- `software::is_native_package_available` — `core/_rtd_library:21687`
-- `InstallSoftwareFromRepo` — `core/_rtd_library:21781`
-- `display_message` — `core/_rtd_library:21805`
-- `software::determine_package_name_from_dnf_command` — `core/_rtd_library:21830`
-- `software::determine_package_name_from_cmd` — `core/_rtd_library:21853`
-- `software::add_native_package` — `core/_rtd_library:21920`
-- `software::native_management_availability_check` — `core/_rtd_library:22084`
-- `software::ensure_snap_package_managment` — `core/_rtd_library:22160`
-- `software::zypper_add_repo` — `core/_rtd_library:22326`
-- `software::is_native_package_installed` — `core/_rtd_library:22386`
-- `software::set_install_command` — `core/_rtd_library:22478`
-- `software::add_gnome_extensions` — `core/_rtd_library:22545`
-- `software::check_native_package_dependency` — `core/_rtd_library:22638`
-- `software::rtd_ppa_checker` — `core/_rtd_library:22721`
-- `software::remove_native_software_package` — `core/_rtd_library:22781`
-- `system::determine_logfile` — `core/_rtd_library:22877`
-- `system::log_item` — `core/_rtd_library:23003`
-- `software::update_system` — `core/_rtd_library:23035`
-- `display_software_installation_choices_gtk` — `core/_rtd_library:23048`
-- `software::display_bundle_install_choices_gtk` — `core/_rtd_library:23081`
-- `run_bundle_install` — `core/_rtd_library:23189`
-- `software::display_bundle_removal_choices_gtk` — `core/_rtd_library:23247`
-- `run_bundle_uninstall` — `core/_rtd_library:23322`
-- `rtd_server_setup_choices_services` — `core/_rtd_library:23358`
-- `rtd_server_setup_choices_productivity` — `core/_rtd_library:23446`
-- `oem::setup_choices_server` — `core/_rtd_library:23512`
-- `debian::download_iso` — `core/_rtd_library:23542`
-- `oem::task::iso::resolve_fedora_iso` — `core/_rtd_library:23640`
-- `oem::task::iso::verify_fedora_iso` — `core/_rtd_library:23877`
-- `fedora::download_iso` — `core/_rtd_library:23945`
-- `oem::task::iso::resolve_opensuse_iso` — `core/_rtd_library:24067`
-- `oem::task::iso::verify_opensuse_iso` — `core/_rtd_library:24261`
-- `opensuse::download_iso` — `core/_rtd_library:24340`
-- `ubuntu::enable_plymouth_theme` — `core/_rtd_library:24439`
-- `ubuntu::get_target_version` — `core/_rtd_library:24501`
-- `ubuntu::get_latest_release_version` — `core/_rtd_library:24757`
-- `ubuntu::download_iso` — `core/_rtd_library:24827`
-- `macoskvm::normalize_installer_version` — `core/_rtd_library:24932`
-- `macoskvm::normalize_modern_installer_version` — `core/_rtd_library:24964`
-- `macoskvm::is_modern_installer_version` — `core/_rtd_library:24992`
-- `macoskvm::version_label` — `core/_rtd_library:25006`
-- `macoskvm::check_modern_host_requirements` — `core/_rtd_library:25031`
-- `macoskvm::ensure_installer_dependencies` — `core/_rtd_library:25079`
-- `macoskvm::ensure_vm_dependencies` — `core/_rtd_library:25121`
-- `macoskvm::stage_boot_assets` — `core/_rtd_library:25210`
-- `macoskvm::ensure_system_disk` — `core/_rtd_library:25401`
-- `macoskvm::fetch_modern_installer_image` — `core/_rtd_library:25477`
-- `macoskvm::fetch_installer_image` — `core/_rtd_library:25618`
-- `macoskvm::define_vm` — `core/_rtd_library:25800`
-- `macoskvm::prepare_host` — `core/_rtd_library:26159`
-- `kvm::util::validate_vm_name` — `core/_rtd_library:26439`
-- `kvm::util::set_vm_name` — `core/_rtd_library:26460`
-- `kvm::util::config_label` — `core/_rtd_library:26590`
-- `kvm::util::read_common_options` — `core/_rtd_library:26631`
-- `kvm::util::read_distro_options` — `core/_rtd_library:26755`
-- `kvm::util::read_distro_options::process_all_params` — `core/_rtd_library:26827`
-- `kvm::get_vm_config_preferences` — `core/_rtd_library:27146`
-- `kvm::get_vm_size_preferences` — `core/_rtd_library:27330`
-- `kvm::get_kali_iso` — `core/_rtd_library:27504`
-- `mint::get_mint_lmde_iso` — `core/_rtd_library:27603`
-- `kvm::get_almalinux_boot_iso` — `core/_rtd_library:27662`
-- `kvm::get_fedora_workstation_iso` — `core/_rtd_library:27750`
-- `kvm::get_zorin_iso` — `core/_rtd_library:27803`
-- `kvm__get_zorin_iso__get_latest_directory` — `core/_rtd_library:27844`
-- `kvm__get_zorin_iso__get_highest_version_file` — `core/_rtd_library:27864`
-- `kvm__get_zorin_iso__download_file` — `core/_rtd_library:27887`
-- `kvm::mount_local_folder_to_guest` — `core/_rtd_library:28072`
-- `kvm::create_expanding_vm_hardisk` — `core/_rtd_library:28217`
-- `kvm::wait_for_domain_definition` — `core/_rtd_library:28296`
-- `kvm::wait_for_domain_start` — `core/_rtd_library:28344`
-- `kvm::cleanup_unused_qcow_images` — `core/_rtd_library:28420`
-- `kvm::cleanup_virtual_floppy_images` — `core/_rtd_library:28521`
-- `kvm::make_vm_now_from_fedora_org` — `core/_rtd_library:28592`
-- `kvm::make_vm_now_from_redhat_com` — `core/_rtd_library:28787`
-- `kvm::make_vm_now_from_opensuse_org` — `core/_rtd_library:28940`
-- `kvm::make_vm_now_from_debian_org` — `core/_rtd_library:29080`
-- `kvm::make_vm_now_from_kali_org` — `core/_rtd_library:29266`
-- `kvm::make_vm_now_from_zorin` — `core/_rtd_library:29396`
-- `kvm::make_vm_now_from_ubuntu_com` — `core/_rtd_library:29601`
-- `kvm::make_vm_now_from_microsoft` — `core/_rtd_library:30085`
-- `kvm::backup_all_running_vm` — `core/_rtd_library:30369`
-- `kvm::backup_all_running_vm::do_vm_backup` — `core/_rtd_library:30394`
-- `kvm::template_metadata_dir` — `core/_rtd_library:30486`
-- `kvm::template_metadata_safe_name` — `core/_rtd_library:30490`
-- `kvm::template_metadata_json_escape` — `core/_rtd_library:30498`
-- `kvm::template_metadata_path` — `core/_rtd_library:30508`
-- `kvm::template_metadata_write` — `core/_rtd_library:30513`
-- `kvm::template_metadata_read_label` — `core/_rtd_library:30560`
-- `kvm::clone_template_vm::_build_customize_args` — `core/_rtd_library:30591`
-- `kvm::clone_template_vm::_format_name_component` — `core/_rtd_library:30654`
-- `kvm::clone_template_vm::_display_template_label` — `core/_rtd_library:30683`
-- `kvm::clone_template_vm::_remove_install_media_from_config` — `core/_rtd_library:30709`
-- `kvm::clone_template_vm::_clone_from_category` — `core/_rtd_library:30783`
-- `kvm::clone_server_template_vm` — `core/_rtd_library:31055`
-- `kvm::clone_vdi_template_vm` — `core/_rtd_library:31085`
-- `kvm::cicd::_render_extra_vars` — `core/_rtd_library:31115`
-- `kvm::cicd::_render_user_data` — `core/_rtd_library:31155`
-- `kvm::cicd::_render_meta_data` — `core/_rtd_library:31198`
-- `kvm::cicd::_create_nocloud_iso` — `core/_rtd_library:31215`
-- `kvm::cicd::configure_vm_with_ansible_pull` — `core/_rtd_library:31247`
-- `whonix::init_context` — `core/_rtd_library:31404`
-- `whonix::version_ge` — `core/_rtd_library:31451`
-- `whonix::current_vm_version` — `core/_rtd_library:31470`
-- `whonix::discover_bundle` — `core/_rtd_library:31494`
-- `whonix::prepare_workdir` — `core/_rtd_library:31534`
-- `whonix::download_with_verify` — `core/_rtd_library:31556`
-- `whonix::download_bundle` — `core/_rtd_library:31591`
-- `whonix::extract_archive` — `core/_rtd_library:31611`
-- `whonix::detect_image_owner` — `core/_rtd_library:31656`
-- `whonix::stage_images` — `core/_rtd_library:31681`
-- `whonix::ensure_networks_defined` — `core/_rtd_library:31715`
-- `whonix::ensure_networks_running` — `core/_rtd_library:31753`
-- `whonix::add_extra_workstation` — `core/_rtd_library:31777`
-- `whonix::define_vms` — `core/_rtd_library:31807`
-- `whonix::maybe_skip_install` — `core/_rtd_library:31876`
-- `template::preseed_cfg::early_command` — `core/_rtd_library:31967`
-- `template::preseed_cfg::main` — `core/_rtd_library:32042`
-- `template::preseed_cfg::auto_disk_layout` — `core/_rtd_library:32265`
-- `template::preseed_cfg::expert_recipe` — `core/_rtd_library:32362`
-- `template::rtd_guest_install` — `core/_rtd_library:32430`
-- `template::preseed_cfg::late_command` — `core/_rtd_library:32442`
-- `template::kickstart_cfg` — `core/_rtd_library:32601`
-- `template::rtd_me_sh_cmd` — `core/_rtd_library:32832`
-- `template::config_menu_cmd` — `core/_rtd_library:32869`
-- `template::sysprep_unattend_xml` — `core/_rtd_library:33003`
-- `template::autounattend_xml` — `core/_rtd_library:33068`
-- `template::suse_bootstrap_stage` — `core/_rtd_library:33445`
-- `template::AutoYast_xml` — `core/_rtd_library:33541`
-- `template::Agama_json` — `core/_rtd_library:33762`
-- `template::cloud_config` — `core/_rtd_library:34006`
-- `template::minecraft_server_launcher` — `core/_rtd_library:34492`
-- `term::set_colors` — `core/_rtd_library:34570`
-- `pause::for_input` — `core/_rtd_library:34761`
-- `pause::a_given_time` — `core/_rtd_library:34797`
-- `write_host` — `core/_rtd_library:34850`
-- `write_error` — `core/_rtd_library:34926`
-- `write_warning` — `core/_rtd_library:34957`
-- `write_status` — `core/_rtd_library:34989`
-- `write_information` — `core/_rtd_library:35021`
-- `library::__cache_dir` — `core/_rtd_library:35053`
-- `library::__source_signature` — `core/_rtd_library:35069`
-- `library::__read_documentation_source` — `core/_rtd_library:35077`
-- `library::__desc_cache_file` — `core/_rtd_library:35090`
-- `library::__load_desc_cache` — `core/_rtd_library:35099`
-- `library::__save_desc_cache` — `core/_rtd_library:35131`
-- `library::__build_header_desc_map` — `core/_rtd_library:35156`
-- `library::__get_function_description` — `core/_rtd_library:35206`
-- `library::list_loaded_internal_functions` — `core/_rtd_library:35216`
-- `library::function_documentation` — `core/_rtd_library:35251`
-- `library::show_devhelp` — `core/_rtd_library:35277`
-- `library::show_devhelp_yad` — `core/_rtd_library:35314`
-- `_rtd_devhelp_stop_children` — `core/_rtd_library:35321`
-- `library::check_status` — `core/_rtd_library:35361`
-- `library::is_ready` — `core/_rtd_library:35413`
-- `library::apply_rtd_defaults` — `core/_rtd_library:35432`
-- `library::envcheck_report` — `core/_rtd_library:35518`
-- `library::list_loaded_software_functions` — `core/_rtd_library:35553`
-- `library::list_deprecated_functions` — `core/_rtd_library:35610`
-- `library::main` — `core/_rtd_library:35642`
+- `software::ensure_gnome_software_store_available` — `core/_rtd_library:20153`
+- `software::refresh_flatpak_desktop_registration` — `core/_rtd_library:20212`
+- `software::ensure_flatpak_package_managment` — `core/_rtd_library:20331`
+- `software::enable_extra_repos` — `core/_rtd_library:20431`
+- `software::offer_reboot_if_required` — `core/_rtd_library:20497`
+- `software::updates_installed_today::native` — `core/_rtd_library:20611`
+- `software::updates_installed_today::snap` — `core/_rtd_library:20664`
+- `software::updates_installed_today::flatpak` — `core/_rtd_library:20681`
+- `software::_flatpak_cmd` — `core/_rtd_library:20701`
+- `software::_flatpak_filter_advisories` — `core/_rtd_library:20770`
+- `software::update_flatpaks` — `core/_rtd_library:20827`
+- `software::flatpak_list_eol_apps` — `core/_rtd_library:20927`
+- `software::report_updates_installed_today` — `core/_rtd_library:20960`
+- `software::show_updates_installed_today` — `core/_rtd_library:20989`
+- `software::_update_native_packages` — `core/_rtd_library:21016`
+- `software::_update_apt_packages` — `core/_rtd_library:21055`
+- `software::_update_channel` — `core/_rtd_library:21082`
+- `software::_update_progress` — `core/_rtd_library:21109`
+- `software::stream_updates` — `core/_rtd_library:21127`
+- `software::update_system_txt` — `core/_rtd_library:21163`
+- `software::update_all_ui` — `core/_rtd_library:21191`
+- `software::from_flathub.org` — `core/_rtd_library:21260`
+- `software::from_snapcraft.io` — `core/_rtd_library:21389`
+- `software::from_snapcraft.io::_cleanup_tmp` — `core/_rtd_library:21440`
+- `software::from_snapcraft.io::_install_snap` — `core/_rtd_library:21448`
+- `software::add_software_task` — `core/_rtd_library:21550`
+- `software::ensure_restricted_codecs` — `core/_rtd_library:21578`
+- `software::vendor_download_and_install` — `core/_rtd_library:21613`
+- `fetch_file` — `core/_rtd_library:21633`
+- `software::is_native_package_available` — `core/_rtd_library:21704`
+- `InstallSoftwareFromRepo` — `core/_rtd_library:21798`
+- `display_message` — `core/_rtd_library:21822`
+- `software::determine_package_name_from_dnf_command` — `core/_rtd_library:21847`
+- `software::determine_package_name_from_cmd` — `core/_rtd_library:21870`
+- `software::add_native_package` — `core/_rtd_library:21937`
+- `software::native_management_availability_check` — `core/_rtd_library:22101`
+- `software::ensure_snap_package_managment` — `core/_rtd_library:22177`
+- `software::zypper_add_repo` — `core/_rtd_library:22343`
+- `software::is_native_package_installed` — `core/_rtd_library:22403`
+- `software::set_install_command` — `core/_rtd_library:22495`
+- `software::add_gnome_extensions` — `core/_rtd_library:22562`
+- `software::check_native_package_dependency` — `core/_rtd_library:22655`
+- `software::rtd_ppa_checker` — `core/_rtd_library:22738`
+- `software::remove_native_software_package` — `core/_rtd_library:22798`
+- `system::determine_logfile` — `core/_rtd_library:22894`
+- `system::log_item` — `core/_rtd_library:23020`
+- `software::update_system` — `core/_rtd_library:23052`
+- `display_software_installation_choices_gtk` — `core/_rtd_library:23065`
+- `software::display_bundle_install_choices_gtk` — `core/_rtd_library:23098`
+- `run_bundle_install` — `core/_rtd_library:23206`
+- `software::display_bundle_removal_choices_gtk` — `core/_rtd_library:23264`
+- `run_bundle_uninstall` — `core/_rtd_library:23339`
+- `rtd_server_setup_choices_services` — `core/_rtd_library:23375`
+- `rtd_server_setup_choices_productivity` — `core/_rtd_library:23463`
+- `oem::setup_choices_server` — `core/_rtd_library:23529`
+- `debian::download_iso` — `core/_rtd_library:23559`
+- `oem::task::iso::resolve_fedora_iso` — `core/_rtd_library:23657`
+- `oem::task::iso::verify_fedora_iso` — `core/_rtd_library:23894`
+- `fedora::download_iso` — `core/_rtd_library:23962`
+- `oem::task::iso::resolve_opensuse_iso` — `core/_rtd_library:24084`
+- `oem::task::iso::verify_opensuse_iso` — `core/_rtd_library:24278`
+- `opensuse::download_iso` — `core/_rtd_library:24357`
+- `ubuntu::enable_plymouth_theme` — `core/_rtd_library:24456`
+- `ubuntu::get_target_version` — `core/_rtd_library:24518`
+- `ubuntu::get_latest_release_version` — `core/_rtd_library:24774`
+- `ubuntu::download_iso` — `core/_rtd_library:24844`
+- `macoskvm::normalize_installer_version` — `core/_rtd_library:24949`
+- `macoskvm::normalize_modern_installer_version` — `core/_rtd_library:24981`
+- `macoskvm::is_modern_installer_version` — `core/_rtd_library:25009`
+- `macoskvm::version_label` — `core/_rtd_library:25023`
+- `macoskvm::check_modern_host_requirements` — `core/_rtd_library:25048`
+- `macoskvm::ensure_installer_dependencies` — `core/_rtd_library:25096`
+- `macoskvm::ensure_vm_dependencies` — `core/_rtd_library:25138`
+- `macoskvm::stage_boot_assets` — `core/_rtd_library:25227`
+- `macoskvm::ensure_system_disk` — `core/_rtd_library:25418`
+- `macoskvm::fetch_modern_installer_image` — `core/_rtd_library:25494`
+- `macoskvm::fetch_installer_image` — `core/_rtd_library:25635`
+- `macoskvm::define_vm` — `core/_rtd_library:25817`
+- `macoskvm::prepare_host` — `core/_rtd_library:26176`
+- `kvm::util::validate_vm_name` — `core/_rtd_library:26456`
+- `kvm::util::set_vm_name` — `core/_rtd_library:26477`
+- `kvm::util::config_label` — `core/_rtd_library:26607`
+- `kvm::util::read_common_options` — `core/_rtd_library:26648`
+- `kvm::util::read_distro_options` — `core/_rtd_library:26772`
+- `kvm::util::read_distro_options::process_all_params` — `core/_rtd_library:26844`
+- `kvm::get_vm_config_preferences` — `core/_rtd_library:27163`
+- `kvm::get_vm_size_preferences` — `core/_rtd_library:27347`
+- `kvm::get_kali_iso` — `core/_rtd_library:27521`
+- `mint::get_mint_lmde_iso` — `core/_rtd_library:27620`
+- `kvm::get_almalinux_boot_iso` — `core/_rtd_library:27679`
+- `kvm::get_fedora_workstation_iso` — `core/_rtd_library:27767`
+- `kvm::get_zorin_iso` — `core/_rtd_library:27820`
+- `kvm__get_zorin_iso__get_latest_directory` — `core/_rtd_library:27861`
+- `kvm__get_zorin_iso__get_highest_version_file` — `core/_rtd_library:27881`
+- `kvm__get_zorin_iso__download_file` — `core/_rtd_library:27904`
+- `kvm::mount_local_folder_to_guest` — `core/_rtd_library:28089`
+- `kvm::create_expanding_vm_hardisk` — `core/_rtd_library:28234`
+- `kvm::wait_for_domain_definition` — `core/_rtd_library:28313`
+- `kvm::wait_for_domain_start` — `core/_rtd_library:28361`
+- `kvm::cleanup_unused_qcow_images` — `core/_rtd_library:28437`
+- `kvm::cleanup_virtual_floppy_images` — `core/_rtd_library:28538`
+- `kvm::make_vm_now_from_fedora_org` — `core/_rtd_library:28609`
+- `kvm::make_vm_now_from_redhat_com` — `core/_rtd_library:28804`
+- `kvm::make_vm_now_from_opensuse_org` — `core/_rtd_library:28957`
+- `kvm::make_vm_now_from_debian_org` — `core/_rtd_library:29097`
+- `kvm::make_vm_now_from_kali_org` — `core/_rtd_library:29283`
+- `kvm::make_vm_now_from_zorin` — `core/_rtd_library:29413`
+- `kvm::make_vm_now_from_ubuntu_com` — `core/_rtd_library:29618`
+- `kvm::make_vm_now_from_microsoft` — `core/_rtd_library:30102`
+- `kvm::backup_all_running_vm` — `core/_rtd_library:30386`
+- `kvm::backup_all_running_vm::do_vm_backup` — `core/_rtd_library:30411`
+- `kvm::template_metadata_dir` — `core/_rtd_library:30503`
+- `kvm::template_metadata_safe_name` — `core/_rtd_library:30507`
+- `kvm::template_metadata_json_escape` — `core/_rtd_library:30515`
+- `kvm::template_metadata_path` — `core/_rtd_library:30525`
+- `kvm::template_metadata_write` — `core/_rtd_library:30530`
+- `kvm::template_metadata_read_label` — `core/_rtd_library:30577`
+- `kvm::clone_template_vm::_build_customize_args` — `core/_rtd_library:30608`
+- `kvm::clone_template_vm::_format_name_component` — `core/_rtd_library:30671`
+- `kvm::clone_template_vm::_display_template_label` — `core/_rtd_library:30700`
+- `kvm::clone_template_vm::_remove_install_media_from_config` — `core/_rtd_library:30726`
+- `kvm::clone_template_vm::_clone_from_category` — `core/_rtd_library:30800`
+- `kvm::clone_server_template_vm` — `core/_rtd_library:31072`
+- `kvm::clone_vdi_template_vm` — `core/_rtd_library:31102`
+- `kvm::cicd::_render_extra_vars` — `core/_rtd_library:31132`
+- `kvm::cicd::_render_user_data` — `core/_rtd_library:31172`
+- `kvm::cicd::_render_meta_data` — `core/_rtd_library:31215`
+- `kvm::cicd::_create_nocloud_iso` — `core/_rtd_library:31232`
+- `kvm::cicd::configure_vm_with_ansible_pull` — `core/_rtd_library:31264`
+- `whonix::init_context` — `core/_rtd_library:31421`
+- `whonix::version_ge` — `core/_rtd_library:31468`
+- `whonix::current_vm_version` — `core/_rtd_library:31487`
+- `whonix::discover_bundle` — `core/_rtd_library:31511`
+- `whonix::prepare_workdir` — `core/_rtd_library:31551`
+- `whonix::download_with_verify` — `core/_rtd_library:31573`
+- `whonix::download_bundle` — `core/_rtd_library:31608`
+- `whonix::extract_archive` — `core/_rtd_library:31628`
+- `whonix::detect_image_owner` — `core/_rtd_library:31673`
+- `whonix::stage_images` — `core/_rtd_library:31698`
+- `whonix::ensure_networks_defined` — `core/_rtd_library:31732`
+- `whonix::ensure_networks_running` — `core/_rtd_library:31770`
+- `whonix::add_extra_workstation` — `core/_rtd_library:31794`
+- `whonix::define_vms` — `core/_rtd_library:31824`
+- `whonix::maybe_skip_install` — `core/_rtd_library:31893`
+- `template::preseed_cfg::early_command` — `core/_rtd_library:31984`
+- `template::preseed_cfg::main` — `core/_rtd_library:32059`
+- `template::preseed_cfg::auto_disk_layout` — `core/_rtd_library:32282`
+- `template::preseed_cfg::expert_recipe` — `core/_rtd_library:32379`
+- `template::rtd_guest_install` — `core/_rtd_library:32447`
+- `template::preseed_cfg::late_command` — `core/_rtd_library:32459`
+- `template::kickstart_cfg` — `core/_rtd_library:32618`
+- `template::rtd_me_sh_cmd` — `core/_rtd_library:32849`
+- `template::config_menu_cmd` — `core/_rtd_library:32886`
+- `template::sysprep_unattend_xml` — `core/_rtd_library:33020`
+- `template::autounattend_xml` — `core/_rtd_library:33085`
+- `template::suse_bootstrap_stage` — `core/_rtd_library:33462`
+- `template::AutoYast_xml` — `core/_rtd_library:33558`
+- `template::Agama_json` — `core/_rtd_library:33779`
+- `template::cloud_config` — `core/_rtd_library:34023`
+- `template::minecraft_server_launcher` — `core/_rtd_library:34509`
+- `term::set_colors` — `core/_rtd_library:34587`
+- `pause::for_input` — `core/_rtd_library:34778`
+- `pause::a_given_time` — `core/_rtd_library:34814`
+- `write_host` — `core/_rtd_library:34867`
+- `write_error` — `core/_rtd_library:34943`
+- `write_warning` — `core/_rtd_library:34974`
+- `write_status` — `core/_rtd_library:35006`
+- `write_information` — `core/_rtd_library:35038`
+- `library::__cache_dir` — `core/_rtd_library:35070`
+- `library::__source_signature` — `core/_rtd_library:35086`
+- `library::__read_documentation_source` — `core/_rtd_library:35094`
+- `library::__desc_cache_file` — `core/_rtd_library:35107`
+- `library::__load_desc_cache` — `core/_rtd_library:35116`
+- `library::__save_desc_cache` — `core/_rtd_library:35148`
+- `library::__build_header_desc_map` — `core/_rtd_library:35173`
+- `library::__get_function_description` — `core/_rtd_library:35223`
+- `library::list_loaded_internal_functions` — `core/_rtd_library:35233`
+- `library::function_documentation` — `core/_rtd_library:35268`
+- `library::show_devhelp` — `core/_rtd_library:35294`
+- `library::show_devhelp_yad` — `core/_rtd_library:35331`
+- `_rtd_devhelp_stop_children` — `core/_rtd_library:35338`
+- `library::check_status` — `core/_rtd_library:35378`
+- `library::is_ready` — `core/_rtd_library:35430`
+- `library::apply_rtd_defaults` — `core/_rtd_library:35449`
+- `library::envcheck_report` — `core/_rtd_library:35535`
+- `library::list_loaded_software_functions` — `core/_rtd_library:35570`
+- `library::list_deprecated_functions` — `core/_rtd_library:35627`
+- `library::main` — `core/_rtd_library:35659`
 
 ### `core/_rtd_recipies.info`
 
-- `recipe:_Internet_Browsing_Private` — `core/_rtd_recipies.info:232`
-- `recipe:_Internet_Browsing_Corporate` — `core/_rtd_recipies.info:289`
-- `recipe:_Virtualization:_Desktop_Software` — `core/_rtd_recipies.info:314`
-- `recipe:_CLOUD:_Management_Options` — `core/_rtd_recipies.info:327`
-- `recipe:_ADM:_Software_Stores` — `core/_rtd_recipies.info:353`
-- `recipe:_Office:_3D_Printing` — `core/_rtd_recipies.info:378`
-- `recipe:_Office:_CAD_Software_Options` — `core/_rtd_recipies.info:405`
-- `recipe:_Office:_Standard_Apps` — `core/_rtd_recipies.info:435`
-- `recipe:_Media:_Streaming_Apps` — `core/_rtd_recipies.info:464`
-- `recipe:_Media:_Streaming_Servers` — `core/_rtd_recipies.info:503`
-- `recipe:_Media:_Players` — `core/_rtd_recipies.info:514`
-- `recipe:_Media:_Audio_Editing_Options` — `core/_rtd_recipies.info:539`
-- `recipe:_Media:_Video_Editing` — `core/_rtd_recipies.info:569`
-- `recipe:_Office:_Developer_Software` — `core/_rtd_recipies.info:620`
-- `recipe:_ADM:_Compression_Tools` — `core/_rtd_recipies.info:653`
-- `recipe:_Top_Curated_Games_for_Linux` — `core/_rtd_recipies.info:699`
-- `recipe:_ADM:_System_Admin_Tools` — `core/_rtd_recipies.info:775`
-- `recipe:_ADM:_Linux_Subsystem_for_Windows` — `core/_rtd_recipies.info:799`
-- `recipe:_Media:_Digital_Art_and_Imaging` — `core/_rtd_recipies.info:831`
-- `recipe:_OEM:_Restricted_Fonts` — `core/_rtd_recipies.info:858`
-- `recipe:_SEC:_Secure_Communication_Options` — `core/_rtd_recipies.info:873`
-- `recipe:_Office:_AI_Tools` — `core/_rtd_recipies.info:890`
-- `recipe:_Office:_Collaboration_and_Communicaiton` — `core/_rtd_recipies.info:909`
-- `recipe:_OEM:_Remove_non_western_latin_fonts` — `core/_rtd_recipies.info:932`
-- `recipe:_SEC:_Password_Management` — `core/_rtd_recipies.info:940`
-- `recipe:_SEC:_Secure_Storage` — `core/_rtd_recipies.info:950`
-- `recipe:_SEC:_network_security` — `core/_rtd_recipies.info:958`
-- `recipe:_SEC:_Proton_Suite_of_Ecrypted_Services` — `core/_rtd_recipies.info:970`
-- `recipe:_SEC:_VPN_Software` — `core/_rtd_recipies.info:1036`
-- `recipe:_ADM:_Advanced_Terminals` — `core/_rtd_recipies.info:1071`
-- `recipe:_OEM:_Themes_and_Tweaks` — `core/_rtd_recipies.info:1079`
-- `sudo` — `core/_rtd_recipies.info:1160`
-- `recipe:_RDP:_Team_Viewer_Remote_Desktop` — `core/_rtd_recipies.info:1223`
-- `recipe:_RDP:_Remmina_Remote_Desktop` — `core/_rtd_recipies.info:1245`
-- `recipe:_RDP:_Chrome_Remote_Desktop` — `core/_rtd_recipies.info:1260`
-- `recipe:_RDP:_Anydesk_Remote_Desktop` — `core/_rtd_recipies.info:1269`
-- `recipe:_RDP:_RustDesk_Remote_Desktop` — `core/_rtd_recipies.info:1279`
-- `recipe:_CLOUD:_MEGA_Cloud_Storage` — `core/_rtd_recipies.info:1289`
-- `fetch_mega_file` — `core/_rtd_recipies.info:1311`
-- `recipe:_CLOUD:_Dropbox_Cloud_Storage` — `core/_rtd_recipies.info:1372`
-- `recipe:_RDP:_Citrix_App` — `core/_rtd_recipies.info:1394`
-- `recipe:_Virtualization:_VirtualBox` — `core/_rtd_recipies.info:1417`
+- `recipe:_Internet_Browsing_Private` — `core/_rtd_recipies.info:83`
+- `recipe:_Internet_Browsing_Corporate` — `core/_rtd_recipies.info:134`
+- `recipe:_SEC:_Secure_Communication_Options` — `core/_rtd_recipies.info:147`
+- `recipe:_Office:_Collaboration_and_Communicaiton` — `core/_rtd_recipies.info:163`
+- `recipe:_Office:_Standard_Apps` — `core/_rtd_recipies.info:183`
+- `recipe:_Office:_AI_Tools` — `core/_rtd_recipies.info:200`
+- `recipe:_ADM:_Compression_Tools` — `core/_rtd_recipies.info:213`
+- `recipe:_CLOUD:_Dropbox_Cloud_Storage` — `core/_rtd_recipies.info:253`
+- `recipe:_CLOUD:_MEGA_Cloud_Storage` — `core/_rtd_recipies.info:280`
+- `fetch_mega_file` — `core/_rtd_recipies.info:308`
+- `recipe:_Office:_3D_Printing` — `core/_rtd_recipies.info:384`
+- `recipe:_Office:_CAD_Software_Options` — `core/_rtd_recipies.info:396`
+- `recipe:_Media:_Digital_Art_and_Imaging` — `core/_rtd_recipies.info:410`
+- `recipe:_Media:_Streaming_Apps` — `core/_rtd_recipies.info:431`
+- `recipe:_Media:_Streaming_Servers` — `core/_rtd_recipies.info:452`
+- `recipe:_Media:_Players` — `core/_rtd_recipies.info:459`
+- `recipe:_Media:_Audio_Editing_Options` — `core/_rtd_recipies.info:472`
+- `recipe:_Media:_Video_Editing` — `core/_rtd_recipies.info:484`
+- `recipe:_Top_Curated_Games_for_Linux` — `core/_rtd_recipies.info:530`
+- `recipe:_Office:_Developer_Software` — `core/_rtd_recipies.info:599`
+- `recipe:_CLOUD:_Management_Options` — `core/_rtd_recipies.info:627`
+- `recipe:_Virtualization:_Desktop_Software` — `core/_rtd_recipies.info:652`
+- `recipe:_Virtualization:_VirtualBox` — `core/_rtd_recipies.info:663`
+- `recipe:_ADM:_Linux_Subsystem_for_Windows` — `core/_rtd_recipies.info:741`
+- `recipe:_ADM:_Software_Stores` — `core/_rtd_recipies.info:781`
+- `recipe:_ADM:_System_Admin_Tools` — `core/_rtd_recipies.info:795`
+- `recipe:_ADM:_Advanced_Terminals` — `core/_rtd_recipies.info:845`
+- `recipe:_RDP:_RustDesk_Remote_Desktop` — `core/_rtd_recipies.info:853`
+- `recipe:_RDP:_Anydesk_Remote_Desktop` — `core/_rtd_recipies.info:863`
+- `recipe:_RDP:_Chrome_Remote_Desktop` — `core/_rtd_recipies.info:870`
+- `recipe:_RDP:_Team_Viewer_Remote_Desktop` — `core/_rtd_recipies.info:877`
+- `recipe:_RDP:_Citrix_App` — `core/_rtd_recipies.info:898`
+- `recipe:_RDP:_Remmina_Remote_Desktop` — `core/_rtd_recipies.info:923`
+- `recipe:_SEC:_Password_Management` — `core/_rtd_recipies.info:945`
+- `recipe:_SEC:_Secure_Storage` — `core/_rtd_recipies.info:955`
+- `recipe:_SEC:_network_security` — `core/_rtd_recipies.info:966`
+- `recipe:_SEC:_Proton_Suite_of_Ecrypted_Services` — `core/_rtd_recipies.info:978`
+- `recipe:_SEC:_VPN_Software` — `core/_rtd_recipies.info:1065`
+- `recipe:_OEM:_Themes_and_Tweaks` — `core/_rtd_recipies.info:1109`
+- `connect_snap_theme` — `core/_rtd_recipies.info:1134`
+- `sudo` — `core/_rtd_recipies.info:1193`
+- `recipe:_OEM:_Restricted_Fonts` — `core/_rtd_recipies.info:1251`
+- `recipe:_OEM:_Remove_non_western_latin_fonts` — `core/_rtd_recipies.info:1263`
 
 ### `core/generate-repository-index.py`
 
@@ -807,8 +808,8 @@ Format: `symbol` — `path:line`. Symbols are grouped by source so searches retu
 
 ### `core/tests/test_bundle_manager.py`
 
-- `CatalogTests` — `core/tests/test_bundle_manager.py:19`
-- `WorkerTests` — `core/tests/test_bundle_manager.py:72`
+- `CatalogTests` — `core/tests/test_bundle_manager.py:44`
+- `WorkerTests` — `core/tests/test_bundle_manager.py:161`
 
 ### `core/tests/test_cloud_config.py`
 
@@ -1013,45 +1014,59 @@ Format: `symbol` — `path:line`. Symbols are grouped by source so searches retu
 
 ### `modules/oem-bundle-manager.mod/bundle-actions.sh`
 
-- `bm::inventory` — `modules/oem-bundle-manager.mod/bundle-actions.sh:6`
-- `bm::resolve_key` — `modules/oem-bundle-manager.mod/bundle-actions.sh:33`
-- `bm::load` — `modules/oem-bundle-manager.mod/bundle-actions.sh:44`
-- `bm::install_vendor` — `modules/oem-bundle-manager.mod/bundle-actions.sh:102`
-- `bm::install` — `modules/oem-bundle-manager.mod/bundle-actions.sh:120`
-- `bm::remove` — `modules/oem-bundle-manager.mod/bundle-actions.sh:144`
-- `bm::verify` — `modules/oem-bundle-manager.mod/bundle-actions.sh:159`
-- `bm::save_receipts` — `modules/oem-bundle-manager.mod/bundle-actions.sh:183`
-- `bm::apply` — `modules/oem-bundle-manager.mod/bundle-actions.sh:213`
+- `bm::platform` — `modules/oem-bundle-manager.mod/bundle-actions.sh:34`
+- `bm::inventory` — `modules/oem-bundle-manager.mod/bundle-actions.sh:46`
+- `bm::prefer_installed` — `modules/oem-bundle-manager.mod/bundle-actions.sh:80`
+- `bm::package_key` — `modules/oem-bundle-manager.mod/bundle-actions.sh:96`
+- `bm::applies_here` — `modules/oem-bundle-manager.mod/bundle-actions.sh:129`
+- `bm::package_state` — `modules/oem-bundle-manager.mod/bundle-actions.sh:148`
+- `bm::load` — `modules/oem-bundle-manager.mod/bundle-actions.sh:175`
+- `bm::run_recipe` — `modules/oem-bundle-manager.mod/bundle-actions.sh:239`
+- `bm::install` — `modules/oem-bundle-manager.mod/bundle-actions.sh:252`
+- `bm::remove` — `modules/oem-bundle-manager.mod/bundle-actions.sh:290`
+- `bm::verify` — `modules/oem-bundle-manager.mod/bundle-actions.sh:314`
+- `bm::save_receipts` — `modules/oem-bundle-manager.mod/bundle-actions.sh:361`
+- `bm::validate_selection` — `modules/oem-bundle-manager.mod/bundle-actions.sh:404`
+- `bm::change_one` — `modules/oem-bundle-manager.mod/bundle-actions.sh:429`
+- `bm::apply` — `modules/oem-bundle-manager.mod/bundle-actions.sh:450`
 
 ### `modules/oem-bundle-manager.mod/bundle_manager.py`
 
 - `App` — `modules/oem-bundle-manager.mod/bundle_manager.py:24`
 - `Bundle` — `modules/oem-bundle-manager.mod/bundle_manager.py:39`
 - `parse_catalog` — `modules/oem-bundle-manager.mod/bundle_manager.py:56`
-- `Selection` — `modules/oem-bundle-manager.mod/bundle_manager.py:72`
-- `box` — `modules/oem-bundle-manager.mod/bundle_manager.py:157`
-- `label` — `modules/oem-bundle-manager.mod/bundle_manager.py:164`
-- `icon` — `modules/oem-bundle-manager.mod/bundle_manager.py:176`
-- `button` — `modules/oem-bundle-manager.mod/bundle_manager.py:187`
-- `clear` — `modules/oem-bundle-manager.mod/bundle_manager.py:199`
-- `scrollbox` — `modules/oem-bundle-manager.mod/bundle_manager.py:204`
-- `Panel` — `modules/oem-bundle-manager.mod/bundle_manager.py:214`
-- `Manager` — `modules/oem-bundle-manager.mod/bundle_manager.py:224`
+- `Selection` — `modules/oem-bundle-manager.mod/bundle_manager.py:74`
+- `box` — `modules/oem-bundle-manager.mod/bundle_manager.py:164`
+- `label` — `modules/oem-bundle-manager.mod/bundle_manager.py:171`
+- `icon` — `modules/oem-bundle-manager.mod/bundle_manager.py:183`
+- `button` — `modules/oem-bundle-manager.mod/bundle_manager.py:194`
+- `clear` — `modules/oem-bundle-manager.mod/bundle_manager.py:206`
+- `scrollbox` — `modules/oem-bundle-manager.mod/bundle_manager.py:211`
+- `Panel` — `modules/oem-bundle-manager.mod/bundle_manager.py:221`
+- `Manager` — `modules/oem-bundle-manager.mod/bundle_manager.py:231`
+
+### `modules/oem-bundle-manager.mod/recipe_catalog.py`
+
+- `Group` — `modules/oem-bundle-manager.mod/recipe_catalog.py:25`
+- `display_name` — `modules/oem-bundle-manager.mod/recipe_catalog.py:33`
+- `literal_apps` — `modules/oem-bundle-manager.mod/recipe_catalog.py:38`
+- `declared_app` — `modules/oem-bundle-manager.mod/recipe_catalog.py:55`
+- `read_recipe` — `modules/oem-bundle-manager.mod/recipe_catalog.py:69`
+- `catalog` — `modules/oem-bundle-manager.mod/recipe_catalog.py:149`
 
 ### `modules/oem-bundle-manager.mod/rtd-oem-bundle-manager`
 
-- `rtd::bootstrap_library` — `modules/oem-bundle-manager.mod/rtd-oem-bundle-manager:14`
-- `rtd::bootstrap_library::ok` — `modules/oem-bundle-manager.mod/rtd-oem-bundle-manager:40`
-- `bm::log` — `modules/oem-bundle-manager.mod/rtd-oem-bundle-manager:94`
-- `bm::trim` — `modules/oem-bundle-manager.mod/rtd-oem-bundle-manager:96`
-- `bm::completed_file` — `modules/oem-bundle-manager.mod/rtd-oem-bundle-manager:102`
-- `bm::default_installable_bundles` — `modules/oem-bundle-manager.mod/rtd-oem-bundle-manager:111`
-- `bm::install_default_bundles_noninteractive` — `modules/oem-bundle-manager.mod/rtd-oem-bundle-manager:132`
-- `bm::help` — `modules/oem-bundle-manager.mod/rtd-oem-bundle-manager:179`
-- `bm::gtk_ready` — `modules/oem-bundle-manager.mod/rtd-oem-bundle-manager:192`
-- `bm::prepare_gui` — `modules/oem-bundle-manager.mod/rtd-oem-bundle-manager:197`
-- `bm::ask` — `modules/oem-bundle-manager.mod/rtd-oem-bundle-manager:205`
-- `bm::main` — `modules/oem-bundle-manager.mod/rtd-oem-bundle-manager:236`
+- `rtd::bootstrap_library` — `modules/oem-bundle-manager.mod/rtd-oem-bundle-manager:60`
+- `rtd::bootstrap_library::ok` — `modules/oem-bundle-manager.mod/rtd-oem-bundle-manager:86`
+- `bm::default_installable_bundles` — `modules/oem-bundle-manager.mod/rtd-oem-bundle-manager:150`
+- `bm::install_default_bundles_noninteractive` — `modules/oem-bundle-manager.mod/rtd-oem-bundle-manager:159`
+- `bm::help` — `modules/oem-bundle-manager.mod/rtd-oem-bundle-manager:208`
+- `bm::gtk_ready` — `modules/oem-bundle-manager.mod/rtd-oem-bundle-manager:221`
+- `bm::prepare_gui` — `modules/oem-bundle-manager.mod/rtd-oem-bundle-manager:226`
+- `bm::ask` — `modules/oem-bundle-manager.mod/rtd-oem-bundle-manager:238`
+- `bm::admin_operation` — `modules/oem-bundle-manager.mod/rtd-oem-bundle-manager:283`
+- `bm::open_desktop` — `modules/oem-bundle-manager.mod/rtd-oem-bundle-manager:324`
+- `bm::main` — `modules/oem-bundle-manager.mod/rtd-oem-bundle-manager:360`
 
 ### `modules/oem-bundle-manager.mod/rtd-oem-bundle-manager-legacy`
 
@@ -1684,12 +1699,12 @@ Format: `path` — kind, lines for text files, bytes. This covers every tracked 
 ### `core`
 
 - `core/Media_files/rtd-bootstrap-gui-banner.png` — image, 709083 bytes
-- `core/README.md` — documentation, 461 lines, 26456 bytes
+- `core/README.md` — documentation, 461 lines, 26589 bytes
 - `core/_branding.info` — shell, 373 lines, 18376 bytes
 - `core/_locations.info` — shell, 267 lines, 17386 bytes
-- `core/_rtd_library` — shell, 35779 lines, 1346132 bytes
-- `core/_rtd_recipies.info` — shell, 1501 lines, 73147 bytes
-- `core/generate-repository-index.py` — python, 317 lines, 13066 bytes
+- `core/_rtd_library` — shell, 35796 lines, 1346321 bytes
+- `core/_rtd_recipies.info` — shell, 1271 lines, 57365 bytes
+- `core/generate-repository-index.py` — python, 317 lines, 13114 bytes
 - `core/image/README/1683618476060.png` — image, 80526 bytes
 - `core/image/README/1683618508270.png` — image, 63582 bytes
 - `core/image/README/1683622846033.png` — image, 166051 bytes
@@ -1717,7 +1732,7 @@ Format: `path` — kind, lines for text files, bytes. This covers every tracked 
 - `core/sigs/winimage.exe.sig` — signature, 1 lines, 50 bytes
 - `core/sync-module-bootstraps.py` — python, 60 lines, 2205 bytes
 - `core/tests/test_automated_kde.py` — python, 253 lines, 11658 bytes
-- `core/tests/test_bundle_manager.py` — python, 225 lines, 10671 bytes
+- `core/tests/test_bundle_manager.py` — python, 342 lines, 16084 bytes
 - `core/tests/test_cloud_config.py` — python, 104 lines, 4753 bytes
 - `core/tests/test_compression_recipe.py` — python, 58 lines, 2710 bytes
 - `core/tests/test_debian_oem.py` — python, 89 lines, 4126 bytes
@@ -1844,19 +1859,20 @@ Format: `path` — kind, lines for text files, bytes. This covers every tracked 
 - `modules/nordvpn-manager.mod/index.md` — documentation, 20 lines, 729 bytes
 - `modules/nordvpn-manager.mod/rtd-nordvpn` — shell, 288 lines, 10377 bytes
 - `modules/nordvpn-manager.mod/tools.json` — json, 3 lines, 24 bytes
-- `modules/oem-bundle-manager.mod/README.md` — documentation, 48 lines, 4822 bytes
-- `modules/oem-bundle-manager.mod/bundle-actions.sh` — shell, 258 lines, 11515 bytes
-- `modules/oem-bundle-manager.mod/bundle_manager.py` — python, 670 lines, 30407 bytes
-- `modules/oem-bundle-manager.mod/catalog.psv` — psv, 218 lines, 15475 bytes
+- `modules/oem-bundle-manager.mod/README.md` — documentation, 117 lines, 8969 bytes
+- `modules/oem-bundle-manager.mod/bundle-actions.sh` — shell, 500 lines, 16634 bytes
+- `modules/oem-bundle-manager.mod/bundle_manager.py` — python, 677 lines, 30673 bytes
 - `modules/oem-bundle-manager.mod/image/README/1679592243988.png` — image, 22623 bytes
 - `modules/oem-bundle-manager.mod/image/README/install.png` — image, 208666 bytes
 - `modules/oem-bundle-manager.mod/image/README/main.png` — image, 207900 bytes
+- `modules/oem-bundle-manager.mod/image/README/recipe.png` — image, 171519 bytes
 - `modules/oem-bundle-manager.mod/image/README/remove.png` — image, 178093 bytes
 - `modules/oem-bundle-manager.mod/image/banner.png` — image, 406373 bytes
 - `modules/oem-bundle-manager.mod/image/runtime-data.png` — image, 2160521 bytes
 - `modules/oem-bundle-manager.mod/image/sideimage.png` — image, 161263 bytes
 - `modules/oem-bundle-manager.mod/image/software.ico` — image, 94697 bytes
-- `modules/oem-bundle-manager.mod/rtd-oem-bundle-manager` — shell, 292 lines, 11605 bytes
+- `modules/oem-bundle-manager.mod/recipe_catalog.py` — python, 192 lines, 8050 bytes
+- `modules/oem-bundle-manager.mod/rtd-oem-bundle-manager` — shell, 385 lines, 16117 bytes
 - `modules/oem-bundle-manager.mod/rtd-oem-bundle-manager-legacy` — shell, 550 lines, 19448 bytes
 - `modules/oem-bundle-manager.mod/tools.json` — json, 13 lines, 302 bytes
 - `modules/oem-system-admin.mod/LICENSE.md` — documentation, 166 lines, 7652 bytes

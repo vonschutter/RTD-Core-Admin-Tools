@@ -54,10 +54,12 @@ class Bundle:
 
 
 def parse_catalog(lines):
-    bundles, keys = [], set()
+    bundles = []
+    keys = set()
     for line in lines:
         if line.startswith("@"):
             bundles.append(Bundle(*line[1:].split("|")))
+            keys.clear()  # A title can also appear in another capability.
         else:
             app = App(*line.split("|"))
             if not bundles or app.key in keys or app.state not in ("missing", "installed", "unknown", "action"):
@@ -93,8 +95,13 @@ class Selection:
             self.selected.update(eligible)
 
     def plan(self):
-        items = [app for bundle in self.bundles for app in bundle.apps
-                 if app.key in self.selected and app.eligible(self.remove)]
+        # A shared app (for example GIMP in two recipes) is a single change.
+        unique = {}
+        for bundle in self.bundles:
+            for app in bundle.apps:
+                if app.key in self.selected and app.eligible(self.remove):
+                    unique.setdefault(app.key, app)
+        items = list(unique.values())
         # e.g. remove selected plug-ins before their parent application.
         return list(reversed(items)) if self.remove else items
 
