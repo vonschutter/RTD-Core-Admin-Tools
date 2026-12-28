@@ -183,7 +183,7 @@ def changes(root, live, desired, old):
     return desired, undo
 
 
-def assemble(stage, candidate, installer, profile, revisions, previous, repair):
+def assemble(stage, candidate, installer, revisions, previous, repair):
     managed = {}
     for component in revisions:
         directory = stage / component
@@ -231,8 +231,10 @@ def assemble(stage, candidate, installer, profile, revisions, previous, repair):
     for name in ("_rtd_library", "_branding.info", "_locations.info", "_rtd_recipies.info",
                  "rtd-oem-enable-config.sh", "rtd-oem-linux-config.sh"):
         require("core/" + name in managed, f"Missing Core file {name}")
-    if profile != "headless":
+    if "desktop" in revisions:
         require("modules/rtd-oem-tweaks.mod/rtd-oem-tweaks" in managed, "Incomplete Desktop checkout")
+        require("modules/rtd-oem-tweaks.mod/tools.json" in managed, "Missing Desktop registry")
+    if "themes" in revisions:
         for name in ("rtd-theme-studio", "studio.py", "theme_archives.py", "tools.json", "packs.json",
                      "terminal_fonts.json", "catalog.json"):
             required = "modules/Theme-Studio/" + name
@@ -296,8 +298,14 @@ def deploy(args):
             raise
         return
     require(args.stage and args.installer and args.profile, "Missing release inputs")
+    # Older Setup versions specify just the profile. Never infer a partial
+    # installation from a missing checkout: a failed download must be fatal.
+    full = "core" if args.profile == "headless" else "core,desktop,themes"
+    components = args.components or full
+    allowed = {full} if args.profile == "headless" else {full, "core,desktop", "core,themes"}
+    require(components in allowed, "Components conflict with the selected profile")
     revisions = {}
-    for component in (["core"] if args.profile == "headless" else ["core", "desktop", "themes"]):
+    for component in components.split(","):
         revisions[component] = subprocess.check_output(
             ["git", "-C", args.stage / component, "rev-parse", "HEAD"], text=True).strip()
     with tempfile.TemporaryDirectory(prefix=".rtd-build-", dir=parent) as work:
@@ -306,15 +314,21 @@ def deploy(args):
             subprocess.run(["cp", "-a", "--reflink=auto", live, candidate], check=True)
         else:
             candidate.mkdir(mode=0o755)
-        hashes = assemble(args.stage, candidate, args.installer, args.profile, revisions,
+        hashes = assemble(args.stage, candidate, args.installer, revisions,
                           previous.get("files", {}), args.repair)
-        profile_path = candidate / ".rtd-profile"
-        profile_path.unlink(missing_ok=True)
-        profile_path.write_text(args.profile + "\n")
+        # Setup reads both before Python dependencies are checked. They travel
+        # with the receipt during activation, interrupted installs and rollback.
+        for name, value in ((".rtd-profile", args.profile), (".rtd-components", components)):
+            path = candidate / name
+            path.unlink(missing_ok=True)
+            path.write_text(value + "\n")
         log = candidate / "log"
         if not log.exists() and not log.is_symlink():
             log.symlink_to(root / "var/log/rtd")
         desired = registry(candidate, live, args.profile)
+        for component, command in (("desktop", "rtd-oem-tweaks"), ("themes", "rtd-theme-studio")):
+            if component in revisions:
+                require("usr/local/bin/" + command in desired, f"Missing registration: {command}")
         actions, undo = changes(root, live, desired, previous.get("entries", []))
         (candidate / RECEIPT).unlink(missing_ok=True)
         write_json(candidate / RECEIPT, dict(schema=1, profile=args.profile, components=revisions,
@@ -342,6 +356,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--root", type=Path, default=Path("/"))
     parser.add_argument("--profile", choices=PROFILES)
+    parser.add_argument("--components", choices=("core", "core,desktop", "core,themes", "core,desktop,themes"))
     parser.add_argument("--stage", type=Path)
     parser.add_argument("--installer", type=Path)
     parser.add_argument("--register", action="store_true")

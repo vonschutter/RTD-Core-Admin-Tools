@@ -169,6 +169,47 @@ class SplitInstallTests(unittest.TestCase):
         self.install("--update", success=False)
         self.assertEqual((self.live / ".rtd-install.json").read_bytes(), previous)
 
+    def test_partial_desktops_survive_update_repair_and_rollback(self):
+        studio = self.bin / "rtd-theme-studio"
+        tweaks = self.bin / "rtd-oem-tweaks"
+        marker = self.live / ".rtd-components"
+        receipt = self.live / ".rtd-install.json"
+        self.install("--components", "themes")
+        self.assertEqual(marker.read_text().strip(), "core,themes")
+        self.assertTrue(studio.is_file())
+        self.assertTrue((self.apps / "rtd-theme-studio.desktop").is_file())
+        self.assertFalse(tweaks.exists())
+        desktop = self.work / DESKTOP.name
+        desktop.rename(self.work / "absent")
+        self.install("--update")
+        self.assertEqual(set(json.loads(receipt.read_text())["components"]), {"core", "themes"})
+        (self.work / "absent").rename(desktop)
+        previous = receipt.read_bytes()
+        self.install("--auto", "--components", "desktop")
+        self.assertTrue(tweaks.is_file())
+        self.assertFalse(studio.is_symlink())
+        self.assertFalse((self.apps / "rtd-theme-studio.desktop").exists())
+        self.assertFalse((self.live / "themes/plus-themes.sh").exists())
+        self.assertEqual(marker.read_text().strip(), "core,desktop")
+        self.install("--rollback")
+        self.assertEqual(receipt.read_bytes(), previous)
+        self.assertEqual(marker.read_text().strip(), "core,themes")
+        self.assertTrue(studio.is_file())
+        self.assertFalse(tweaks.is_symlink())
+        self.install("--repair")
+        self.assertEqual(set(json.loads(receipt.read_text())["components"]), {"core", "themes"})
+
+    def test_partial_install_still_validates_selected_payload(self):
+        self.install("--profile", "headless")
+        previous = (self.live / ".rtd-install.json").read_bytes()
+        themes = self.work / THEMES.name
+        git(themes, "rm", "modules/Theme-Studio/catalog.json")
+        git(themes, "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+            "commit", "-qm", "incomplete theme fixture")
+        self.install("--components", "themes", success=False)
+        self.assertEqual((self.live / ".rtd-install.json").read_bytes(), previous)
+        self.assertEqual((self.live / ".rtd-components").read_text().strip(), "core")
+
     def test_migration_promotion_update_and_rollback(self):
         self.live.mkdir(parents=True)
         (self.live / "custom").write_text("keep")

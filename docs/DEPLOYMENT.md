@@ -4,6 +4,12 @@ Use [RTD-Setup](https://github.com/vonschutter/RTD-Setup) for Linux installation
 
 The installer verifies the checked-out branches and records the actual commits in the receipt. Those IDs describe the installed files, not what to fetch next. `--source-dir` also uses committed `main` branches; use Setup's `tests/test-rtd` for uncommitted changes. The `core_rev=main` line in Setup remains a compatibility marker for older self-updaters.
 
+## Component selection
+
+The Linux picker and `--components` can select Desktop Admin and Theme Studio independently. Both require Core. Setup passes an explicit list for a partial desktop; a missing checkout is never treated as a request to drop a component. Installers that pass only a profile still get Core for headless or all three repositories for desktop and VDI.
+
+The engine writes `.rtd-components` beside `.rtd-profile` in the candidate tree. Setup reads these before checking Python prerequisites, so automatic updates and repairs keep the selection and rollback restores it. A previous installation without this marker uses its profile defaults. Optional Virtualization Workstation has its own installer, receipt and lifecycle outside the Core transaction.
+
 ## Installed layout
 
 Core owns `/opt/rtd/core`, the shared library, terminal modules, their graphical variants and the local handbook. Desktop augments the same `modules/` tree with separate files. RTD-Themes supplies Theme Studio and its pack catalog under `modules/Theme-Studio/`. Its archives and other assets live under `themes/`. The engine rejects collisions between components. See [the ownership inventory](REPOSITORY_SPLIT_INVENTORY.csv) for the original migration baseline. Source tests are excluded. The profile lives in `/opt/rtd/.rtd-profile`; `.rtd-install.json` stores revisions, managed hashes and registrations. A single previous tree and registration journal at `/opt/.rtd-previous` support rollback. Keep your own backup before migrating. A pending activation is recovered under the installation lock. Package, account and first-login changes are independent of file rollback.
