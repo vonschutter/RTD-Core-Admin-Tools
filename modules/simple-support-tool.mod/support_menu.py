@@ -2,12 +2,15 @@
 
 import curses
 import errno
+import fcntl
 import os
 import pty
 import re
 import select
 import socket
+import struct
 import sys
+import termios
 import textwrap
 import unicodedata
 
@@ -27,7 +30,7 @@ HINTS = {
     "new_group": "Create a local group on this host.",
     "packages": "Search the package catalog, inspect details, install or remove software.",
     "update": "Choose which package sources to update and review the results.",
-    "update_all": "Run all available software updates on this host.",
+    "update_all": "Watch live package output and answer prompts for native, Snap and Flatpak updates.",
     "terminal": "Choose command-line programs to install.",
     "ppa": "Inspect packages from Ubuntu personal package archives.",
     "cleanup": "Review the cleanup prompt before removing unused repositories.",
@@ -60,6 +63,18 @@ HINTS = {
 
 def clean(text):
     return ANSI.sub("", text).replace(r"\n", "\n").expandtabs(4)
+
+
+def stream_text(data):
+    """CR redraws one progress line. CRLF (including PTY output) completes it."""
+    text = ANSI.sub("", data.decode(errors="replace"))
+    return "\n".join(line.rstrip("\r").rsplit("\r", 1)[-1] for line in text.split("\n")).expandtabs(4)
+
+
+def size_console(fd, rows, columns):
+    # Give line-oriented tools the dimensions of the output area, not 0x0.
+    size = struct.pack("HHHH", max(1, rows - 8), max(1, min(columns, 112) - 4), 0, 0)
+    fcntl.ioctl(fd, termios.TIOCSWINSZ, size)
 
 
 def fit(text, width):
@@ -121,6 +136,12 @@ class Terminal:
     def bar(self, y, x, width, text, style):
         self.put(y, x, " " * width, style)
         self.put(y, x, text, style, width)
+
+    def output_line(self, y, line, offset=0):
+        if line in ("== Native packages ==", "== Snap applications ==", "== Flatpak applications =="):
+            self.put(y, self.left + 2, line[3:-3][offset:], self.accent | curses.A_BOLD, self.width - 4)
+        else:
+            self.put(y, self.left + 2, line[offset:], self.body, self.width - 4)
 
     def frame(self, title, hints):
         screen = self.screen
@@ -303,9 +324,10 @@ class Terminal:
             else:
                 top = move(key, top, max(1, len(lines) - page + 1), page)
 
-    def view(self, title, text, wrap=True):
-        top = offset = 0
+    def view(self, title, text, wrap=True, tail=False):
         source = text.splitlines() or ["No output."]
+        top = len(source) if tail else 0
+        offset = 0
         while True:
             self.frame(title, "↑↓ Scroll   PgUp/PgDn Page   ←→ Pan   Enter Back")
             width = max(1, self.width - 4)
@@ -314,7 +336,7 @@ class Terminal:
                      if wrap else source)
             top = min(top, max(0, len(lines) - page))
             for i, line in enumerate(lines[top:top + page]):
-                self.put(4 + i, self.left + 2, line[offset:], self.body, width)
+                self.output_line(4 + i, line, offset)
             self.put(self.bottom, self.left + 2, f"{top + 1}–{min(top + page, len(lines))} / {len(lines)}", self.dim)
             key = self.screen.getch()
             if key in ENTER or key in (27, ord("q"), curses.KEY_BACKSPACE):
@@ -328,9 +350,11 @@ class Terminal:
 
     def console(self, title, command):
         """Render a line-oriented native command; its own PTY controls echo."""
+        rows, columns = self.screen.getmaxyx()
         pid, master = pty.fork()
         if not pid:
             try:
+                size_console(0, rows, columns)
                 os.environ.update(TERM="dumb", PAGER="cat", DEBIAN_FRONTEND="readline")
                 os.execvp(command[0], command)
             except OSError as error:
@@ -344,7 +368,7 @@ class Terminal:
             os.close(master)
             _, status = os.waitpid(pid, 0)
         code = os.WEXITSTATUS(status) if os.WIFEXITED(status) else 128 + os.WTERMSIG(status)
-        self.view(f"{title}  ·  Exit {code}", self.transcript, False)
+        self.view(f"{title}  ·  Exit {code}", self.transcript, False, tail=True)
         return code
 
     def stream(self, title, source, kind):
@@ -353,9 +377,19 @@ class Terminal:
         interactive = kind == "--console"
         self.screen.timeout(0)
         while True:
+            if interactive:
+                columns, rows = os.get_terminal_size(0)
+                if (rows, columns) != self.screen.getmaxyx() and rows and columns:
+                    curses.resizeterm(rows, columns)
+                    size_console(source, rows, columns)
             hints = "Enter Reply    Ctrl-C Interrupt" if interactive else "Working…"
             self.frame(title, "Esc Stop following" if kind == "--follow" else hints)
-            lines = clean(data[-16384:].decode(errors="replace")).splitlines()
+            lines = stream_text(data[-16384:]).splitlines()
+            if interactive:
+                # Keep the end of long questions (including [Y/n]) visible.
+                width = max(1, self.width - 4)
+                lines = [part for line in lines[-max(1, self.bottom - 5):]
+                         for part in (textwrap.wrap(line, width, replace_whitespace=False) or [""])]
             if kind == "--gauge":
                 numbers = [int(s) for s in lines if s.isdecimal() and len(s) <= 3]
                 percent = min(100, numbers[-1]) if numbers else 0
@@ -364,7 +398,7 @@ class Terminal:
                 self.put(4, self.left + 2, "━" * done + "─" * (size - done) + f"  {percent}%", self.accent)
                 lines = [s for s in lines if s != "XXX" and not s.isdecimal()][-1:]
             for i, line in enumerate(lines[-max(1, self.bottom - 5):]):
-                self.put(i + 5, self.left + 2, line, self.body, self.width - 4)
+                self.output_line(i + 5, line)
             self.screen.refresh()
             if not interactive and self.screen.getch() in (27, ord("q")) and kind == "--follow":
                 return ""
@@ -385,9 +419,9 @@ class Terminal:
                 os.write(source, os.read(0, 4096))
         self.screen.timeout(-1)
         if interactive:
-            self.transcript = clean(data.decode(errors="replace"))
+            self.transcript = stream_text(data)
         if kind == "--programbox":
-            return self.view(title, clean(data.decode(errors="replace")), False)
+            return self.view(title, stream_text(data), False)
         return ""
 
 

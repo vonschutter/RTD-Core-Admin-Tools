@@ -4,7 +4,7 @@
 #::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
 #:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::// Linux //::::::::
 #:: Author(s):   	SLS, KLS, NB.  Buffalo Center, IA & Avarua, Cook Islands
-	RTD_Version=2.3.0
+	RTD_Version=2.3.1
 :	${GIT_Profile:=vonschutter}
 #::
 #::
@@ -248,13 +248,33 @@ rtd_support_execute() {
 rtd_support_console() {
     local title=$1 rc=0
     shift
-    if [[ $RTD_GUI == rtd_support_widget ]]; then
+    # execvp in the PTY can run programs, not functions in this Bash process.
+    if [[ $RTD_GUI == rtd_support_widget ]] && ! declare -F "$1" >/dev/null; then
         python3 -I "$RTD_SUPPORT_UI" --console "$title" "$@"
     else
         clear
         rtd_support_execute "$@" || rc=$?
         read -r -p "Press Enter to continue: "
         return "$rc"
+    fi
+}
+
+# The selector calls this presenter with channel names; update-all passes none.
+# shellcheck disable=SC2120
+rtd_support_updates() {
+    local title="Update all software" library=${_RTD_LIBRARY_SOURCE:-}
+    (( $# == 0 )) || title="Update selected software"
+    # Use the same library as the menu. A standalone bootstrap may already
+    # have deleted its temporary download; use the loaded function in that case.
+    if [[ $RTD_GUI == rtd_support_widget && ${library##*/} == _rtd_library && -r $library ]]; then
+        rtd_support_console "$title" bash -c '
+            _LOGFILE=$2
+            source "$1" "" >/dev/null || exit 1
+            shift 2
+            software::stream_updates "$@"
+        ' "$0" "$library" "$_LOGFILE" "$@"
+    else
+        rtd_support_console "$title" software::stream_updates "$@"
     fi
 }
 
@@ -1129,8 +1149,8 @@ rtd_support_dispatch() {
             rtd_admin_prompt "New local group name:" || return
             rtd_admin_run "Create local group $REPLY" groupadd -- "$REPLY" ;;
         packages) rtd_admin_packages ;;
-        update) software::update_all_ui ;;
-        update_all) rtd_support_report "Update all software" software::update_system ;;
+        update) software::update_all_ui rtd_support_updates ;;
+        update_all) rtd_support_updates ;;
         terminal) rtd_setup_choices_cli_workstation ;;
         ppa|cleanup) rtd_support_ppa "$1" ;;
         fonts) rtd_admin_run "Remove all configured non-Western fonts" oem::remove_non_western_latin_fonts ;;

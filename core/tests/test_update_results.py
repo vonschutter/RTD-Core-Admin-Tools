@@ -10,7 +10,7 @@ from test_workflow_routes import shell_function, ROOT
 
 HELPERS = '\n'.join(library_function(name) for name in (
     'dialog::configured', 'software::_update_apt_packages', 'software::_update_native_packages',
-    'software::_update_channel', 'software::_update_progress',
+    'software::_update_channel', 'software::_update_progress', 'software::stream_updates',
     'software::update_system_txt', 'software::update_system', 'software::update_all_ui'))
 STUBS = r'''
 set -e
@@ -75,12 +75,12 @@ class UpdateResultTests(unittest.TestCase):
         apt = ['apt-get update', 'apt-get upgrade -s', 'dpkg --configure -a',
                'apt-get upgrade -y', 'apt-get full-upgrade -y',
                'apt-get --purge autoremove -y', 'apt-get clean']
-        for mode in ('text', 'ui', 'compact'):
+        for mode in ('text', 'ui', 'compact', 'stream'):
             for manager in ('dnf', 'zypper', 'apt', 'pkcon'):
                 expected = {'dnf': ['dnf -y upgrade'], 'apt': apt,
                             'zypper': ['zypper up -y'] + (['zypper dup -y --auto-agree-with-licenses --allow-vendor-change'] if mode == 'text' else []),
                             'pkcon': ['pkcon -y refresh'] + (['pkcon get-updates'] if mode != 'text' else []) + ['pkcon -y update --autoremove']}[manager]
-                if mode != 'compact':
+                if mode in ('text', 'ui'):
                     expected = ['repos'] + expected
                 with self.subTest(mode=mode, manager=manager):
                     result, events, _ = self.run_update(f'software::_update_native_packages {mode}', MANAGERS=manager)
@@ -101,6 +101,43 @@ class UpdateResultTests(unittest.TestCase):
             result, events, _ = self.run_update(f'software::_update_native_packages {mode}', MANAGERS='apt dnf zypper pkcon')
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertTrue(any(event.startswith(manager + ' ') for event in events), events)
+
+    def test_stream_all_has_compact_policy_without_the_spinner(self):
+        for manager in ('apt', 'dnf', 'zypper', 'pkcon'):
+            with self.subTest(manager=manager):
+                managers = manager + ' snap flatpak'
+                _, expected, _ = self.run_update('software::update_system', MANAGERS=managers)
+                result, events, _ = self.run_update('''
+term::task_exec_list_output() { echo SPINNER; return 90; }
+software::stream_updates
+''', MANAGERS=managers)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(events, expected)
+                self.assertNotIn('SPINNER', result.stdout)
+                self.assertIn('Flatpak applications', result.stdout)
+
+    def test_stream_keeps_failures_and_continues_other_channels(self):
+        for options in ({'FAIL_COMMAND': 'apt-get update'}, {'_LOGFILE': '/dev/null/missing'}):
+            result, events, _ = self.run_update('software::stream_updates', **options)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn('finished with errors', result.stdout)
+            self.assertIn('flatpak --noninteractive -y', events)
+        for request in ('software::stream_updates native unknown', 'software::update_all_ui unknown'):
+            result, events, _ = self.run_update(request)
+            self.assertEqual(result.returncode, 2)
+            self.assertEqual(events, [])
+
+    def test_selected_channels_share_one_console_and_keep_history_and_reboot_check(self):
+        for fail in ('', 'apt-get update'):
+            result, events, summary = self.run_update('''
+present() { echo "selected:$*" >> "$EVENTS"; software::stream_updates "$@"; }
+software::update_all_ui present
+''', SELECTION='Native_Software_Packages\nFlatpak_Apps', FAIL_COMMAND=fail)
+            self.assertEqual(result.returncode, int(bool(fail)), result.stderr)
+            self.assertEqual(events[:2], ['selected:native flatpak', 'repos'])
+            self.assertNotIn('snap refresh', events)
+            self.assertEqual(events[-3:], ['flatpak --noninteractive -y', 'history', 'reboot-check:--dialog'])
+            self.assertEqual('finished with errors' in summary, bool(fail))
 
     def test_apt_zero_pending_and_unparseable_simulation(self):
         for simulation, success in (('0 upgraded, 0 newly installed, 0 to remove and 0 not upgraded.', True),

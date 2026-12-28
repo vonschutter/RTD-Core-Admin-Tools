@@ -7,6 +7,8 @@ import tempfile
 import time
 import unittest
 
+from test_oem_themes import library_function
+
 
 SUPPORT = Path(__file__).resolve().parents[2] / "modules/simple-support-tool.mod/rtd-simple-support-tool"
 
@@ -70,6 +72,67 @@ echo "STATUS $?"
         self.assertIn("Size: 7", view)
         self.assertNotIn("example", view)
         self.screen("STATUS 7", "Enter")
+
+    def test_update_all_streams_native_output_and_keeps_prompt_and_result(self):
+        # Source a private library in the PTY child. Never invoke a host updater.
+        worker = ''.join(library_function(name) for name in (
+            'write_information', 'write_error', 'write_warning',
+            'software::stream_updates', 'software::_update_channel',
+            'software::_update_native_packages', 'software::_update_apt_packages'))
+        (self.directory / '_rtd_library').write_text(worker + r'''
+security::ensure_admin() { :; }
+hash() { [[ $1 == apt || $1 == flatpak ]]; }
+system::log_item() { :; }
+term::task_exec_list_output() { echo "UNEXPECTED SPINNER"; return 99; }
+apt-get() {
+    [[ $1 == update && -t 0 ]] || return 92
+    seq 1 32
+    echo "Get:1 fixture Packages"
+    printf 'Reading package lists... 20%%\rReading package lists... 100%%\rReading package lists... Done\n'
+    printf 'Terminal size: '; stty size
+    printf 'Keep local configuration? [Y/n] '
+    read -r answer
+    [[ $answer == y ]] && echo "Local configuration kept"
+    printf 'Resized: '; stty size
+    return 23
+}
+software::update_flatpaks() { echo 'Flatpak: up to date'; }
+''')
+        self.start(r'''
+rtd_support_select_ui ""
+_RTD_LIBRARY_SOURCE="$(dirname "$0")/_rtd_library"
+_LOGFILE="$0.updates"
+rtd_support_dispatch update_all
+echo "UPDATE STATUS $?"
+''')
+        view = self.screen("Keep local configuration?")
+        self.assertIn("Get:1 fixture Packages", view)
+        self.assertEqual(view.count("Reading package lists..."), 1)
+        self.assertIn("Terminal size: 16 76", view)
+        self.tmux("resize-window", "-x", "100", "-y", "26")
+        self.screen("─" * 96)  # wait for the wider frame before answering
+        view = self.screen("Exit 1", "y", "Enter")
+        self.assertIn("Local configuration kept", view)
+        self.assertIn("Resized: 18 96", view)
+        self.assertIn("Flatpak: up to date", view)
+        self.assertIn("finished with errors", view)
+        self.assertNotIn("SPINNER", view)
+        self.assertNotIn("software::", view)
+        self.assertEqual(view.count("Reading package lists..."), 1)
+        self.screen("UPDATE STATUS 1", "Enter")
+        self.assertIn("Get:1 fixture Packages", (self.directory / "start.updates").read_text())
+
+    @unittest.skipUnless(shutil.which("dialog"), "requires dialog")
+    def test_dialog_uses_loaded_update_worker_on_real_terminal(self):
+        self.start(r'''
+rtd_support_select_ui --dialog
+software::stream_updates() { [[ -t 0 ]] && echo "Channels: $*"; return 7; }
+rtd_support_updates native flatpak
+echo "UPDATE STATUS $?"
+''')
+        view = self.screen("Press Enter to continue")
+        self.assertIn("Channels: native flatpak", view)
+        self.screen("UPDATE STATUS 7", "Enter")
 
     def test_curses_checklist_and_cancel(self):
         self.start(r'''

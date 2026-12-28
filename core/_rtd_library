@@ -20998,13 +20998,14 @@ software::show_updates_installed_today() {
 
 software::_update_native_packages() {
 	# Description: Run checked native update steps, stopping this channel after a failed prerequisite.
-	# Arguments: text (historical Zypper up+dup), ui (up), or compact (terminal task renderer).
+	# Arguments: text (historical Zypper up+dup), ui (up), compact (spinner),
+	#   or stream (same packages as compact, with native output).
 	# Returns: The first failed command's status, or 0 after a completed channel.
 	# End of documentation
 	local mode="${1:-text}"
 	local -a run=()
 	[[ "$mode" != compact ]] || run=(term::task_exec_list_output)
-	if [[ "$mode" != compact ]]; then
+	if [[ "$mode" == text || "$mode" == ui ]]; then
 		software::enable_extra_repos || return "$?"
 	fi
 	# Preserve each interface's package-manager preference on mixed-manager hosts.
@@ -21063,7 +21064,7 @@ software::_update_apt_packages() {
 
 software::_update_channel() {
 	# Description: Update one channel and report its result; absent optional stores are skipped.
-	# Arguments: native|snap|flatpak, text|ui|compact.
+	# Arguments: native|snap|flatpak, text|ui|compact|stream.
 	# Returns: The channel's command status; unsupported channels return 2.
 	# End of documentation
 	local channel="$1" mode="${2:-text}" status=0
@@ -21082,7 +21083,9 @@ software::_update_channel() {
 		*) return 2 ;;
 	esac
 	if (( status )); then write_error "Update channel '$channel' failed (status $status)."
-	else write_information "Update channel '$channel' completed or was skipped."; fi
+	elif [[ ${TERMUITXT:-} != console ]]; then
+		write_information "Update channel '$channel' completed or was skipped."
+	fi
 	return "$status"
 }
 
@@ -21102,6 +21105,42 @@ software::_update_progress() {
 		(( code == 0 )) || return "$code"
 	done
 	return 0
+}
+
+software::stream_updates() {
+	# Description: Display package output on a console without the compact spinner.
+	# Arguments: Selected channels (native, snap, flatpak) use the selector's
+	#   package policy. No arguments means all channels with the compact policy.
+	# Returns: 1 on any worker or transcript failure, 2 on invalid selection.
+	# End of documentation
+	local channel status=0 mode=ui TERMUITXT=console
+	if (( ! $# )); then
+		mode=stream
+		set -- native snap flatpak
+	fi
+	for channel; do
+		case $channel in native|snap|flatpak) ;; *) return 2 ;; esac
+	done
+	security::ensure_admin || return 1
+	for channel; do
+		case $channel in
+			native) printf '\n== Native packages ==\n' ;;
+			snap) printf '\n== Snap applications ==\n' ;;
+			flatpak) printf '\n== Flatpak applications ==\n' ;;
+		esac
+		# Keep stdin on the terminal for package questions. Log program
+		# output, not the PTY's echo of the operator's keystrokes.
+		(
+			set -o pipefail
+			software::_update_channel "$channel" "$mode" 2>&1 | tee -a "${_LOGFILE:-$0.log}"
+		) || status=1
+	done
+	if (( status )); then
+		write_warning "Updates finished with errors."
+	else
+		write_information "Updates complete."
+	fi
+	return "$status"
 }
 
 software::update_system_txt() {
@@ -21134,13 +21173,17 @@ software::update_system_txt() {
 
 software::update_all_ui() {
 	# Description: Select native, Snap and Flatpak updates and retain failures across batches until Quit.
-	# Arguments: None. RTD_GUI may select a dialog-compatible command with whitespace-separated options.
+	# Arguments: Optional terminal presenter function for the selected batch. Without one,
+	#   use the normal progress dialogs. RTD_GUI selects the dialog-compatible command.
 	# Returns: 0 on cancellation/success; 1 if any selected channel, report, or UI operation failed.
 	# End of documentation
 	security::ensure_admin || return 1
 	local PUBLICATION="${BRANDING:-RTD} Update Manager for Linux"
 	local _LOGFILE="${_LOGFILE:-$0.log}" TERMUITXT="nocolor"
 	local selection selection_status status=0 batch_status channel title history summary
+	local presenter="${1:-}"
+	[[ -z $presenter ]] || declare -F -- "$presenter" >/dev/null || return 2
+	local -a channels
 	local RTD_GUI="${RTD_GUI:-dialog --erase-on-exit --colors}"
 	while true; do
 		if selection=$(dialog::configured --ok-label Update --cancel-label QUIT \
@@ -21162,17 +21205,25 @@ software::update_all_ui() {
 			continue
 		fi
 		batch_status=0
+		channels=()
 		while IFS= read -r channel; do
 			case "$channel" in
 				Native_Software_Packages) channel=native; title="Updating native software" ;;
 				Snap_Apps) channel=snap; title="Updating Snap apps" ;;
-				Flatpak_Apps)
-					software::_update_channel flatpak ui || batch_status=1
-					continue ;;
+				Flatpak_Apps) channel=flatpak ;;
 				*) write_error "Unknown update selection: $channel"; batch_status=1; continue ;;
 			esac
-			software::_update_progress "$channel" "$title" || batch_status=1
+			if [[ -n $presenter ]]; then
+				channels+=("$channel")
+			elif [[ $channel == flatpak ]]; then
+				software::_update_channel flatpak ui || batch_status=1
+			else
+				software::_update_progress "$channel" "$title" || batch_status=1
+			fi
 		done <<<"$selection"
+		if (( ${#channels[@]} )); then
+			"$presenter" "${channels[@]}" || batch_status=1
+		fi
 		if history=$(software::report_updates_installed_today); then :; else
 			batch_status=1
 		fi
@@ -34890,7 +34941,9 @@ write_error() {
 		return 0
 	fi
 
-	if [[ "${TERMUITXT:-}" == "nocolor" ]]; then
+	if [[ ${TERMUITXT:-} == console ]]; then
+		printf 'Error: %s\n' "$text"
+	elif [[ "${TERMUITXT:-}" == "nocolor" ]]; then
 		printf '💥 %s: %s\n' "${FUNCNAME[1]}" "${text}"
 	else
 		write_host --red "💥 ${FUNCNAME[1]}: ${text}"
@@ -34920,7 +34973,9 @@ write_warning() {
 		return 0
 	fi
 
-	if [[ "${TERMUITXT:-}" == "nocolor" ]]; then
+	if [[ ${TERMUITXT:-} == console ]]; then
+		printf 'Warning: %s\n' "$text"
+	elif [[ "${TERMUITXT:-}" == "nocolor" ]]; then
 		printf '⚠ %s: %s\n' "${FUNCNAME[1]}" "${text}"
 	else
 		write_host --yellow "⚠ ${FUNCNAME[1]}: ${text}"
@@ -34950,7 +35005,9 @@ write_status() {
 		return 0
 	fi
 
-	if [[ "${TERMUITXT:-}" == "nocolor" ]]; then
+	if [[ ${TERMUITXT:-} == console ]]; then
+		printf '%s\n' "$text"
+	elif [[ "${TERMUITXT:-}" == "nocolor" ]]; then
 		printf '✓ %s: %s\n' " ${FUNCNAME[1]}" "${text}"
 	else
 		write_host --green "✓  ${FUNCNAME[1]}: ${text}"
@@ -34980,7 +35037,9 @@ write_information() {
 		return 0
 	fi
 
-	if [[ "${TERMUITXT:-}" == "nocolor" ]]; then
+	if [[ ${TERMUITXT:-} == console ]]; then
+		printf '%s\n' "$text"
+	elif [[ "${TERMUITXT:-}" == "nocolor" ]]; then
 		printf '🛈  %s: %s\n' "${FUNCNAME[1]}" "${text}"
 	else
 		write_host --blue "🛈  ${FUNCNAME[1]}: ${text}"

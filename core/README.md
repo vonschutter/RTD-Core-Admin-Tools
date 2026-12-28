@@ -161,14 +161,21 @@ and documentation state while retaining caller settings and configured paths.
 
 ## Operation Results
 
-The three update interfaces (`software::update_system_txt`,
-`software::update_all_ui`, and `software::update_system`) return nonzero when
+The update interfaces (`software::update_system_txt`, `software::update_all_ui`,
+`software::update_system` and `software::stream_updates`) return nonzero when
 an available update channel fails. They continue to the other channels, while
 stopping the current native transaction after a failed prerequisite. Optional
 Snap/Flatpak stores that are absent are skipped successfully. Existing
 best-effort extra-repository setup remains unchanged. Text mode retains its
 historical Zypper `up` followed by `dup`; UI and compact mode retain `up`.
 APT and PackageKit transaction passes run once, with checked results.
+
+Simple Support uses `software::stream_updates` to show the package managers'
+output without the compact spinner. No arguments runs the same transactions as
+`software::update_system`. When given the selected channels (`native`, `snap`,
+`flatpak`), it uses the selector's existing package policy. The selector accepts
+an optional Bash function to present those channels together; other callers
+keep their existing progress dialogs.
 
 Text/UI history, log, and UI errors also cause failure. The selector remembers
 errors across batches until Quit; cancellation returns to its caller without

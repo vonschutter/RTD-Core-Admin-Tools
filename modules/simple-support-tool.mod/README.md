@@ -106,6 +106,16 @@ External full-screen monitors such as Glances keep their own controls.
 
 ![Software menu with package search, updates and repository tools](Media_files/4-softw.png)
 
+### Watching software updates
+
+**Software → Update all software** shows live native package, Snap and Flatpak
+output. **Choose software updates** runs only the checked channels in one console,
+then shows the usual results and reboot check. Answer package questions directly
+in the console. Progress redraws replace the current line rather than filling
+the screen. When the command exits, the view opens at the latest output. Use
+**Page Up** to review earlier messages and **Enter** to return. Classic Dialog
+uses the underlying terminal and pauses before returning to the menu.
+
 ### Browsing users, groups, and services
 
 Choose **Users & groups → Browse local users** or **Browse local groups** for
