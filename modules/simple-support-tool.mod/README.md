@@ -10,6 +10,24 @@
 
 ![Simple Support in Byobu with System selected in the two-pane ncurses menu](Media_files/1-main_menu.png)
 
+## User manual
+
+Open **Help → User manual** or [read the plain-text manual](doc/manual.txt).
+In ncurses, highlight any main menu category or action and press **?** or
+**F1** to jump to its instructions without running it. Press **C** for the
+contents, **/** to search, **n** or **N** for the next or previous match,
+and **Esc** to return. Classic Dialog offers chapters and a searchable full
+manual. The text is bundled with the module and works offline.
+
+Run `rtd-simple-support-tool --manual` without Byobu or administrator
+privileges. Redirecting or piping the command prints the original file:
+
+```bash
+rtd-simple-support-tool --manual | less
+```
+
+For a standalone copy, keep `doc/manual.txt` alongside the launcher.
+
 ## Good For
 
 - Initial investigation of a Linux computer during a support session.
@@ -25,7 +43,7 @@ The menu exposes workflows such as:
 - Searching, installing, and removing native packages on Zypper and APT systems.
 - Displaying system information.
 - Updating installed software.
-- Backing up virtual machines.
+- Creating and deploying virtual machine templates.
 - Reporting on or cleaning package repository configuration.
 - Showing public system location information.
 - Checking whether a proposed password appears in a breach-data service.
@@ -102,7 +120,7 @@ External full-screen monitors such as Glances keep their own controls.
 | ▦ Software | Search, install and remove packages, update software, manage Ubuntu PPAs, install terminal tools, remove fonts, and upgrade the OS |
 | ◇ Security | Security overview, hardening, firewall, SSH, antivirus, advisories, privileges, logs, Fail2Ban, integrity, encryption, schedules, exports, passwords and passphrases |
 | ▣ VMs & media | Manage virtual machines and create server or desktop installation media |
-| ⓘ Help | Reconnect to Byobu after an SSH interruption or read about the tool |
+| ⓘ Help | Read the user manual, reconnect to Byobu after an SSH interruption or read about the tool |
 
 ![Software menu with package search, updates and repository tools](Media_files/4-softw.png)
 

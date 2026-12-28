@@ -4,6 +4,7 @@ import curses
 import errno
 import fcntl
 import os
+from pathlib import Path
 import pty
 import re
 import select
@@ -56,6 +57,7 @@ HINTS = {
     "vms": "Open the RTD VM Tool for deployment, templates and maintenance.",
     "server": "Choose a server operating system for an installation image.",
     "desktop": "Choose a desktop operating system for an installation image.",
+    "manual": "Read the offline guide. Press ? on any main menu item to jump to its instructions.",
     "reconnect": "Learn how to rejoin your running session after a disconnect.",
     "about": "View the tool version, startup options and session information.",
 }
@@ -98,6 +100,16 @@ def move(key, index, length, page):
     step = {curses.KEY_UP: -1, curses.KEY_DOWN: 1,
             curses.KEY_PPAGE: -page, curses.KEY_NPAGE: page}.get(key, 0)
     return max(0, min(length - 1, index + step))
+
+
+def manual_blocks(text):
+    """Keep the text usable in less, but reflow its paragraphs for narrow panes."""
+    for block in re.split(r"\n\s*\n", text.strip()):
+        heading = re.fullmatch(r"(#{1,3}) (.+)", block)
+        if heading:
+            yield len(heading[1]), heading[2]
+        else:
+            yield 0, " ".join(block.splitlines())
 
 
 class Terminal:
@@ -185,8 +197,8 @@ class Terminal:
         while True:
             wide = self.screen.getmaxyx()[1] >= 72
             self.frame("CATEGORIES" if wide or not focused else categories[category],
-                       "↑↓ Move    ←→ / Tab Switch pane    Enter Open    Esc Back    Q Quit"
-                       if wide else "↑↓ Move  Enter Open  Esc Back  Q Quit")
+                       "↑↓ Move   ←→ / Tab Switch   Enter Open   ? Manual   Esc Back   Q Quit"
+                       if wide else "↑↓ Move  Enter Open  ? Help  Q Quit")
             left = self.left + 2
             if wide:
                 self.put(2, left + 27, f"ACTIONS  /  {len(actions[category])}", self.accent | curses.A_BOLD)
@@ -203,6 +215,10 @@ class Terminal:
                     for i, line in enumerate(textwrap.wrap(hint, self.width - 6)[:2]):
                         self.put(self.bottom - 1 + i, left + 1, line, self.accent)
             key = self.screen.getch()
+            if key in (ord("?"), curses.KEY_F1):
+                label = actions[category][action][1] if focused else categories[category]
+                self.manual(Path(__file__).parent / "doc/manual.txt", label.split("  ", 1)[-1])
+                continue
             if key in (ord("q"), ord("Q")) or (key == 27 and not focused):
                 return ""
             if key in BACK or key == curses.KEY_BTAB:
@@ -321,6 +337,74 @@ class Terminal:
                 return "" if accept else None
             if key in (9, curses.KEY_LEFT, curses.KEY_RIGHT, 32):
                 accept = not accept
+            else:
+                top = move(key, top, max(1, len(lines) - page + 1), page)
+
+    def manual(self, path, topic=""):
+        try:
+            blocks = list(manual_blocks(Path(path).read_text(encoding="utf-8")))
+        except OSError:
+            return self.view("User manual", "Cannot read doc/manual.txt. Run rtd-self-update or restore the module folder.")
+        contents = [(str(i), ("  " if level == 2 else "") + text, False)
+                    for i, (level, text) in enumerate(blocks) if level in (1, 2)]
+        if not contents:
+            return self.view("User manual", "The manual has no chapters. Restore doc/manual.txt.")
+        target = next((int(tag) for tag, label, _ in contents if label.strip() == topic), 0)
+        styles = (self.body, self.pinned | curses.A_BOLD, self.accent | curses.A_BOLD,
+                  self.body | curses.A_BOLD)
+        width = top = match = 0
+        query = ""
+        hits = []
+        while True:
+            wide = self.screen.getmaxyx()[1] >= 73
+            self.frame("User manual", "↑↓ Scroll   PgUp/Dn Page   C Contents   / Find   n/N Next/Prev   Esc Back"
+                       if wide else "↑↓ Read  C Index  / Find  Esc Back")
+            page = max(1, self.bottom - 4)
+            if width != self.width - 4:
+                # Anchor the viewport to the paragraph, not a stale line number.
+                if width and target is None:
+                    target = lines[top][0]
+                width = max(1, self.width - 4)
+                lines, starts = [], []
+                for i, (_, text) in enumerate(blocks):
+                    starts.append(len(lines))
+                    lines.extend((i, line) for line in textwrap.wrap(text, width, break_on_hyphens=False))
+                    lines.append((i, ""))
+            if target is not None:
+                top, target = starts[target], None
+            top = min(top, max(0, len(lines) - page))
+            current = next((tag for tag, _, _ in reversed(contents) if int(tag) <= lines[top][0]), contents[0][0])
+            for y, (i, line) in enumerate(lines[top:top + page], 4):
+                level = blocks[i][0]
+                style = self.active if hits and hits[match] == i else styles[level]
+                if level == 1 and line:
+                    self.bar(y, self.left + 2, width, " " + line, style)
+                else:
+                    self.put(y, self.left + 2, line, style, width)
+            status = f"{top + 1}–{min(top + page, len(lines))}/{len(lines)}"
+            if query:
+                status += f"   {match + 1}/{len(hits)} · {query}" if hits else f"   No matches: {query}"
+            else:
+                status += "   " + blocks[int(current)][1]
+            self.put(self.bottom, self.left + 2, status, self.dim, width)
+            key = self.screen.getch()
+            if key in BACK or key in ENTER or key in (ord("q"), ord("Q")):
+                return ""
+            if key in (ord("c"), ord("C")):
+                choice = self.menu("Manual contents", "", contents, current)
+                if choice is not None:
+                    target, query, hits = int(choice), "", []
+            elif key == ord("/"):
+                value = self.field("Find in manual", "Words to find (empty clears search):")
+                if value is not None:
+                    query, match = value.strip(), 0
+                    hits = [i for i, (_, text) in enumerate(blocks)
+                            if query and query.casefold() in text.casefold()]
+                    if hits:
+                        target = hits[0]
+            elif key in (ord("n"), ord("N")) and hits:
+                match = (match + (1 if key == ord("n") else -1)) % len(hits)
+                target = hits[match]
             else:
                 top = move(key, top, max(1, len(lines) - page + 1), page)
 
@@ -512,6 +596,8 @@ def main(args):
         ui = Terminal(screen)
         if mode == "--home":
             return ui.home(args[0], args[1:])
+        if mode == "--manual":
+            return ui.manual(args[0])
         if mode == "--console":
             return ui.console(args[0], args[1:])
         return widget(ui, args, source)

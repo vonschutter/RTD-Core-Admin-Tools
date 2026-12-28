@@ -4,11 +4,11 @@
 #::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
 #:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::// Linux //::::::::
 #:: Author(s):   	SLS, KLS, NB.  Buffalo Center, IA & Avarua, Cook Islands
-	RTD_Version=2.3.1
+	RTD_Version=2.4.0
 :	${GIT_Profile:=vonschutter}
 #::
 #::
-# Usage: rtd-simple-support-tool [--dialog] [--help]
+# Usage: rtd-simple-support-tool [--dialog] [--manual | --help]
 # The optional Python renderer owns terminal views only. Both frontends
 # share this catalog and the security worker shipped with Core.
 
@@ -316,8 +316,57 @@ display_notice() {
 
 Manage accounts, services, software and virtual machines locally or over SSH.
 
+Open Help > User manual or start with --manual to read the guide without sudo.
+
 Start with --dialog to use the classic Bash interface. If SSH disconnects, reconnect as the same user and run byobu to resume your session." 0 0
 }
+
+# Dialog has a searchable file viewer but no chapter index. Derive the
+# chapters from the same plain-text headings as the ncurses reader.
+rtd_support_manual() (
+    local script file line choice previous=all page
+    local -a chapters=(all "Full manual")
+    script=$(readlink -f -- "${BASH_SOURCE[0]}") || return 1
+    file="${script%/*}/doc/manual.txt"
+    if [[ ! -s $file || ! -r $file ]]; then
+        file=/opt/rtd/modules/simple-support-tool.mod/doc/manual.txt
+    fi
+    if [[ ! -s $file || ! -r $file ]]; then
+        local message="Manual unavailable. Run rtd-self-update or copy doc/manual.txt next to the Simple Support launcher."
+        if [[ -t 0 && -t 1 && $RTD_GUI != text ]]; then
+            $RTD_GUI --msgbox "$message" 0 0
+        else
+            printf '%s\n' "$message" >&2
+        fi
+        return 1
+    fi
+    if [[ ! -t 0 || ! -t 1 ]]; then
+        cat -- "$file"
+        return
+    fi
+    if [[ $RTD_GUI == text ]]; then
+        # A minimal SSH host can read the guide before installing either UI.
+        if type -P less >/dev/null; then less -- "$file"
+        elif type -P more >/dev/null; then more "$file"
+        else cat -- "$file"; fi
+        return
+    fi
+    if [[ $RTD_GUI == rtd_support_widget ]]; then
+        python3 -I "$RTD_SUPPORT_UI" --manual "$file"
+        return
+    fi
+    while IFS= read -r line; do
+        [[ $line == '# '* ]] && chapters+=("$((${#chapters[@]} / 2))" "${line#\# }")
+    done < "$file"
+    page=$(mktemp) || return 1
+    trap 'rm -f -- "$page"' EXIT
+    while choice=$(rtd_admin_select --no-tags --title "User manual" --cancel-button Back \
+            --default-item "$previous" --menu "Choose a chapter or read the full manual." 0 0 8 "${chapters[@]}"); do
+        previous=$choice
+        awk -v chapter="$choice" '/^# / {n++} chapter == "all" || n == chapter' "$file" > "$page" || return 1
+        dialog --title "User manual · / Search · Enter Back" --textbox "$page" 0 0
+    done
+)
 
 show_notice_on_fist_run() {
     local marker="$HOME/.config/rtd/rtd-first-run-$RTD_Version"
@@ -348,12 +397,12 @@ rtd_setup_choices_cli_workstation () {
 		 7 "TPP Presentation Program" off
 		 8 "Midnight Commander file manager (Norton Commander)" on
 		 9 "Cmus Music Player" off
-		 10 "Byobu Terminal Window Manger" off
+		 10 "Byobu Terminal Window Manager" off
 		 11 "W3M web Browser" off
 		 12 "LYNX Web Browser (Browse the web directly in the terminal)" off
 		 13 "Mega.nz command line tools (Mega-CMD)" off
 		 14 "Rtorrent torrent download software" off
-		 15 "Install the OpenVpn client Software" off
+		 15 "Install the OpenVPN client software" off
 		 16 "Games: Freesweep mine sweep game" off
 		 17 "Games: Bastet Tetris Game" off
 		)
@@ -1094,6 +1143,7 @@ rtd_support_catalog() {
         desktop    "◉  Create desktop installation media"
 
         @help      "ⓘ  Help"
+        manual     "▤  User manual"
         reconnect  "↩  Reconnect over SSH"
         about      "ⓘ  About Simple Support"
     )
@@ -1175,6 +1225,7 @@ rtd_support_dispatch() {
                 rtd_support_console "Change passphrase: $device" cryptsetup luksChangeKey "$device" ;;
         vms) show_manage_vm_gui ;;
         server|desktop) rtd_support_media "$1" ;;
+        manual) rtd_support_manual ;;
         reconnect) $RTD_GUI --title "Reconnect over SSH" --msgbox \
             "If SSH disconnects, sign in again as the same user and run byobu. Select the existing RTD session to resume your work." 0 0 ;;
         about) display_notice ;;
@@ -1217,19 +1268,27 @@ rtd_support_session() {
 }
 
 rtd_support_main() {
-    local script arg in_session=no about=no
+    local script arg in_session=no about=no manual=no
     local -a options=()
     script=$(readlink -f -- "${BASH_SOURCE[0]}") || return 1
     for arg in "$@"; do
         case $arg in
             --dialog) options=(--dialog) ;;
             --in-session) in_session=yes ;;
+            --manual) manual=yes ;;
             about|--about|--help|-h) about=yes ;;
-            *) printf 'Usage: %s [--dialog] [--help]\n' "${0##*/}" >&2; return 2 ;;
+            *) printf 'Usage: %s [--dialog] [--manual | --help]\n' "${0##*/}" >&2; return 2 ;;
         esac
     done
+    if [[ $manual == yes ]]; then
+        if [[ -t 0 && -t 1 ]]; then
+            rtd_support_select_ui "${options[0]:-}" 2>/dev/null || RTD_GUI=text
+        fi
+        rtd_support_manual
+        return
+    fi
     if [[ $about == yes && ( ! -t 0 || ! -t 1 ) ]]; then
-        printf 'Usage: %s [--dialog] [--help]\nUse --dialog to force the classic Bash interface.\n' "${0##*/}"
+        printf 'Usage: %s [--dialog] [--manual | --help]\nUse --manual for the offline user manual or --dialog for the classic interface.\n' "${0##*/}"
         return 0
     fi
     if [[ $about == yes ]]; then

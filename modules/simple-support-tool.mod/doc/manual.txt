@@ -1,0 +1,1022 @@
+# RTD Simple Support manual
+
+Find the task before you run it. This manual is read-only. Opening a
+topic never starts the action it describes.
+
+### Find your way
+
+In the ncurses menu, highlight an action and press ? or F1 for its
+instructions. In this reader press C for contents, / to find text, and
+n for the next match or Shift+N for the previous one. Use the arrows,
+Page Up, Page Down, Home and End to read. Esc or Q returns to the menu.
+
+In classic Dialog, choose a chapter or the full manual. Use Page Up
+and Page Down, / to search, and Left or Right to pan long lines. Press
+Enter to leave the text, then Back to return to Help.
+
+From a shell, run rtd-simple-support-tool --manual to read without
+starting a support session. For plain text, try:
+
+  rtd-simple-support-tool --manual | less
+
+### Start with the problem
+
+Slow computer? Open System > Performance and logs > Resources. Look
+at CPU, memory and disk activity together before restarting anything.
+
+Disk full? Use Storage utilization to identify the full filesystem.
+Then compare Home directory usage with Usage by directory. A full
+separate /home is not fixed by deleting files on the root filesystem.
+
+Service down? Filter Manage system services by name. Read Service
+status and recent errors before Start. Check the status again after.
+
+Remote login trouble? Keep your current session open. Check Security
+> Authentication and audit logs, then Fail2Ban and the firewall. Test
+any fix in a second connection before closing the first.
+
+### Running an action
+
+Start rtd-simple-support-tool as your administrative login. It can
+start Byobu and ask for sudo. Check the host in the top bar. Actions
+affect that machine, not necessarily the computer in front of you.
+
+Use Up and Down to move. Right, Tab or Enter moves to the actions;
+Enter opens the highlighted item. Left or Esc goes back. On a narrow
+screen the panes appear one at a time. Q exits the main ncurses menu.
+For the classic interface run rtd-simple-support-tool --dialog.
+
+Space toggles a checklist item. Enter submits the entire checked set.
+Read the defaults first. In a confirmation, select Yes or No before
+Enter. Esc cancels a prompt; it does not undo work already performed.
+In ncurses input fields Ctrl+U clears the entry.
+
+Reports: scroll with arrows or Page Up/Down; use Left/Right for wide
+lines. Enter closes the report. Live views and external programs have
+their own exit keys. Do not treat Ctrl+C as Back during an update.
+
+Read the last messages, not just the exit number. A nonzero status
+usually means a failure or cancellation; a virus detection is a
+special case. Redact host details, keys and account names before
+sharing output. Never put a password into a search or log field.
+
+# System
+
+## System information
+
+Open a report with Enter. Return to this list to compare readings.
+These reports do not clean disks or change hardware settings.
+
+### System summary
+
+Start here for a quick inventory. It uses Neofetch when available,
+otherwise host, uptime and memory reports. The last rows show network
+interfaces and addresses. Check the machine and its active interface.
+
+### Operating system
+
+Read the OS, kernel, architecture and host identity from hostnamectl.
+Use the release name when checking package compatibility.
+
+### Windows product key in firmware
+
+Looks for an OEM Windows key stored in firmware. A missing result
+does not rule out a digital licence. Keep the displayed key private.
+
+### Storage utilization
+
+Find the mount point in the last column. Compare available space and
+Use% for /, /home and other real filesystems. Temporary memory-backed
+and squashfs mounts are omitted.
+
+### Home directory usage
+
+Estimates space used under /home, including other local users' homes.
+Wait for the scan to finish. A large home is a reason to investigate
+with its owner, not permission to remove it.
+
+### Usage by directory
+
+Estimates the size of top-level entries under /. This can be slow
+and may include mounted storage. Hidden entries, access errors and
+unusual file names can make the breakdown incomplete. Compare with
+Storage utilization before acting.
+
+### Temperatures
+
+Accept the lm-sensors installation if needed. Compare each reading
+with the high/critical values reported by that sensor. Some virtual
+machines and boards expose no sensors.
+
+### Processor
+
+Inspect CPU architecture, cores, threads and virtualization flags.
+Inside a VM these describe what the guest can see.
+
+### PCI devices
+
+List controllers and adapters with their bus addresses. Note the
+device model when investigating a missing network or graphics driver.
+
+### USB devices
+
+Check the vendor and product IDs. Unplug and reconnect a non-storage
+device and reopen the report to see which row changed.
+
+### Public IP and location
+
+Queries an external service for the network's visible address and
+approximate location. A VPN or shared gateway can change both. Do
+not use this if the host must not contact external services.
+
+### Local weather
+
+Fetches a text forecast from wttr.in using the apparent network
+location. A gateway or VPN can make the town inaccurate.
+
+### File descriptor limits
+
+Compare the support shell's soft and hard limits with system-wide
+file handles. The open-file listing is an estimate, not the limit
+of a particular service. Check that service's own limits separately.
+
+## Performance and logs
+
+Select a live tool. If it is missing, review the installation offer.
+Use the external monitor's own help and quit keys, usually Q. For
+built-in live logs use Esc in ncurses or Ctrl+C in classic Dialog.
+
+### Activity and load · bashtop
+
+Watch CPU load, memory and busy processes. Compare several refreshes
+to tell a short spike from sustained load.
+
+### Network by application · nethogs
+
+Identify processes currently sending or receiving data. Watch the
+rates while reproducing a slow transfer; idle programs may disappear.
+
+### Resources · glances
+
+Compare CPU, memory, swap, storage activity and processes in one view.
+High disk activity with low CPU can explain a sluggish machine.
+
+### Network traffic · bmon
+
+Select an interface with the arrow keys to inspect traffic rates.
+Use nethogs instead if you need to identify the application.
+
+### Follow kernel messages
+
+Watch new kernel events while reproducing a hardware or driver fault.
+Record the time and device name. Stop following when you have the event.
+
+### Follow system log
+
+Follows /var/log/syslog, then /var/log/messages if available, otherwise
+the system journal. Reproduce the problem once and correlate messages
+by timestamp and service name.
+
+## Manage system services
+
+This browser uses systemd. The runtime state and boot setting are
+different: a running service can be disabled at boot. An unloaded unit
+can still have an installed service file.
+
+### Filter by name
+
+Choose the filter row, or press / in the ncurses browser. Enter part
+of the unit name, such as cups. Matching ignores case. Submit an empty
+filter to see everything. Select a row to open its actions.
+
+### Enter a service name or instance
+
+Type the complete unit name, for example worker@blue.service, when a
+particular instance is not listed. Check Service status before acting.
+
+### Service status
+
+Read the active state, last exit and recent messages. Inactive does
+not always mean broken: a one-shot service can finish successfully.
+
+### Start
+
+Start the chosen unit now. Confirm the full name and check status.
+This does not by itself make the unit start at boot.
+
+### Stop
+
+Stop it now without changing the boot setting. Check dependants first.
+Stopping SSH, networking or a VPN can disconnect your only session.
+
+### Restart
+
+Stop and start the unit. This can interrupt clients and can start an
+inactive service. Check configuration and arrange recovery access
+first; then verify the service and a real client connection.
+
+### Enable at boot
+
+Enable the unit's normal startup links. Use Start separately if it
+must run now. Static units may be activated by other units instead.
+
+### Disable at boot
+
+Remove startup links without stopping the current process. A socket,
+timer or another unit may still activate it.
+
+# Users & groups
+
+These browsers read local account files, not a complete directory
+service. Choose Filter by name or press / in ncurses. Filter by part
+of a name, select a row and inspect it before making a change.
+
+## Browse local users
+
+The list shows each login, numeric user ID (UID) and shell. A service
+account may deliberately have no interactive shell.
+
+### Account details
+
+Check the login, UID, primary group ID, full name, home, shell and
+memberships. Verify the UID as well as the name before deletion.
+
+### Change password
+
+Changes the selected user's password, not necessarily yours. Confirm
+the login and follow the hidden prompts. A password reset does not
+revoke existing SSH keys or end already-open sessions.
+
+### Delete user (keep home)
+
+Removes the local login but keeps the home directory. Check for active
+sessions, scheduled tasks and owned files first. Record the UID and
+back up important data; reusing that UID can expose retained files.
+
+## Browse local groups
+
+Select a local group by name or filter. The number beside it is its
+group ID (GID), not the number of members.
+
+### Group members
+
+Review both explicit members and users whose primary GID is this
+group. A user can appear through the primary GID without a list entry.
+
+### Delete group
+
+Confirm only after checking primary memberships and file permissions.
+The system can refuse to delete a user's primary group. Removing the
+group does not change the numeric GID stored on existing files.
+
+## Create a user
+
+Enter a new login such as alex, not a full name. Confirm to request a
+home directory with the account. Then use Browse local users > Account
+details to check it and Change password if password login is intended.
+Creation alone does not grant administrator access.
+
+## Create a group
+
+Enter a short unused name such as projectteam and confirm. Check it
+in Browse local groups. Creation does not add members; assign them
+separately according to your site's access policy.
+
+# Software
+
+## Search, install or remove packages
+
+This browser uses Zypper or APT. Enter one search term or package
+name at a time, without spaces or command options. Use the Software
+update actions for other supported package managers.
+
+### Search packages
+
+Enter a term such as htop. Compare descriptions and note the exact
+package name. Searching does not install a result.
+
+### Package information
+
+Enter that exact name to review versions, dependencies and purpose.
+A package in the catalog is not necessarily installed.
+
+### Install package
+
+Enter the name and confirm. Read the package manager's transaction
+and answer its questions in the console. Check the exit status.
+
+### Remove package
+
+Review dependent packages before agreeing to removal. Stop if the
+transaction also removes an essential desktop or remote access tool.
+Removal is not a guarantee that all configuration files are erased.
+
+## Choose software updates
+
+Use Space to select Native packages, Snap apps and/or Flatpak apps.
+All three start checked. For example, to update only Flatpak, clear
+Native and Snap before pressing Enter. The selected batch runs in one
+console. Review the results and today's history, which may also show
+earlier updates. Defer a reboot until you have a maintenance window.
+The checklist reopens for another batch; cancel to finish.
+
+Native packages uses the host package manager. Depending on the
+distribution, this selection can also configure additional software
+repositories. Snap apps refreshes installed snaps. Flatpak apps
+updates user and system installations and removes unused dependencies.
+
+## Update all software
+
+Starts all available channels immediately. No checklist is shown.
+Use Choose software updates instead to restrict the batch. On APT
+systems this can include full-upgrade and automatic removal of unused
+packages. Review the impact on production machines before starting.
+
+Answer questions in the live terminal. After completion, Page Up
+reviews earlier output in ncurses; Enter returns. A failed channel
+does not prevent later channels from running. Check each failure
+before retrying. Absent optional stores are skipped.
+
+This updates installed software, not RTD itself. To update RTD, quit
+the tool, run rtd-self-update and reopen Simple Support.
+
+## Install terminal tools
+
+Space toggles each choice. Base tools, Vim and Midnight Commander are
+normally checked. Clear any unwanted defaults before accepting. A
+checked entry requests installation; clearing one does not uninstall
+anything. Package names and availability vary by distribution.
+
+### Base RTD OEM Software (basic admin tools usually needed)
+
+Requests a bundle of monitoring, networking, disk and media utilities,
+including htop, glances, ncdu and ffmpeg. It can also request Wine.
+Choose individual entries instead if you only need one program.
+
+### Alpine email client
+
+Start alpine to set up a terminal mailbox. Have your provider's mail
+server settings ready; installation does not configure the account.
+
+### Vim text editor
+
+Run vim followed by a file name. Press i to edit, Esc then :wq and
+Enter to save and quit, or :q! to discard unsaved changes.
+
+### Finch multi protocol chat
+
+Run finch to add a supported chat account and connect. Check that
+your service still supports the protocol before configuring it.
+
+### Word Grinder word processor
+
+Start wordgrinder to write and edit formatted documents in a terminal.
+Use its menu to save the document or export a copy.
+
+### Spreadsheet Calculator
+
+Run sc to open a terminal spreadsheet. Select a cell to enter a value
+or formula; save the sheet before quitting.
+
+### TPP Presentation Program
+
+Use tpp with a presentation text file to display slides in a terminal.
+Prepare a TPP-format file first; it does not open PowerPoint decks.
+
+### Midnight Commander file manager (Norton Commander)
+
+Run mc for a two-pane file manager. Tab switches panes, F5 copies
+to the other pane and F10 exits. Check both paths before copying.
+
+### Cmus Music Player
+
+Run cmus and add a local music directory to the library. Use :quit
+to leave the player.
+
+### Byobu Terminal Window Manager
+
+Run byobu to start or resume a persistent terminal session. Use the
+same login after reconnecting. See Help > Reconnect over SSH.
+
+### W3M web Browser
+
+Run w3m followed by a URL. Move between links and press Enter to open
+one. Press q to quit. Script-heavy pages may not work.
+
+### LYNX Web Browser (Browse the web directly in the terminal)
+
+Run lynx followed by a URL. Use the arrow keys to follow links and
+return to the previous page. Press q to quit.
+
+### Mega.nz command line tools (Mega-CMD)
+
+Attempts a legacy Ubuntu package download. Check compatibility and
+the download result before use. This entry does not sign you in or
+confirm that a working client was installed.
+
+### Rtorrent torrent download software
+
+Run rtorrent with a torrent you are authorized to transfer. Check
+the download folder and available space before starting.
+
+### Install the OpenVPN client software
+
+Installs the OpenVPN client. Obtain a trusted connection profile
+from your administrator. Installing it alone does not start a VPN.
+
+### Games: Freesweep mine sweep game
+
+Run freesweep and choose a board to play the terminal mines game.
+
+### Games: Bastet Tetris Game
+
+Run bastet for a falling-block puzzle. Select the play option from
+the game's own menu.
+
+## View Ubuntu PPAs
+
+On supported Ubuntu-family systems, inspect repository entries, source
+file names and estimated installed-package counts. This checks legacy
+.list files and cached package lists. A zero count is not proof that
+a repository is unused and newer .sources files may not be listed.
+
+## Remove unused Ubuntu PPAs
+
+Run View Ubuntu PPAs first. Back up /etc/apt/sources.list.d and verify
+the package cache is current. Confirming can remove an entire .list
+file when an entry has zero matches, including a file with other
+repositories. Cancel if any entries share files or are uncertain.
+Afterwards verify that required repositories are still available.
+
+## Remove non-Western fonts
+
+Requests removal of packages on RTD's configured font list. Check
+which languages and documents the user needs before confirming.
+Missing fonts can leave unreadable labels or boxes in place of text.
+Reinstall required font packages if display problems appear.
+
+## Upgrade the operating system
+
+This is a distribution upgrade, not a normal package refresh. Back
+up the machine, verify recovery access and check free space first.
+Confirm only during a maintenance window. Read each distribution
+prompt; repository changes, package replacements and reboot may follow.
+
+Ubuntu can launch the release upgrader. Debian's manual path can
+switch sources to testing; decline it if the host must remain stable.
+SUSE can replace packages across releases. Fedora stages an offline
+upgrade for the selected release and offers a reboot. Verify the OS
+version, network access and important services after the upgrade.
+
+# Security
+
+## Security overview
+
+Start here for a read-only snapshot. Highlight a finding and press
+Enter for guidance. Continue to open the corresponding tool, or Esc
+to return. Use Refresh observations after changes. Merely viewing
+the overview does not install optional security products.
+
+OK means that particular check passed. INFO is context, not a pass.
+REVIEW and ATTENTION need investigation; they do not prove compromise.
+UNKNOWN means there was insufficient evidence. MISSING means an
+optional tool was not found. N/A means the check does not apply.
+
+A cached update count is not a vulnerability scan. A running firewall
+does not guarantee a safe policy. An open encrypted mapping does not
+mean every disk is encrypted. Use the detailed actions below.
+
+## Firewall rules and temporary access
+
+### Review active rules and zones
+
+Inspect UFW status, firewalld zones and native nftables rules where
+available. Match the interface to the zone before granting access.
+Native nftables is inspection-only here.
+
+### Allow temporary access from a trusted source
+
+Enter the client's source IP or a specific network in CIDR notation,
+then the destination port, TCP or UDP, and 15 minutes or One hour.
+For example, to let a support workstation reach a temporary HTTPS
+service, use its actual IP, port 443 and TCP. Check all values before
+confirming. A firewall grant does not start the service.
+
+Exactly one supported manager must be active. UFW puts the tagged
+allowance first, which can override a restriction; a systemd timer
+removes it. Firewalld uses a timeout in the default zone. Check the
+rule again after expiry. Do not rely on a timer if systemd is broken.
+
+## Hardening assessment
+
+Choose a profile for a read-only report. Review the evidence and advice
+for each row. This does not apply a hardening preset.
+
+### Server
+
+Use for general server checks, including access, updates, auditing,
+kernel controls and configuration integrity.
+
+### Desktop workstation
+
+Also review whether a remote login service is needed and whether
+Secure Boot can be confirmed.
+
+### Internet-facing server
+
+Prioritizes root and password SSH access and missing login protection.
+Check recovery access before following any recommendation.
+
+### Virtualization host
+
+Reviews IPv4 forwarding and Secure Boot as well. Check how guests
+reach the network before changing routing or bridge policies.
+
+### Custom policy review
+
+Use Space to include or exclude Firewall, SSH, Updates, Antivirus,
+Fail2Ban, Login and audit, Kernel and access controls, Encryption,
+Accounts and Integrity. Press Enter to produce the filtered report.
+This filters what is shown, not the underlying system settings.
+
+## Antivirus and quarantine
+
+ClamAV may need packages and a first signature download. Review the
+installation request. If signatures are still downloading, wait for
+freshclam to finish before retrying. Scans stay on one filesystem,
+skip symbolic links, virtual system paths and RTD security storage.
+A detection is different from a scanner error or an incomplete scan.
+
+### Scan my Downloads (report only)
+
+Checks the invoking user's Downloads folder. Confirm the displayed
+path. If the folder has a localized name, select it manually instead.
+
+### Scan a directory (report only)
+
+Enter an absolute path, for example /home/alex/Documents. For removable
+media select its actual mounted folder, not the block device. Review
+detections without moving or deleting files.
+
+### Scan root filesystem (report only)
+
+Starts at /. Allow time and expect disk activity. A separate /home or
+data volume needs its own directory scan.
+
+### Engine and signature version
+
+Read the installed ClamAV version and database information. Check this
+before deciding that a scan result is current.
+
+### Update signatures
+
+Confirm network access to the ClamAV mirrors. A running freshclam
+service receives a refresh request; otherwise the updater runs in
+the console. Recheck the database version after the download.
+
+### Scan a directory and move detections
+
+Only use after a report-only review. Enter the absolute path and
+confirm that detected files may be moved. Moving a false positive
+can break an application. Note the batch directory printed at start.
+
+### Review quarantine
+
+Lists batch/file names in private quarantine. Copy the complete
+relative entry, including the scan- prefix and the slash.
+
+### Release for manual review
+
+Enter the listed batch/file and confirm. The file moves into private
+review storage, NOT back to its original location. Verify the file
+independently before deciding whether it belongs on the live system.
+
+## Security updates and advisories
+
+Reads cached distribution information, not a remote test of the host.
+APT shows security-labelled candidates in a simulated upgrade. DNF
+shows cached vendor advisories and details. Zypper lists needed
+security patches. Check the support date and reboot marker if shown.
+
+No matches can mean stale metadata, held packages or missing sources.
+Check vendor support and repository freshness. Use Software > Choose
+software updates for maintenance, then run this report again.
+
+## SSH access policy
+
+Keep a working administrator session open and arrange console access.
+Verify a second non-root login with a key and sudo BEFORE testing a
+restriction. An active systemd OpenSSH service and drop-in support
+are required. Never close your only session just to test a change.
+
+### Review effective global settings
+
+Inspect global sshd settings, available RTD restrictions and login
+methods. Conditional Match rules may differ for a particular user.
+
+### Disallow root login
+
+Prevents direct SSH login as root. Verify an alternative administrator
+account can log in and elevate privileges before starting the trial.
+
+### Require public keys
+
+Requires public keys and disables password and keyboard-interactive
+login. This can conflict with multi-factor authentication.
+Do not use it to replace a required authentication chain.
+
+### Limit authentication attempts to four
+
+Restricts attempts per connection. Clients offering many agent keys
+can run out of attempts before offering the right key. Test with the
+actual client and key you intend to use.
+
+### Keep or undo an SSH trial
+
+RTD arms a three-minute rollback, validates the new drop-in and
+reloads SSH. Open a NEW connection and test sudo while the prompt
+is open. Choose Yes only after both work. No or Esc requests immediate
+undo. If disconnected, wait for rollback and reconnect.
+
+If access does not return, use recovery access. Check Scheduled
+security checks and the service journal. RTD does not overwrite an
+existing policy or automatically remove a trial file edited by hand.
+
+## Local privileges
+
+Review UID 0 accounts, interactive login shells and explicit members
+of administrative groups. Investigate unexpected entries with Users
+& groups > Browse local users. This is not a complete list of sudo
+rights, directory accounts or access inherited from other policies.
+
+## Authentication and audit logs
+
+### SSH logins and failures · 24 h
+
+Compare accepted and failed logins with expected times and sources.
+Only the latest 5,000 SSH journal records in the last day are examined.
+Failure counts are log entries, not necessarily distinct attempts.
+
+### Current sessions
+
+Shows logged-in users and terminals. Check who is working before a
+restart. A disconnected Byobu task may still be running.
+
+### Recent audit records
+
+Displays up to 100 audit records from the journal. Check the time
+and operation. An empty view may mean auditing is not configured.
+
+### Follow SSH authentication log
+
+Watch events live while a second client tries to connect. Esc stops
+the ncurses viewer; Ctrl+C stops the classic live command.
+
+## Fail2Ban management
+
+If the client is missing, review the package installation offer.
+A jail is a set of log-matching and blocking rules for a service.
+
+### Status and active jails
+
+Check whether the service responds and note the exact jail names.
+An installed package alone does not mean a jail is protecting SSH.
+
+### Jail and banned addresses
+
+Enter a listed jail name, such as sshd. Compare the blocked addresses
+with the trusted client's actual source address.
+
+### Unban a trusted address
+
+Enter the jail and one verified IP address. Confirm the removal and
+check the status again. Fix the client's login problem first or it
+may be banned again. This does not create a permanent exception.
+
+### Enable and start the service
+
+Review existing jail configuration and ensure recovery access first.
+Confirm to start Fail2Ban now and enable it at boot. Reopen Status
+and active jails to verify which protections actually started.
+
+## Configuration integrity
+
+### Compare with saved baseline
+
+Lists tracked files added, removed or changed since approval. Checks
+include selected account, SSH, sudo, PAM, kernel and firewall files.
+Regular files are compared by content hash, owner, group and mode;
+links by target and metadata. Check expected changes against recent
+maintenance before trusting them.
+
+### Accept current configuration as baseline
+
+Use only on a known-good machine. Confirmation replaces the previous
+reference. This is not a backup and cannot restore a file. If you
+suspect an incident, preserve the old baseline and evidence instead.
+
+## Disk encryption status
+
+Follow the storage tree from each mount point through its parent
+devices. Look for crypt mappings and crypto_LUKS containers. Check
+/, /home and swap separately. This report does not change any key.
+
+## Scheduled security checks
+
+### Show scheduled jobs
+
+Shows RTD systemd timers, including pending automatic reversions.
+Compare the next and last run. A timer entry does not prove that the
+last job succeeded; check the matching service journal if unsure.
+
+### Last automatic assessment
+
+Reads the most recent saved assessment, not a fresh check. Verify
+its date. Use Security overview for a current snapshot.
+
+### Last automatic antivirus log
+
+Reads the latest scheduled scan of /home. Look for detections and
+incomplete scans. No log can mean the first run has not happened yet.
+
+### Schedule or remove security assessment
+
+Choose Daily or Weekly for a recurring local report, or Remove timer
+to stop future runs. These are root systemd jobs with a private copy
+of the worker. Remove and recreate the timer to change the frequency
+or pick up a newer worker. Removal leaves the last report in place.
+
+### Schedule or remove /home antivirus scan
+
+Choose Daily, Weekly or Remove timer. Scans report only; they never
+quarantine files. Ensure ClamAV and its database are ready. Keep
+signatures up to date separately. Review the last log after a run.
+
+## Export security report
+
+Pick a hardening profile, then Plain text for reading, JSON for
+processing or HTML for a browser. Confirm to save a private file in
+/var/lib/rtd-support-security/reports. Note the printed filename.
+The summary omits names, addresses, raw logs and rule text. Review
+it before sharing. RTD does not automatically send it anywhere.
+
+## Security change history
+
+Read the local record of changes logged by the security worker,
+including trial, rollback, schedule and baseline events. Compare
+timestamps with system logs. It is not a record of every command
+run by administrators or a tamper-proof audit trail.
+
+## Change my password
+
+Starts passwd for the invoking login, or root if run directly as root.
+Check the account named in the prompt. Enter the requested passwords
+without expecting visible characters. This does not change a disk key.
+
+## Check a password for breaches
+
+Enter a proposed password in the hidden field. The tool sends the
+first five characters of its SHA-1 hash to Pwned Passwords over HTTPS
+and compares returned suffixes locally. A match means choose another
+password. Zero matches is not proof of strength. An unavailable service
+is not a clean result. This check does not set the password.
+
+## Change disk encryption passphrase
+
+Select the exact LUKS device identified in Disk encryption status.
+Verify your recovery key and backup first. Confirm the device, then
+follow cryptsetup's existing and new passphrase prompts. Do not reboot
+until you have verified a working unlock method. This changes disk
+access, not your Linux login password.
+
+# VMs & media
+
+## Manage virtual machines
+
+Opens the RTD VM Tool on the current host. Check that the host has
+KVM/libvirt, adequate storage, memory and the intended network. A
+template is a reusable guest image; deployment creates a new VM from
+one. Exit the VM menu to return to Simple Support.
+
+### Deploy Server VM's
+
+Select a prepared server template. Review any post-clone automation
+options before enabling them. Give the clone a unique identity and
+check the resulting VM name and state in libvirt.
+
+### Deploy Virtual Desktop VM's
+
+Select a prepared desktop template and follow the clone prompts.
+Check the new guest's network and first login before handing it over.
+If no matching template is listed, create and finish one first.
+
+### Create VM Templates
+
+Choose Create Server VM Templates or Create Virtual Desktop VM
+Templates. Select the operating system and role, review the proposed
+resources and installation settings, then follow progress in the
+guest console. Do not clone a guest still installing. Finish any
+manual resealing requested by the builder before making clones.
+
+### Create Server VM Templates
+
+Select one role. Test on an isolated network, particularly for DHCP.
+Check the installed services before putting a clone into production.
+
+Ubuntu Server: start with a general-purpose server installation.
+
+Ubuntu LAMP Server: prepare a web server with a database and PHP.
+
+Ubuntu Postfix Server: prepare a mail server. Check relay policy
+before accepting traffic.
+
+Ubuntu Bind9 Server: prepare DNS service. Verify the intended zones.
+
+Ubuntu DHCP Server: provide network leases. Do not start it on a
+network already served by a different DHCP server.
+
+Ubuntu Samba Server: prepare file sharing. Check share permissions.
+
+Ubuntu Print Server and Debian Print Server: choose the distribution,
+then configure and test a printer in the resulting guest.
+
+Ubuntu Graphical Server: add a lightweight Xubuntu desktop.
+
+Ubuntu Docker Server: prepare a host for containers.
+
+Debian Minimal Server: create a small server with SSH access.
+
+Minecraft Server: use the Ubuntu VM preset. This differs from the
+Debian role under Create server installation media.
+
+Fedora Minimal Server: start with a small Fedora server.
+
+Fedora Ansible Server: start the network-server preset. Verify the
+automation packages and inventory before using the guest.
+
+### Create Virtual Desktop VM Templates
+
+Pick a distribution and desktop. Confirm the resources and media
+when prompted. For choices marked "reseal manually", finish setup,
+prepare the guest for cloning and power it off before deployment.
+
+Ubuntu Standard Desktop uses GNOME. Ubuntu KDE Desktop uses Plasma.
+Ubuntu Xubuntu Desktop and Ubuntu Lubuntu Desktop are lighter options.
+Ubuntu Mate Desktop and Ubuntu Cinnamon Desktop use traditional panels.
+
+Debian Default Desktop uses GNOME. Debian Cinnamon Desktop and Debian
+Plasma Desktop select the named environment. Debian Light Weight
+Desktop uses LXDE for smaller guests.
+
+Fedora Workstation VDI is the standard workstation. Fedora Plasma
+(KDE) VDI, Fedora Mate Desktop VDI, Fedora Cinnamon Desktop VDI and
+Fedora Budgie Desktop VDI offer different desktop layouts. Fedora i3
+Desktop VDI and Fedora Sway Desktop VDI use tiling window managers.
+
+SUSE Default (KDE) VDI, SUSE Gnome VDI, SUSE XFCE VDI, SUSE LXDE
+VDI, SUSE Mate VDI and SUSE Cinnamon VDI use the Tumbleweed builder.
+Choose XFCE or LXDE for a lightweight desktop.
+
+Windows 10 VDI and Windows 11 VDI require matching Windows media
+and appropriate licensing. Zorin VDI selects the Core edition. Kali
+Security Suite VDI uses the standard workstation preset. RedHat
+Enterprise Linux VDI requests the workstation environment.
+
+### Start / Stop VM's
+
+Select a non-template VM. Confirm Start for an off guest or Stop
+for a running guest. The tool requests graceful shutdown first. If
+it offers Force Stop after 45 seconds, prefer waiting unless losing
+unsaved data is acceptable. Force Stop is like cutting the power.
+
+### Tool Settings
+
+Manage VM T-Shirt sizes and defaults sets CPU, memory and disk sizes
+for future builds. Manage VM Unattended install preferences sets
+defaults such as account, locale, keyboard and time zone. The Ubuntu
+version prompt setting controls whether to ask which release to use.
+These settings do not resize an existing guest.
+
+### Maintenance
+
+Dry run: list unused QCOW images previews disk candidates. Remove
+unused QCOW images can delete them. Dry run: list virtual floppy
+images and Remove virtual floppy images provide the equivalent pair
+for floppy files. Run the matching preview first. Verify backing
+chains, other libvirt connections and backups independently. Do not
+remove an image unless you know it is disposable and not in use.
+
+Add GNOME Boxes integration makes the system libvirt connection
+available in Boxes. Remove GNOME Boxes integration undoes that
+connection setup; it is not a guest deletion operation.
+
+### About this tool
+
+Shows the VM Tool's purpose and usage. Close it to resume the VM menu.
+
+## Create server installation media
+
+Builds an unattended installation ISO, not a running VM. Check space
+for downloads and the build workspace. Review all account, network and
+disk defaults. The resulting media may contain credentials and can
+automatically repartition a target disk when booted. Protect the file
+and test on an empty, disposable target first.
+
+### Ubuntu Server
+
+Choose this for an Ubuntu server with OpenSSH. Check the requested
+login settings and verify remote access after installation.
+
+### Ubuntu graphical server
+
+Requests an Ubuntu server with a lightweight Xubuntu environment.
+Choose it when local graphical administration is needed.
+
+### Debian graphical server
+
+Builds Debian server media with OpenSSH and an LXDE desktop.
+
+### Debian minimal server
+
+Requests an OpenSSH server without a desktop selection. Choose it
+for a small headless host.
+
+### Minecraft server
+
+Uses the Debian Minecraft server media role. This is distinct from
+the Ubuntu VM template. Check the game's own licence and configuration
+before starting any server.
+
+## Create desktop installation media
+
+Pick a desktop and review the unattended settings before building.
+As with server media, protect the ISO and check the target disk
+before booting. Building an ISO does not upgrade the current desktop.
+
+### Ubuntu Desktop
+
+Requests the standard Ubuntu desktop. Review the release choice and
+install preferences when prompted.
+
+### Debian Desktop
+
+Builds the default GNOME desktop variant. Choose this for the
+standard Debian graphical environment.
+
+### Debian Cinnamon
+
+Requests Debian with Cinnamon for a traditional panel and menu.
+
+### Debian Plasma
+
+Requests Debian with the KDE Plasma desktop and its customization
+tools. This does not select the default GNOME task.
+
+### Zorin OS Core
+
+Builds the Core edition of Zorin OS. Check the expected release and
+download location before beginning.
+
+### Windows 11
+
+Uses the Windows 11 media builder. Provide the required Windows ISO,
+review the unattended setup details and verify the resulting image
+on a compatible test machine.
+
+### After building an ISO
+
+Where offered, choose Just show me the location of the new ISO file
+to note its path. Test the new ISO in QEMU boots a test guest and
+needs local virtualization resources. Create bootable USB Media can
+overwrite the destination disk. Verify the device and capacity and
+back up its contents first. Add ISO to my Ventoy media copies it to
+an existing Ventoy volume; check the selected volume and free space.
+
+# Help
+
+## User manual
+
+Opens this guide without executing a maintenance action. In ncurses
+press C for the topic list, / to search, n for next and N for
+previous. On the main screen ? or F1 opens help for the highlighted
+category or action. In Dialog choose a chapter or Full manual.
+An offline copy is stored beside the launcher in doc/manual.txt.
+
+## Reconnect over SSH
+
+Displays recovery instructions. Reconnect as the same user to the
+same machine and run byobu. Select RTD Simple Server Support Tools,
+or its (Dialog) session if that was the interface you started.
+With Byobu's tmux backend you can also rerun the same launch command.
+If you started inside an existing tmux or Screen session, reattach
+to that session instead.
+
+Check the running task before starting another copy. A disconnected
+window does not mean a package operation has stopped. If the session
+ended, check the last report and system logs before retrying.
+
+## About Simple Support
+
+Shows the Simple Support version, purpose and startup options. Use
+this to check which version the current session is running. After
+rtd-self-update, quit the old menu and reopen it to load new code.

@@ -60,6 +60,44 @@ show_main_menu
         self.screen("CATEGORIES", "Enter")
         self.screen("TEST FINISHED", "q")
 
+    def test_help_manual_navigation_search_and_return(self):
+        self.start('rtd_support_select_ui ""\nshow_main_menu')
+        self.screen("CATEGORIES")
+        self.screen("RTD Simple Support manual", "End", "Right", "Enter")
+        self.screen("Manual contents", "c")
+        self.screen("System summary", "Down", "Down", "Enter")
+        self.screen("Find in manual", "/")
+        self.screen("No matches:", "missingterm123", "Enter")
+        self.screen("Find in manual", "/")
+        self.screen("· firewall", "firewall", "Enter")
+        self.screen("Firewall rules and temporary access", "n")
+        self.tmux("resize-window", "-x", "44", "-y", "16")
+        self.screen("C Index")
+        self.screen("· firewall", "N")
+        self.screen("About Simple Support", "End")
+        self.screen("Find your way", "Home")
+        self.screen("Reconnect over SSH", "q")
+        self.screen("TEST FINISHED", "q")
+
+    def test_context_manual_keeps_current_selection_and_runs_no_action(self):
+        self.start('rtd_support_select_ui ""\nrtd_support_dispatch() { echo UNEXPECTED; exit 90; }\nshow_main_menu')
+        self.screen("CATEGORIES")
+        self.screen("Remove unused Ubuntu PPAs", "Down", "Down", "Right", "Down", "Down", "Down", "Down", "Down", "?")
+        view = self.screen("Back up /etc/apt/sources.list.d")
+        self.assertIn("User manual", view)
+        self.screen("CATEGORIES", "Escape")
+        self.screen("Back up /etc/apt/sources.list.d", "F1")
+        self.screen("CATEGORIES", "q")
+        self.screen("TEST FINISHED", "q")
+
+    @unittest.skipUnless(shutil.which("dialog"), "requires dialog")
+    def test_classic_manual_works_without_python_or_elevation(self):
+        self.start('python3() { exit 99; }\nsudo() { exit 99; }\nrtd_support_main --manual --dialog')
+        self.screen("Full manual")
+        self.screen("Security overview", "Down", "Down", "Down", "Down", "Down", "Enter")
+        self.screen("Full manual", "Enter")
+        self.screen("TEST FINISHED", "Escape", "Escape")
+
     def test_streams_and_native_tty_preserve_status_and_echo(self):
         self.start(r'''
 rtd_support_select_ui ""
