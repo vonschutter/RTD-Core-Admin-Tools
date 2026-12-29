@@ -1,4 +1,5 @@
 """Isolated Git/installer contract. Run with the three candidate checkouts as siblings."""
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -6,6 +7,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+import zipfile
 import xml.etree.ElementTree as ET
 
 from test_oem_themes import library_function
@@ -67,8 +69,14 @@ class AppFolderTests(unittest.TestCase):
                               'Comment=Create and manage your GNOME appearance\n'
                               'Exec="/opt/rtd/modules/Theme-Studio/rtd-theme-studio"\n'
                               'Icon=preferences-desktop-theme\nTerminal=false\nCategories=Settings;DesktopSettings;\n')
+            library = Path(work) / "core/_rtd_library"
+            library.parent.mkdir()
+            shutil.copy(CORE / "core/_rtd_library", library)
+            legacy = Path(work) / "modules/test/rtd-theme-studio.desktop.legacy"
+            legacy.parent.mkdir(parents=True)
+            legacy.write_text(studio.read_text().replace('/opt/rtd/modules/Theme-Studio/rtd-theme-studio', '@EXEC@'))
             for _ in range(2):
-                subprocess.run(["python3", "-I", CORE / "core/rtd-app-folder.py"],
+                subprocess.run(["bash", library, "--app-folder"],
                                env=env, check=True)
             self.assertIn("Categories=X-RTD;", studio.read_text())
             self.assertEqual(settings("get", grid, "folder-children"),
@@ -102,6 +110,8 @@ class SplitInstallTests(unittest.TestCase):
             if source:
                 if key == "core":
                     shutil.copytree(source / "core", repo / "core", ignore=shutil.ignore_patterns("tests"))
+                else:
+                    shutil.copy(source / "install.json", repo)
                 for descriptor in source.glob("modules/*/*tools.json"):
                     directory = repo / descriptor.parent.relative_to(source)
                     directory.mkdir(parents=True, exist_ok=True)
@@ -116,7 +126,18 @@ class SplitInstallTests(unittest.TestCase):
                     pictures.mkdir()
                     (pictures / "Red & gold.jpg").write_bytes(b"fixture")
                     (pictures / "New night.png").write_bytes(b"fixture")
-                    for path in ("plus-themes.sh", "modules/Theme-Studio/packs.json",
+                    module = repo / "modules/Theme-Studio"
+                    (module / "Media_files").mkdir()
+                    icon = repo / "icon/Sample.7z"
+                    icon.parent.mkdir()
+                    # A tiny auto-detected archive, not the multi-gigabyte extracted collection.
+                    with zipfile.ZipFile(icon, "w") as archive:
+                        archive.writestr("Sample/Example/index.theme", "[Icon Theme]\nName=Example\n")
+                    packs = json.loads((source / "modules/Theme-Studio/packs.json").read_text())
+                    packs["archives"] = {"icon/Sample.7z": hashlib.sha256(icon.read_bytes()).hexdigest()}
+                    (module / "packs.json").write_text(json.dumps(packs))
+                    for path in ("plus-themes.sh", "install_themes.py", "modules/Theme-Studio/Media_files/rtd-theme-studio.svg",
+                                 "modules/Theme-Studio/rtd-theme-studio.desktop.legacy",
                                  "modules/Theme-Studio/terminal_fonts.json", "modules/Theme-Studio/catalog.json"):
                         shutil.copy(source / path, repo / path)
                     for helper in (source / "modules/Theme-Studio").glob("*.py"):
@@ -139,7 +160,8 @@ class SplitInstallTests(unittest.TestCase):
         (self.root / "etc/os-release").write_text('ID="opensuse-tumbleweed"\n')
         self.install("--profile", "vdi")
         for entry in self.apps.glob("rtd-*.desktop"):
-            self.assertIn("Categories=X-RTD;System;", entry.read_text())
+            category = "Settings;DesktopSettings;" if entry.name == "rtd-theme-studio.desktop" else "System;"
+            self.assertIn("Categories=X-RTD;" + category, entry.read_text())
         env = dict(os.environ, HOME=str(self.work), XDG_CONFIG_HOME=str(self.work),
                    XDG_CURRENT_DESKTOP="GNOME", GSETTINGS_BACKEND="keyfile")
         if "org.gnome.desktop.app-folders" not in subprocess.check_output(
@@ -151,7 +173,7 @@ class SplitInstallTests(unittest.TestCase):
         settings("set", "excluded-apps", "['rtd-script-menu.desktop']")
         settings("set", "apps", "['my.desktop', 'rtd-oem-bundle-manager-legacy.desktop']")
         for _ in range(2):
-            subprocess.run(["python3", "-I", self.live / "core/rtd-app-folder.py"], check=True, env=env)
+            subprocess.run(["bash", self.live / "core/_rtd_library", "--app-folder"], check=True, env=env)
         apps = settings("get", "apps")
         self.assertIn("my.desktop", apps)
         self.assertIn("rtd-theme-studio.desktop", apps)
@@ -201,7 +223,18 @@ class SplitInstallTests(unittest.TestCase):
         self.install("--components", "themes")
         xml = self.root / "usr/share/gnome-background-properties/rtd-themes.xml"
         link = self.root / "usr/share/backgrounds/RTD"
+        icons = self.root / "usr/share/icons/Example"
+        plasma = self.root / "usr/share/wallpapers/Red & gold.jpg"
+        self.assertTrue((icons / "index.theme").is_file())
+        self.assertTrue(plasma.samefile(link / plasma.name))
         self.assertTrue(link.samefile(self.live / "themes/wallpaper"))
+        for path in ("core/software/build.py", "core/sync-module-bootstraps.py", "core/generate-repository-index.py",
+                     "core/rtd-app-folder.py", "themes/install_themes.py", "AGENTS.md"):
+            self.assertFalse((self.live / path).exists(), path)
+        xml.unlink()
+        subprocess.run(["python3", "-I", self.live / "core/rtd_install.py", "--root", self.root,
+                        "--register"], check=True)
+        self.assertTrue(xml.exists())
         for _ in range(2):
             pictures = [Path(item.text) for item in ET.parse(xml).iter("filename")]
             self.assertEqual(len(pictures), 2)
@@ -209,10 +242,52 @@ class SplitInstallTests(unittest.TestCase):
             self.assertIn(link.resolve() / "Red & gold.jpg", pictures)
             self.install("--update")
         self.install("--components", "core")
-        self.assertFalse(xml.exists() or link.is_symlink())
+        self.assertFalse(xml.exists() or link.is_symlink() or icons.is_symlink() or plasma.is_symlink())
+        self.assertFalse((self.live / "theme-assets").exists())
         self.install("--rollback")
-        self.assertTrue(xml.is_file() and link.is_dir())
+        self.assertTrue(xml.is_file() and link.is_dir() and icons.is_dir() and plasma.is_file())
         self.assertEqual(len(ET.parse(xml).getroot()), 2)
+
+    def test_unmodified_older_managed_assets_migrate_but_local_edits_survive(self):
+        self.install("--components", "themes")
+        receipt = self.live / ".rtd-install.json"
+        previous = json.loads(receipt.read_text())
+        previous.pop("trees")
+        previous.pop("registrations")
+        receipt.write_text(json.dumps(previous))
+        self.install("--update")
+        icon = self.live / "theme-assets/icons/Example/index.theme"
+        icon.write_text("custom")
+        self.install("--update", success=False)
+        self.assertEqual(icon.read_text(), "custom")
+        self.install("--repair")
+        self.assertIn("[Icon Theme]", icon.read_text())
+        self.install("--rollback")
+        self.assertEqual(icon.read_text(), "custom")
+
+    def test_component_failure_is_pre_activation_and_does_not_change_selection(self):
+        self.install("--components", "desktop")
+        receipt = self.live / ".rtd-install.json"
+        previous = receipt.read_bytes()
+        themes = self.work / THEMES.name
+        (themes / "install_themes.py").write_text("raise SystemExit(19)\n")
+        git(themes, "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+            "commit", "-qam", "broken installer")
+        self.install("--profile", "vdi", success=False)
+        self.assertEqual(receipt.read_bytes(), previous)
+        self.assertFalse((self.live / "theme-assets").exists())
+        self.assertFalse(list(self.live.parent.glob(".rtd-build-*")))
+
+    def test_desktop_manifest_owns_validation_without_an_imperative_installer(self):
+        desktop = self.work / DESKTOP.name
+        manifest = desktop / "install.json"
+        spec = json.loads(manifest.read_text())
+        spec["required"].append("missing-desktop-resource")
+        manifest.write_text(json.dumps(spec))
+        git(desktop, "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+            "commit", "-qam", "missing desktop resource")
+        self.install("--components", "desktop", success=False)
+        self.assertFalse(self.live.exists())
 
     def test_unrelated_gnome_catalog_is_never_replaced(self):
         xml = self.root / "usr/share/gnome-background-properties/rtd-themes.xml"
@@ -329,9 +404,11 @@ class SplitInstallTests(unittest.TestCase):
         self.assertEqual(ET.parse(menu).findtext("Menu/Include/Category"), "X-RTD")
         self.assertIn("Name=RTD", folder.read_text())
         self.assertIn("OnlyShowIn=GNOME;", login.read_text())
+        self.assertIn('core/_rtd_library" --app-folder', login.read_text())
         for entry in self.apps.glob("*.desktop"):
+            category = "Settings;DesktopSettings;" if entry.name == "rtd-theme-studio.desktop" else ""
             self.assertEqual([line for line in entry.read_text().splitlines()
-                              if line.startswith("Categories=")], ["Categories=X-RTD;"])
+                              if line.startswith("Categories=")], ["Categories=X-RTD;" + category])
         looks = subprocess.check_output([self.bin / "rtd-theme-studio", "list", "os"], text=True)
         self.assertIn("classic-light", looks)
         self.assertEqual(looks, subprocess.check_output(

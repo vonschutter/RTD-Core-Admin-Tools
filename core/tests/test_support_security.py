@@ -13,7 +13,7 @@ from unittest.mock import patch
 
 CORE = Path(__file__).resolve().parents[1]
 SCRIPT = CORE.parent / 'modules/simple-support-tool.mod/rtd-simple-support-tool'
-SPEC = importlib.util.spec_from_file_location('security', CORE / 'rtd_support_security.py')
+SPEC = importlib.util.spec_from_file_location('security', SCRIPT.parent / 'rtd_support_security.py')
 security = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(security)
 

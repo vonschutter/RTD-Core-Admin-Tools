@@ -1,5 +1,12 @@
 #!/usr/bin/env bash
-# RTD custom recipe implementations. Not an entry point.
+#::                    RTD CUSTOM RECIPE HANDLERS // Linux
+#:: Author(s):    Vonschutter and the RTD team
+#:: Version:      1.00
+#:: Purpose:      Supply reviewed actions that cannot be expressed as package lists.
+#:: Value:        One implementation for software menus and automated OEM workflows.
+#:: Usage:        Authoring source only. Rebuild and review both generated outputs.
+#:: Examples:     python3 core/software/build.py --check
+#:: Dependencies: _rtd_library at runtime; Python and PyYAML for the compiler.
 #
 # Only put operations that cannot be described as package lists here: vendor
 # setup, user-session work, conditional installs and explicit one-way actions.
@@ -533,13 +540,14 @@ recipe:_OEM:_Themes_and_Tweaks () {
         fi
 
         # Install the wanted shell extensions that can be found in the distributions repository
-        #   615:    appindicator        307:    dash-to-dock
-        #   517:    caffeine        1160:   dash-to-panel
+        #   615:    appindicator
+        #   517:    caffeine
         #   1319:   gsconnect       8:  Places Status Indicator
         #   6:  application-menu    3628:   ArcMenu
-        #   19:     user-themes     97:     Coverflow Alt-Tab
+        #   97:     Coverflow Alt-Tab
         #   7:  removable-drive-menu    1852:   GameMode
-        software::add_gnome_extensions 615 517 1319 6 19 7 1852 97 3628 8 307 1160
+        # Theme Studio owns the layout extensions. Only add the other OEM choices.
+        software::add_gnome_extensions 615 517 1319 6 7 1852 97 3628 8
         [[ -f "${_THEME_DIR}/plus-themes.sh" ]] || oem::deploy_themes || return 1
         bash "${_THEME_DIR}/plus-themes.sh" </dev/null || {
             write_error "There was a problem installing themes."

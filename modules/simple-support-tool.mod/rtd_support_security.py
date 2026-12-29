@@ -1,7 +1,10 @@
 """Local security posture and guarded maintenance for RTD Simple Support.
 
 Reports use existing local data. Only explicitly selected actions write state.
-The same standard-library worker runs unattended checks under systemd.
+The same Python 3 standard-library worker runs unattended checks under systemd.
+Use rtd-simple-support-tool → Security for interactive checks. For example,
+python3 -I rtd_support_security.py dashboard reports local status without
+applying changes. Use the menu for privileged actions and confirmation.
 """
 import contextlib
 from collections import Counter

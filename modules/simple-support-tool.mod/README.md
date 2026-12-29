@@ -64,7 +64,7 @@ The exact operations available depend on the installed RTD library and tools on 
 - Byobu for reconnectable sessions. An existing tmux or Screen session is reused.
 - Python 3 with the standard `curses` module for the default interface, or
   `dialog` for the classic interface. The security dashboard and its related actions
-  use the [Core security worker](../../core/rtd_support_security.py) and Python 3 in
+  use the [module security worker](rtd_support_security.py) and Python 3 in
   **both** modes. No Python packages need to be installed with pip.
 - Administrator authorization for tasks that change the system.
 - Network access for operations that query remote services or download packages.

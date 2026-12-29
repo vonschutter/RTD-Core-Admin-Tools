@@ -8,14 +8,17 @@
 ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
 ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::// Linux //:::::::
 ::  Author(s):    SLS, KLS, NB.  Buffalo Center, IA & Avarua, Cook Islands
-::  Version:      2.62
+::  Version:      2.69
 ::
 ::
 ::  Purpose:    To collect and enable the use of code snippets in other scripts.
 ::              To document these thoroughly so that they may be useful for learning BASH.
 ::  Usage:      call this file using the "source" statement in bash.
 ::
-::  Requires:   Linux and Bash 4.4 or newer.
+::  Value:      One implementation for system operations across RTD components.
+::  Examples:   source /opt/rtd/core/_rtd_library ""
+::              bash /opt/rtd/core/_rtd_library --app-folder (GNOME user, no sudo)
+::  Dependencies: Linux, Bash 4.4+, adjacent .info files; gsettings for GNOME.
 ::
 ::  This script is shared in the hopes that
 ::  someone will find it useful.
@@ -271,7 +274,7 @@ network:
 oem:
 137  oem::check_boot_splash_screen_enable                        ;           OEM function to enable splash screen on boot if desktop is indicated in
 138  oem::create_single_launcher                                 ;           Function to create a single .desktop file for an application.
-139  oem::deploy_themes                                          ;           Downloads and deploys themes from GitHub.
+139  oem::deploy_themes                                          ;           Add Themes through Setup without dropping other components.
 140  oem::distro_release_upgrade                                 ;           Attempts an OS release upgrade on Ubuntu, Pop!_OS, Debian, SUSE, or Fedora.
 141  oem::register_all_tools                                     ;           Register public module tools and remove legacy links to internal core scripts.
 142  oem::register_wallpapers_for_gnome                          ;           Validate the input directory.
@@ -10952,6 +10955,114 @@ EOF
 }
 
 
+rtd_login::system_greeting() (
+    # Description: Choose the distribution's MOTD mechanism without altering caller state.
+    (( EUID == 0 )) || { echo "Use sudo for --system." >&2; return 1; }
+    local family=static
+    source /etc/os-release || return 1
+    case " ${ID:-} ${ID_LIKE:-} " in
+        *" debian "*|*" ubuntu "*) family=debian ;;
+    esac
+    rtd_login::install_motd "" "${1:-/opt/rtd/config/kens_quotes.txt}" "$family"
+)
+
+rtd_login::greeting() {
+    # Never evaluate quote text as shell input. Skip blank lines in _branding.info.
+    cat <<GREETING
+if [ -r "$1" ]; then
+    awk 'BEGIN { srand() } NF { if (rand() * ++n < 1) line = \$0 } END { if (n) print line }' "$1"
+fi
+GREETING
+}
+
+rtd_login::install_motd() (
+    set -euo pipefail
+    local root=$1 quotes=$2 family=$3 target mode tmp path
+    [[ $quotes =~ ^/opt/[a-zA-Z0-9_-]+/config/kens_quotes\.txt$ ]] || return 1
+    if [[ ! -s $root$quotes ]]; then
+        echo "No quotes yet: $quotes. The greeting will stay silent until populated." >&2
+    fi
+    if [[ $family == debian && -d $root/etc/update-motd.d ]]; then
+        target=$root/etc/update-motd.d/55-rtd-wisdom
+        mode=0755
+    else
+        target=$root/etc/profile.d/55-rtd-wisdom.sh
+        mode=0644
+    fi
+    mkdir -p -- "${target%/*}"
+    if [[ -L $target ]] || { [[ -e $target ]] && ! grep -Fxq \
+        -e '# RTD login greeting' -e '# Displays a random quote from the specified file.' "$target"; }; then
+        echo "Not replacing an unrecognized login file: $target" >&2
+        return 1
+    fi
+    tmp=$(mktemp "${target%/*}/.rtd-login.XXXXXXXX")
+    trap 'rm -f -- "$tmp"' EXIT
+    if [[ $mode == 0755 ]]; then
+        {
+            echo '#!/bin/sh'
+            echo '# RTD login greeting'
+            rtd_login::greeting "$quotes"
+        } > "$tmp"
+    else
+        cat > "$tmp" <<'PROFILE'
+# RTD login greeting
+# Sourced by the login shell. Keep scp, remote commands and subshells quiet.
+case $- in
+    *i*) if [ -t 1 ] && [ -z "${RTD_GREETING_SHOWN:-}" ] && [ ! -e "$HOME/.hushlogin" ]; then
+        export RTD_GREETING_SHOWN=1
+PROFILE
+        if command -v neofetch >/dev/null; then
+            echo '        if command -v neofetch >/dev/null; then neofetch || :; fi' >> "$tmp"
+        fi
+        rtd_login::greeting "$quotes" | sed 's/^/        /' >> "$tmp"
+        printf '    fi ;;\nesac\n' >> "$tmp"
+    fi
+    chmod "$mode" "$tmp"
+    mv -fT -- "$tmp" "$target"
+    if [[ $mode == 0755 ]] && command -v neofetch >/dev/null; then
+        path=$root/etc/update-motd.d/50-rtd-neofetch
+        if [[ ! -e $path && ! -L $path ]]; then
+            printf '#!/bin/sh\nif command -v neofetch >/dev/null; then neofetch; fi\n' > "$path"
+            chmod 0755 "$path"
+        fi
+    fi
+    # Retire only the old RTD generators, not administrator messages or links.
+    path=$root/etc/motd.d/55-rtd-wisdom
+    if [[ -f $path && ! -L $path ]] &&
+        grep -Fxq '# Displays a random quote from the specified file.' "$path" &&
+        grep -Fxq "readonly QuoteFile=\"$quotes\"" "$path"; then
+        rm -- "$path"
+    fi
+    path=$root/etc/motd.d/50-rtd-neofetch
+    if [[ -f $path && ! -L $path && $(cat "$path") == $'#!/bin/bash\nneofetch' ]]; then
+        rm -- "$path"
+    fi
+    echo "Installed $target"
+)
+
+rtd_login::configure_xhost() {
+    # Only migrate exact legacy RTD lines. Do not grant X access during SSH
+    # logins (even with X forwarding) or to every local X client.
+    local file=$1 mode=$2
+    local legacy='^[[:space:]]*xhost local:root( >/dev/null)?[[:space:]]*$'
+    # shellcheck disable=SC2016 # Evaluate these conditions at login, not now.
+    local guarded='if [[ ${DISPLAY:-} == :* && -z ${SSH_CONNECTION:-} ]] && command -v xhost >/dev/null; then xhost +SI:localuser:root >/dev/null; fi # RTD local X11'
+    if [[ -f $file ]] && grep -Eq "$legacy" "$file"; then
+        if [[ $mode == repair ]]; then
+            local backup
+            backup=$(mktemp "$HOME/.bashrc.before-rtd.XXXXXXXX") || return 1
+            cat "$file" > "$backup" || return 1
+            echo "Saved $backup"
+        fi
+        sed -E -i --follow-symlinks "\\|$legacy|d" "$file" || return 1
+    elif [[ $mode == repair ]]; then
+        return 0
+    fi
+    if [[ ! -f $file ]] || ! grep -Fxq "$guarded" "$file"; then
+        printf '\n%s\n' "$guarded" >> "$file"
+    fi
+}
+
 system::configure_local_xhost() {
 	# Edit shell startup as the account owner, not as root following a user's links.
 	local user=$1 helper="${_OEM_DIR:-/opt/rtd}/core/rtd-login-setup.sh"
@@ -12846,59 +12957,354 @@ oem::remove_non_western_latin_fonts() {
 }
 
 
-oem::deploy_themes() {
-	# Description: Downloads and deploys themes from GitHub.
-	#              The GitHub location is defined in the _locations file for consistency.
-	#
-	# Globals:
-	#	- GIT_Theme_URL: The URL of the GitHub repository to clone themes from.
-	#	- _THEME_DIR: The directory where the themes will be deployed.
-	#	- _TLA: Optional variable used to construct the default theme directory.
-	# Arguments:
-	#	- "$1" (optional): The URL of the GitHub repository to clone themes from. Overrides GIT_Theme_URL if provided.
-	# Outputs:
-	#	- None
-	# Returns:
-	#	- 0 if the themes are deployed successfully, 1 if an error occurs.
-	#
-	# Usage:
-	#	oem::deploy_themes [https://www.github.com/myuser/myrepo.git]
-	#
-	# Example:
-	#	oem::deploy_themes https://www.github.com/myuser/myrepo.git
-	#
-	# Dependencies:
-	#	- git: To clone the repository.
-	#	- write_error: To log error messages.
-	#	- write_status: To log status messages.
-	#
-	# Notes:
-	#	- Ensure the GitHub URL is correct and accessible.
-	#	- Ensure the _locations file is properly configured if not passing the URL as an argument.
-	#
-	# End of Documentation
+rtd_oem_enable::run() {
+	# Description: Enable first-boot services for a provisioned OEM guest.
+	# Usage: rtd-oem-enable-config.sh PROFILE HANDOFF supplies trusted system paths.
+	(( EUID == 0 )) || return 1
+	if [[ "${1:-}" == "--help" || "${1:-}" == "-h" ]]; then
+		cat <<EOF
+Usage:
+  $(basename "$0") [--help|-h]
 
-	local GIT_Theme_URL="${1:-"$GIT_Theme_URL"}"
-	local _THEME_DIR="${_THEME_DIR:-"/opt/${_TLA:-rtd}/themes"}"
+Description:
+  Enable the RTD OEM post-build configuration flow on the current Linux system.
 
-	if ! mkdir -p "${_THEME_DIR}"; then
-		write_error "Failed to create directory ${_THEME_DIR}"
-		return 1
+Notes:
+  This script is intended to run as root during OEM setup.
+EOF
+		return 0
 	fi
 
-	if [[ -z "${GIT_Theme_URL}" ]]; then
-		write_error "No theme URL found! It needs to be set in the _locations file or passed as an argument."
-		return 1
+	# --- OEM Auto-Configuration Tasks (Relying on Library Functions) ---
+
+	write_status "🚀 Preparing system for automated OEM post-build tasks..."
+	# The desktop login launcher uses sudo even when registration runs as root.
+	# Minimal desktop images must satisfy this before we advertise stage-two setup.
+	dependency::command_exists --silent sudo visudo || return 1
+
+	# Server-media desktop builds otherwise retain networkd, leaving the desktop
+	# network applet offline. Stage the renderer for next boot; keep installer SSH up.
+	if [[ ${1:-} != headless && "$(system::distribution_type)" == ubuntu ]] && \
+		{ compgen -G '/usr/share/wayland-sessions/*.desktop' >/dev/null || compgen -G '/usr/share/xsessions/*.desktop' >/dev/null; }; then
+		system::prepare_ubuntu_desktop_networking || return 1
 	fi
 
-	if git clone --depth=1 --branch main -- "${GIT_Theme_URL}" "${_THEME_DIR}"; then
-		write_status "Cloned ${GIT_Theme_URL} successfully."
+	rtd_oem_enable::wisdom_quotes_setup || {
+		system::log_item "⛔ ERROR: Failed to set up wisdom quotes. MOTD may not function as expected."
+	}
+
+	rtd_oem_enable::configure_motd || {
+		system::log_item "⛔ ERROR: Failed to configure MOTD. Login messages will not be shown..."
+	}
+
+	rtd_oem_enable::tty_login_banner || {
+		system::log_item "⛔ ERROR: Failed to set TTY login banner. Check permissions or file system."
+	}
+
+	# A terminal-only installation gets login greetings but no GUI autologin,
+    # temporary sudo rules, desktop registration or first-user wizard.
+    if [[ ${1:-} == headless ]]; then
+        return 0
+    fi
+    local template_supported="false"
+	local template_reason="This distribution is not currently configured for fully automated RTD template finalization."
+	local template_launcher="${CORE_DIR}/rtd-oem-linux-config.sh"
+
+	if [[ ${2:-template} == template ]] && rtd_oem_enable::template_workflow_supported; then
+		template_supported="true"
+		template_reason="Automated RTD default bundle install and reseal are supported for this distribution."
+		template_launcher="${CORE_DIR}/rtd-vm-template-finalize-linux.sh"
+		system::ensure_directory_exists "/var/lib/${TLA_LOWERCASE}" || return 1
+		touch "${TEMPLATE_AUTOFINALIZE_MARKER}" || {
+			system::log_item "⛔ ERROR: Failed to create template auto-finalize marker ${TEMPLATE_AUTOFINALIZE_MARKER}"
+			return 1
+		}
 	else
-		write_error "An error occurred while cloning ${GIT_Theme_URL}."
-		return 1
+		system::log_item "⚠ ${template_reason}"
+	fi
+
+	rtd_oem_enable::write_template_workflow_config "${template_supported}" "${template_launcher}" "${template_reason}"
+
+	system::toggle_oem_auto_elevated_privilege --enable || return 1
+	system::add_or_remove_login_script --add "${template_launcher}" || return 1
+	system::toggle_oem_auto_login --enable
+	system::set_oem_elevated_privilege_gui --enable
+
+    # New installs have already registered their tools. Preserve the legacy
+    # direct invocation for previously generated media.
+    if [[ ! -s "$BASE_DIR/.rtd-install.json" ]]; then
+        RTD_PROFILE="${1:-desktop}" oem::register_all_tools || return 1
+    fi
+
+	# --- Final Touches ---
+	if [[ -n "${_OEM_DIR:-}" && -d "$_OEM_DIR" ]]; then
+		system::log_item "Creating symlink for logs: ${_LOG_DIR} -> ${_OEM_DIR}/log"
+
+		if ! ln -sfn "$_LOG_DIR" "${_OEM_DIR}/log"; then
+			system::log_item "ERROR: Failed to create symlink from ${_LOG_DIR} to ${_OEM_DIR}/log."
+		fi
+	else
+		system::log_item "WARNING: _OEM_DIR not set or not a directory. Skipping log symlink creation."
+	fi
+
+	system::log_item "✅ OEM Enable Configuration script completed."
+	return 0
+}
+
+rtd_oem_enable::json_escape() {
+	local value="${1:-}"
+	value="${value//\\/\\\\}"
+	value="${value//\"/\\\"}"
+	value="${value//$'\n'/\\n}"
+	value="${value//$'\r'/\\r}"
+	value="${value//$'\t'/\\t}"
+	printf '%s' "$value"
+}
+
+rtd_oem_enable::template_workflow_supported() {
+	local distro_type
+	distro_type="$(system::distribution_type 2>/dev/null || printf 'unknown')"
+
+	case "$distro_type" in
+		debian)
+			# Only GDM desktops have a supported native first-user wizard.
+			[[ -x /usr/sbin/gdm3 || -x /usr/sbin/gdm ]]
+			return $?
+			;;
+		ubuntu|fedora|redhat|suse)
+			return 0
+			;;
+	esac
+	return 1
+}
+
+rtd_oem_enable::write_template_workflow_config() {
+	local supported="${1:-false}" launcher="${2:-}" reason="${3:-}"
+	local distro_type timestamp
+	distro_type="$(system::distribution_type 2>/dev/null || printf 'unknown')"
+	timestamp="$(date --iso-8601=seconds 2>/dev/null || date)"
+
+	system::ensure_directory_exists "$CONFIG_DIR" || return 1
+	cat >"${TEMPLATE_WORKFLOW_CONFIG}" <<EOF
+{
+  "schema": "rtd.vm-template.workflow.v1",
+  "supported": ${supported},
+  "distribution_type": "$(rtd_oem_enable::json_escape "$distro_type")",
+  "auto_finalize_marker": "$(rtd_oem_enable::json_escape "$TEMPLATE_AUTOFINALIZE_MARKER")",
+  "login_launcher": "$(rtd_oem_enable::json_escape "$launcher")",
+  "default_bundle_command": "rtd-oem-bundle-manager --noninteractive",
+  "post_oobe_login_action": "rtd-oem-linux-config.sh --first-login-bundle-manager",
+  "reason": "$(rtd_oem_enable::json_escape "$reason")",
+  "updated_at": "$(rtd_oem_enable::json_escape "$timestamp")"
+}
+EOF
+	system::log_item "RTD VM template workflow config written to ${TEMPLATE_WORKFLOW_CONFIG}"
+}
+
+
+rtd_oem_enable::wisdom_quotes_setup() {
+	if [[ -z "${KENS_QUOTES:-}" ]]; then
+		write_error "⛔ KENS_QUOTES variable is not set. Please define it before running the script."
+	fi
+	readonly RTD_WISDOM_QUOTES_PATH="${_CONFIG_DIR}/kens_quotes.txt" # Use consistent naming
+
+	write_status "🦉 Preparing wisdom quotes file: ${RTD_WISDOM_QUOTES_PATH}"
+	if ! touch "$RTD_WISDOM_QUOTES_PATH"; then
+		system::log_item "ERROR: Failed to create wisdom quotes file: ${RTD_WISDOM_QUOTES_PATH}"
+		return 1 # Critical if MOTD depends on it
+	fi
+	# Populate if empty or only with placeholder (idempotency)
+	if ! grep -q "Do not argue with an idiot" "$RTD_WISDOM_QUOTES_PATH"; then
+		system::log_item "Populating Ken's wisdom in '${RTD_WISDOM_QUOTES_PATH}'..."
+		# Use printf for better control over newlines than cat >> EOF
+		# Overwrite to ensure consistency if the file was only touched or had old content
+		printf '%s\n' "$KENS_QUOTES" > "$RTD_WISDOM_QUOTES_PATH" || {
+			system::log_item "⛔ ERROR: Failed to write quotes to ${RTD_WISDOM_QUOTES_PATH}";
+		}
+	else
+		system::log_item "Wisdom quotes file already populated."
 	fi
 }
 
+
+# --- MOTD (Message Of The Day) Configuration ---
+rtd_oem_enable::configure_motd() {
+	system::log_item "Configuring the RTD login greeting..."
+	rtd_login::system_greeting "$RTD_WISDOM_QUOTES_PATH"
+}
+
+
+rtd_oem_enable::tty_login_banner() {
+	# --- TTY Login Banner (/etc/issue) ---
+	local ISSUE_FILE="/etc/issue"
+	: ${_OEM_TTY_LOGIN_BANNER:="$_TLA_UPPERCASE Enable Configuration Script"}
+	if [[ -n "${_OEM_TTY_LOGIN_BANNER}" ]]; then
+		system::log_item "Setting TTY login banner in ${ISSUE_FILE}..."
+		# If /etc/issue is a symlink (common on some systems to point to a dynamic issue file),
+		# removing and replacing it might be necessary if we want a static banner.
+		# However, if it's dynamic for a reason, overwriting might break things.
+		if [[ -L "$ISSUE_FILE" ]]; then
+			system::log_item "INFO: ${ISSUE_FILE} is a symlink. Removing it to set a static banner."
+			rm -f "$ISSUE_FILE" || { system::log_item "ERROR: Failed to remove symlink ${ISSUE_FILE}"; }
+		fi
+		# Use printf for safer writing
+		printf '%s\n' "${_OEM_TTY_LOGIN_BANNER}" > "$ISSUE_FILE" || {
+			system::log_item "⛔ ERROR: Failed to write to ${ISSUE_FILE}";
+		}
+	else
+		system::log_item "WARNING: _OEM_TTY_LOGIN_BANNER is not set. Skipping /etc/issue update."
+	fi
+    # Optional console cosmetics must never start package discovery in a
+    # minimal installer chroot or cloud image.
+    command -v setfont >/dev/null || return 0
+    term::configure_tty_console_font --font ter-v24n --size 12x24 || {
+		system::log_item "⛔ ERROR: Failed to set TTY console font.";
+	}
+}
+
+oem::complete_setup() {
+	# Description: Offer restart, exit or supported reseal after interactive setup.
+	#conditional default value option for the OEM reaseal
+	local ConditionalResealOption="" completion
+	local _distro_type _pretty_name="system"
+	_distro_type="$(system::distribution_type 2>/dev/null || printf 'unknown')"
+	if [[ -r /etc/os-release ]]; then
+		# shellcheck source=/dev/null
+		. /etc/os-release
+		_pretty_name="${PRETTY_NAME:-${NAME:-system}}"
+	fi
+
+	case "${_distro_type}" in
+		ubuntu|debian|fedora|redhat|suse)
+			ConditionalResealOption="Reseal ${_pretty_name} and prepare for delivery to new user"
+			;;
+	esac
+
+	local _options_input="Restart system and start using it now\nExit now and do no more\n"
+	if [[ -n "${ConditionalResealOption}" ]]; then
+		_options_input+="${ConditionalResealOption}\n"
+	fi
+
+	completion=$(printf "%b" "${_options_input}" | zenity \
+				--list \
+				--title "System Setup Complete" \
+				--text "<span font="16" foreground="red"> 🚧 System Setup Complete 🚧</span> \n Please select if you witsh to reseal the system (not available for some distributtions), restart and use the system, or just exit" \
+				--column "Options" --width=1024 --height=768  2>/dev/null )
+	case "$completion" in
+		"Restart system and start using it now" )
+			write_information "Restarting system..."
+			reboot
+			return 0
+		;;
+		"${ConditionalResealOption:-"Ignore"}" )
+			write_information "Resealing system..."
+			system::rtd_oem_reseal
+			return 0
+		;;
+		"Exit now and do no more" )
+			write_information "Quitting..."
+			return 0
+		;;
+		* ) echo "Unknown exit option (ESC?)"
+			return 12
+		;;
+	esac
+}
+
+
+
+
+oem::linux_config() {
+	# Description: Run stage two using the installed profile and template marker.
+	(( EUID == 0 )) || return 1
+	local i
+	system::wait_for_internet_availability
+
+	if [[ -f "${RTD_TEMPLATE_AUTOFINALIZE_MARKER}" ]]; then
+		write_information "🧰 RTD template auto-finalize marker found: ${RTD_TEMPLATE_AUTOFINALIZE_MARKER}"
+		if [[ -f "${_SCRIPT_DIR}/rtd-vm-template-finalize-linux.sh" ]]; then
+			chmod 755 "${_SCRIPT_DIR}/rtd-vm-template-finalize-linux.sh" 2>/dev/null || true
+			bash "${_SCRIPT_DIR}/rtd-vm-template-finalize-linux.sh"
+			return $?
+		fi
+		write_error "Template auto-finalize was requested, but ${_SCRIPT_DIR}/rtd-vm-template-finalize-linux.sh was not found."
+		return 1
+	fi
+
+	for i in $_requirements ; do
+		software::check_native_package_dependency $i
+	done
+
+	if [[ ${RTD_PROFILE:-} == headless || -z ${DISPLAY:-}${WAYLAND_DISPLAY:-} ]]; then
+		echo "No X server at \$DISPLAY [$DISPLAY]"
+		if ! hash dialog &>/dev/null ; then software::check_native_package_dependency dialog || return 1 ; fi
+		oem::rtd_reset_default_environment_config
+		oem::setup_choices_server
+	else
+		if ! hash zenity &>/dev/null ; then  software::check_native_package_dependency zenity || return 1 ; fi
+		ubuntu::enable_plymouth_theme
+
+		bash "${_MODS_DIR}/oem-bundle-manager.mod/rtd-oem-bundle-manager"
+		oem::rtd_reset_default_environment_config
+		oem::complete_setup
+	fi
+}
+
+oem::first_login_bundle_manager() {
+	# Description: Finish the authorized OEM handoff and open Software Bundles.
+	(( EUID == 0 )) || return 1
+	write_information "🚀 Launching RTD bundle manager for first user login..."
+	# GNOME Initial Setup has now created and logged in the deployed account.
+	# Remove the hidden build/recovery account only after proving that this is a
+	# different UID 1000 user, so a failed first-user setup retains SSH recovery.
+	local deployed_user="${SUDO_USER:-}"
+	local recovery_user=""
+	if [[ -n "${deployed_user}" && "$(id -u "${deployed_user}" 2>/dev/null || true)" == "1000" ]]; then
+		system::rtd_oem_reseal::_complete_gdm_first_user || return 1
+		recovery_user="$(getent passwd 29998 2>/dev/null | cut -d: -f1)"
+		if [[ -n "${recovery_user}" && "${recovery_user}" != "${deployed_user}" ]]; then
+			write_information "🧹 Removing completed-build recovery account ${recovery_user}..."
+			if userdel --force --remove "${recovery_user}" >>"${_LOGFILE}" 2>&1; then
+				getent group "${recovery_user}" >/dev/null 2>&1 && \
+					groupdel "${recovery_user}" >>"${_LOGFILE}" 2>&1 || true
+				rm -f "/var/lib/AccountsService/users/${recovery_user}" 2>/dev/null || true
+			else
+				write_warning "Unable to remove recovery account ${recovery_user}; manual cleanup is required."
+			fi
+		fi
+	else
+		write_warning "The first-login account is not the expected deployed UID 1000 user; preserving the recovery account."
+	fi
+	rm -f "${HOME:-}/.config/autostart/${RTD_POST_OOBE_BUNDLE_AUTOSTART}" 2>/dev/null || true
+	if [[ -n "${SUDO_USER:-}" && -d "/home/${SUDO_USER}" ]]; then
+		rm -f "/home/${SUDO_USER}/.config/autostart/${RTD_POST_OOBE_BUNDLE_AUTOSTART}" 2>/dev/null || true
+	fi
+	rm -f "/etc/xdg/autostart/${RTD_POST_OOBE_BUNDLE_AUTOSTART}" 2>/dev/null || true
+	rm -f "/etc/skel/.config/autostart/${RTD_POST_OOBE_BUNDLE_AUTOSTART}" 2>/dev/null || true
+	rm -f "${RTD_POST_OOBE_BUNDLE_SUDOERS}" 2>/dev/null || true
+	rm -f "${RTD_POST_OOBE_BUNDLE_WRAPPER}" 2>/dev/null || true
+
+	system::wait_for_internet_availability
+	if [[ "$(system::rtd_oem_reseal::_virtualization_context)" == "virtual" ]]; then
+		write_information "🛠 Restoring virtualization guest integration after OEM configuration..."
+		system::rtd_oem_reseal::_install_guest_additions "${SUDO_USER:-}"
+	fi
+	# The GTK launcher verifies its own runtime; no legacy YAD/Zenity picker.
+	bash "${_MODS_DIR}/oem-bundle-manager.mod/rtd-oem-bundle-manager"
+}
+
+
+oem::deploy_themes() {
+	# Description: Add Themes through Setup, preserving the other installed components.
+	# Usage: oem::deploy_themes (after the user selects a theme operation)
+	local base=${_OEM_DIR:-/opt/rtd} selection=core,desktop,themes
+	[[ -r $base/rtd-me.sh.cmd ]] || { write_error "Run RTD Setup and select Theme Studio."; return 1; }
+	if [[ -s $base/.rtd-components ]]; then
+		selection=$(<"$base/.rtd-components")
+		[[ ,$selection, == *,themes,* ]] || selection+=,themes
+	fi
+	bash "$base/rtd-me.sh.cmd" --noninteractive --components "$selection" --update
+}
 
 oem::register_all_tools() {
     # Register only declared commands. Never activate X11, alter PAM, or create
@@ -13465,6 +13871,75 @@ gnome::configure_nautilus() {
 }
 
 
+gnome::_merge_folder_ids() {
+	# Description: Append safe desktop IDs without evaluating or re-quoting user GVariants.
+	local schema=$1 key=$2 retired=$3 original list item
+	shift 3
+	original=$(gsettings get "$schema" "$key") || return 1
+	[[ $original == '@as []' ]] && original='[]'
+	[[ $original == \[*\] ]] || return 1
+	list=${original:1:${#original}-2}
+	if [[ -n $retired ]]; then
+		list=", $list, "
+		list=${list//", '$retired', "/", "}
+		list=${list#", "}
+		list=${list%", "}
+	fi
+	for item in "$@"; do
+		[[ $item =~ ^[[:alnum:]_.-]+$ ]] || continue
+		[[ ", $list, " == *", '$item', "* ]] || list+="${list:+, }'$item'"
+	done
+	[[ "[$list]" == "$original" ]] || gsettings set "$schema" "$key" "[$list]"
+}
+
+gnome::_ensure_rtd_folder() {
+	# Description: Shared by incremental GNOME login and the explicit OEM layout.
+	local grid=org.gnome.desktop.app-folders folder name
+	folder=$grid.folder:/org/gnome/desktop/app-folders/folders/RTD/
+	name=$(gsettings get "$folder" name) || return 1
+	if [[ $name == "''" ]]; then gsettings set "$folder" name RTD || return 1; fi
+	gnome::_merge_folder_ids "$folder" categories '' X-RTD &&
+		gnome::_merge_folder_ids "$grid" folder-children '' RTD
+}
+
+gnome::register_app_folder() {
+	# Description: Merge installed launchers at GNOME login, without applying an OEM layout.
+	# Usage: bash /opt/rtd/core/_rtd_library --app-folder (desktop user only)
+	local session=${XDG_CURRENT_DESKTOP:-} base=${_RTD_LIBRARY_SOURCE%/core/*}
+	[[ $EUID != 0 && ${session,,} == *gnome* ]] || return 0
+	local grid=org.gnome.desktop.app-folders folder path id excluded template shortcut executable
+	local retired=rtd-oem-bundle-manager-legacy.desktop
+	local -a apps=()
+	folder=$grid.folder:/org/gnome/desktop/app-folders/folders/RTD/
+	excluded=$(gsettings get "$folder" excluded-apps) || return 1
+	if [[ -f $base/.rtd-profile ]]; then
+		for path in "${base%/opt/rtd}"/usr/share/applications/rtd-*.desktop; do
+			[[ -f $path && ! -L $path ]] || continue
+			id=${path##*/}
+			[[ $excluded != *"'$id'"* ]] || continue
+			grep -Fxq 'X-RTD-Managed=true' "$path" || continue
+			grep -Fxq 'NoDisplay=true' "$path" && continue
+			if grep -q '^OnlyShowIn=' "$path" && ! grep -Eq '^OnlyShowIn=([^;]+;)*GNOME;' "$path"; then continue; fi
+			apps+=("$id")
+			if [[ $id == "$retired" ]]; then retired=; fi
+		done
+	fi
+	gnome::_ensure_rtd_folder || return 1
+	gnome::_merge_folder_ids "$folder" apps "$retired" "${apps[@]}" || return 1
+
+	# A personal shortcut overrides the system one. Match only a module's exact old template.
+	for template in "$base"/modules/*/rtd-*.desktop.legacy; do
+		[[ -f $template && ! -L $template ]] || continue
+		id=${template##*/}
+		shortcut=${XDG_DATA_HOME:-$HOME/.local/share}/applications/${id%.legacy}
+		[[ $shortcut == /* && -f $shortcut && ! -L $shortcut ]] || continue
+		executable=$(sed -n 's/^Exec="\(.*\)"$/\1/p' "$shortcut")
+		[[ $executable == */"${id%.desktop.legacy}" ]] || continue
+		cmp -s "$template" <(sed 's/^Exec=".*"$/Exec="@EXEC@"/' "$shortcut") || continue
+		sed -i 's/^Categories=.*/Categories=X-RTD;/' "$shortcut" || return 1
+	done
+}
+
 gnome::organize_overlay_menu() {
 	# Description: Organize the GNOME application grid into OEM categories following
 	#              the FreeDesktop specification.
@@ -13503,8 +13978,7 @@ gnome::organize_overlay_menu() {
 	gsettings set org.gnome.desktop.app-folders.folder:/org/gnome/desktop/app-folders/folders/universal-access/ categories "['Accessibility']"
 	gsettings set org.gnome.desktop.app-folders.folder:/org/gnome/desktop/app-folders/folders/wine/ name "Wine"
 	gsettings set org.gnome.desktop.app-folders.folder:/org/gnome/desktop/app-folders/folders/wine/ categories "['Wine', 'X-Wine', 'Wine-Programs-Accessories']"
-	gsettings set org.gnome.desktop.app-folders.folder:/org/gnome/desktop/app-folders/folders/RTD/ name "RTD"
-	gsettings set org.gnome.desktop.app-folders.folder:/org/gnome/desktop/app-folders/folders/RTD/ categories "['X-RTD']"
+	gnome::_ensure_rtd_folder || return 1
 	gsettings set org.gnome.desktop.app-folders.folder:/org/gnome/desktop/app-folders/folders/OEM/ name "OEM"
 	gsettings set org.gnome.desktop.app-folders.folder:/org/gnome/desktop/app-folders/folders/OEM/ categories "['OEM']"
 	gsettings set org.gnome.desktop.app-folders.folder:/org/gnome/desktop/app-folders/folders/3D-Printing/ name "3D-Printing"
@@ -14214,7 +14688,7 @@ gnome::set_ui_tweak_no_media_error() {
 	# Arguments:
 	#   - None
 	# Outputs:
-	#   - zenity question dialog; may call oem::deploy_themes and plus-themes.se.
+	#   - zenity question dialog; may call oem::deploy_themes.
 	# Returns:
 	#   - 0 when user cancels; 1 on unknown response; propagates command errors.
 	# Usage:
@@ -14227,7 +14701,6 @@ gnome::set_ui_tweak_no_media_error() {
 	case "$?" in
 	0)
 		oem::deploy_themes
-		bash ${_THEME_DIR}/plus-themes.se
 		;;
 	1) return ;;
 	*)
@@ -35993,6 +36466,12 @@ library::list_loaded_software_functions() {
 # request this. If no arguments are provided, then all the functions in this
 # library will simply be loaded into memory.
 
+# Login must never trigger configuration downloads, logging or package discovery.
+if [[ ${BASH_SOURCE[0]} == "$0" && ${1:-} == --app-folder ]]; then
+	gnome::register_app_folder
+	exit $?
+fi
+
 # Load base color scheme for use in the library...
 term::set_colors
 
@@ -36052,6 +36531,7 @@ RTD_DEPRECATED_APIS
 library::main() {
 	local var check_status
 	case "${1:-}" in
+	--app-folder) gnome::register_app_folder; return $? ;;
 	--help | -?)
 		clear
 		echo -e " 📚 ${UWhite}${0##*/} ${red}::${BICyan} RunTime Data Library HELP ${endcolor}${red}${UWhite} ::${endcolor}
@@ -36063,6 +36543,7 @@ library::main() {
 		${green}"${0##*/}"${endcolor} [OPTIONS]
 
 		${blue}Valid options are${red}:${endcolor}
+		--app-folder            ${red}: ${endcolor}Merge RTD launchers into the current GNOME session
 		--help		        ${red}: ${endcolor}Show this help text
 		--list [software|internal|all]
 		    ${blue}Where${red}:${endcolor}

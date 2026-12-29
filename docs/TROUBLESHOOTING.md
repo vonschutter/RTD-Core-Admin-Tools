@@ -28,7 +28,7 @@ Start with the exact command, user, host, time and last visible message. Determi
 
 **Symptoms:** a Fedora SSH login prints `#!/bin/bash` and a quote script, or a terminal reports it cannot open an X display. Changing a local terminal font cannot fix a server-side login message.
 
-1. Work **on the affected machine**. Check that `/opt/rtd/core/rtd-login-setup.sh` is the current [login helper](../core/rtd-login-setup.sh). If absent, update the base tools or copy the reviewed helper from the current checkout to the guest. Do not rerun OEM registration.
+1. Work **on the affected machine**. Check that `/opt/rtd/core/rtd-login-setup.sh` is the current [login helper](../core/rtd-login-setup.sh). If absent, update Core as a unit. The entry point requires its adjacent library and configuration. Do not rerun OEM registration.
 2. From the helper's directory, run `bash rtd-login-setup.sh --user` as the affected account. It backs up and replaces matching old, unconditional RTD X11 lines. Repeat for other affected users, not as root on their behalf.
 3. Run `sudo bash rtd-login-setup.sh --system` once. It replaces recognized RTD generators, not the main administrator banner. Fedora uses an interactive profile hook; Debian-family systems with dynamic MOTD support use the update directory.
 4. Start a **new** SSH login. Expect no script text, no headless X11 call and at most one quote. A missing or empty `/opt/rtd/config/kens_quotes.txt` means there is no quote to print. See [the repair notes](../core/README.md#repair-the-login-greeting-on-existing-guests).

@@ -8,18 +8,19 @@ This document is for module authors and maintainers. Users looking for commands 
 
 | Path | Purpose |
 | --- | --- |
-| `_rtd_library` | Shared Linux Bash functions used by module scripts |
+| `_rtd_library` | Shared system operations, GNOME login, OEM configuration and module APIs |
 | [software/](software/README.md) | YAML bundle definitions, native package translations, capability probes and build instructions. |
 | [`_rtd_recipies.info`](_rtd_recipies.info) | Generated compatibility file for Bash and unattended installs. Do not edit directly. |
 | `_branding.info` and location configuration | RTD names, paths, URLs, and presentation defaults |
 | `sigs/` | Hashes used when verifying packaged OEM applications |
-| `rtd-login-setup.sh` | Install or repair the interactive login greeting and local X11 startup guard |
+| [rtd_install.py](rtd_install.py) | Validate component plans, publish the candidate, reconcile registrations and recover failed transactions |
+| `rtd-login-setup.sh` | Dispatch library operations to install or repair the interactive login greeting and local X11 startup guard |
 | `rtd-oem-enable-config.sh` | Registration/configuration path used during automated installs |
 | `rtd-oem-linux-config.sh` | Linux workstation, server, or VM configuration entry point |
 | `rtd-vm-template-finalize-linux.sh` | Default bundle installation and validated VM template reseal |
-| `rtd-oem-macos-config.sh` | macOS configuration entry point |
 | `rtd-oem-windows-setup.ps1` | Unified, capability-driven Windows 10+ configuration worker |
-| `rtd-oem-windows-setup-splash.ps1` | Interactive Windows WPF setup frontend |
+
+The macOS entry point and Windows splash belong to Desktop. The index generator, bootstrap synchronizer and catalog compiler run in the source checkout only. See the [component contract](../docs/DEPLOYMENT.md#component-installation-interface) before adding installers or scripts. Simple Support owns its [security worker](../modules/simple-support-tool.mod/rtd_support_security.py).
 
 ## What `_rtd_library` Provides
 
@@ -48,7 +49,8 @@ Major function namespaces include:
 | `dialog::`, `yad::`, `zenity::`, `term::` | Interactive UI and terminal output |
 | `system::` | System information, services, logging, and files |
 | `software::` | Native packages, Flatpak, Snap, dependencies, and updates |
-| `oem::`, `gnome::` | Installation branding and desktop configuration |
+| `rtd_login::`, `rtd_oem_enable::`, `oem::` | Greetings, guarded X11 startup, guest handoff and provisioning |
+| `gnome::` | Desktop configuration; `gnome::register_app_folder` merges launchers without resetting the grid |
 | `security::`, `disk::` | Security configuration, scans, and disk operations |
 | `network::`, `ssh::` | Connectivity, transfer, and SSH helpers |
 | `kvm::`, `whonix::` | Virtual-machine and specialized guest workflows |
@@ -59,7 +61,7 @@ Major function namespaces include:
 
 During OEM setup, Debian-family images with `/etc/update-motd.d` use a quote generator there. Fedora, RHEL, SUSE and other systems without that dynamic mechanism get a guarded interactive shell hook in `/etc/profile.d`. Files in `/etc/motd.d` are displayed as text, not executed. The hook skips non-interactive commands, nested shells and users with `~/.hushlogin`. It reads nonempty lines from `/opt/rtd/config/kens_quotes.txt` as data.
 
-For an existing guest, copy the current [login helper](rtd-login-setup.sh) to the guest, review it and run these commands from its directory:
+Update Core on the guest first. The [login entry point](rtd-login-setup.sh) requires its adjacent library and configuration. Run these commands from `/opt/rtd/core`:
 
 ```bash
 bash rtd-login-setup.sh --user

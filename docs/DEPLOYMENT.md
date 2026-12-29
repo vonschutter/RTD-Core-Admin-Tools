@@ -12,9 +12,24 @@ The Linux picker and `--components` can select Desktop Admin and Theme Studio in
 
 The engine writes `.rtd-components` beside `.rtd-profile` in the candidate tree. Setup reads these before checking Python prerequisites, so automatic updates and repairs keep the selection and rollback restores it. A previous installation without this marker uses its profile defaults. Optional Virtualization Workstation has its own installer, receipt and lifecycle outside the Core transaction.
 
+## Component installation interface
+
+Setup checks out each selected branch once and invokes [Core](../core/rtd_install.py) with the staging directory, profile, selection and target root. Optional components supply a version 1 `install.json` in their own repository. [Desktop](https://github.com/vonschutter/RTD-Desktop-Admin-Tools/blob/main/install.json) needs only data. [Themes](https://github.com/vonschutter/RTD-Themes/blob/main/install.json) also invokes its existing installer.
+
+| Field | Contract |
+| --- | --- |
+| `prefix`, `mounts` | Default destination relative to the installed tree, with exact file or top-level directory overrides. No absolute paths, parent traversal or overlapping files. |
+| `required`, `commands` | Tracked source paths and mandatory registered executable names. Failure prevents activation. |
+| `exclude` | Additional source-only paths. Core also excludes tests, agent instructions, development scripts and the staging installer. |
+| `installer`, `assets` | Optional tracked Python installer and dedicated generated directory ending in `-assets`. Only trusted, verified checkouts may supply code. |
+
+Core invokes `python3 -I -B INSTALLER --managed LIVE ASSETS PLAN REVISION` under the deployment lock. The installer uses its existing checkout, stages generated files at ASSETS and writes PLAN as JSON mapping root-relative registrations to `["file", text]` or `["link", absolute_target]`. LIVE is the final path, not a writing destination. File entries carry `X-RTD-Managed=true`; links must point inside the installation. Only declared launchers and approved desktop data directories are accepted. A GUI descriptor with `provided: true` requires a component-rendered launcher instead of the default one.
+
+Only live installs provision system dependencies. A redirected root still needs a working local reader to build the assets. The transaction records file hashes, generated tree digests (including symlink targets), component registrations and the installed Git revisions. Re-registration reuses the saved plan without fetching, extracting or provisioning. A failed stage leaves the live tree untouched; a failed activation restores the journal. Rollback does not remove OS packages, system extensions or personal settings. Back up changed assets before explicit repair.
+
 ## Installed layout
 
-Core owns `/opt/rtd/core`, the shared library, terminal modules, their graphical variants and the local handbook. Desktop augments the same `modules/` tree with separate files. RTD-Themes supplies Theme Studio and its pack catalog under `modules/Theme-Studio/`. Its archives and other assets live under `themes/`. The engine rejects collisions between components. See [the ownership inventory](REPOSITORY_SPLIT_INVENTORY.csv) for the original migration baseline. Source tests are excluded. The profile lives in `/opt/rtd/.rtd-profile`; `.rtd-install.json` stores revisions, managed hashes and registrations. A single previous tree and registration journal at `/opt/.rtd-previous` support rollback. Keep your own backup before migrating. A pending activation is recovered under the installation lock. Package, account and first-login changes are independent of file rollback.
+Core owns `/opt/rtd/core`, the shared library, terminal modules, their graphical variants and the local handbook. Desktop augments the same `modules/` tree with separate files. RTD-Themes supplies Theme Studio and its pack catalog under `modules/Theme-Studio/`. Its archives live under `themes/`; generated icons and their component receipt live under `theme-assets/`. The engine rejects collisions between components. See [the ownership inventory](REPOSITORY_SPLIT_INVENTORY.csv) for the original migration baseline. Source tests are excluded. The profile lives in `/opt/rtd/.rtd-profile`; `.rtd-install.json` stores revisions, managed hashes and registrations. A single previous tree and registration journal at `/opt/.rtd-previous` support rollback. Keep your own backup before migrating. A pending activation is recovered under the installation lock. Package, account and first-login changes are independent of file rollback.
 
 Each module declares public command filenames in a JSON object in `tools.json` (or a separately named `*tools.json` for a shared directory). An empty object means command only. A GUI record supplies a name, icon, optional companion filename, argument list and optional desktop restriction. Example:
 
@@ -26,15 +41,15 @@ All declared commands get links under `/usr/local/bin`. Desktop and VDI also get
 
 ## GNOME background registration
 
-When Themes is selected, the verified wallpaper renderer builds `/usr/share/gnome-background-properties/rtd-themes.xml` from the tracked photos in `/opt/rtd/themes/wallpaper`. The system link `/usr/share/backgrounds/RTD` points to those same files. The engine includes both paths in the installation receipt and undo journal. Removing Themes removes the managed registration; rollback restores it. A conflicting local catalog is not silently replaced.
+When Themes is selected, the Themes installer builds `/usr/share/gnome-background-properties/rtd-themes.xml` from the tracked photos in `/opt/rtd/themes/wallpaper`. The system link `/usr/share/backgrounds/RTD` points to those same files. The installer also supplies individual Plasma links under `/usr/share/wallpapers` and icon links under `/usr/share/icons`. Core includes these paths in the installation receipt and undo journal. Removing Themes removes the managed registration; rollback restores it. A conflicting local catalog is not silently replaced.
 
 An older OEM catalog may already register some paths. The two registration paths avoid adding duplicates. System packages and compatible extensions installed as prerequisites are independent of rollback. No extension is enabled and no background is selected by this registration step.
 
 ## RTD application category
 
-All graphical commands use the custom category `X-RTD`. The desktop and VDI installers register a single **RTD** menu under the standard XDG applications merge directory with its own directory entry. SUSE launchers additionally declare the standard System category for menus that do not load the merge file. The desktop validator may issue a hint about the lack of a standard main category; the supplied menu handles this category explicitly.
+All graphical commands use the custom category `X-RTD`. The desktop and VDI installers register a single **RTD** menu under the standard XDG applications merge directory with its own directory entry. On SUSE, default launchers additionally declare the standard System category for menus that do not load the merge file. Theme Studio uses Settings and DesktopSettings in both installation modes. The desktop validator may issue a hint about the lack of a standard main category; the supplied menu handles this category explicitly.
 
-GNOME Shell uses its own per-user folders. A GNOME-only login helper adds the RTD category and installed launcher IDs while respecting exclusions, without replacing existing folders or requiring the full OEM grid layout. To apply it immediately in an existing GNOME session, run `python3 -I /opt/rtd/core/rtd-app-folder.py` as the desktop user after updating. Other desktops use the XDG menu. Headless installations register neither a menu nor a login hook.
+GNOME Shell uses its own per-user folders. A GNOME-only login helper adds the RTD category and installed launcher IDs while respecting exclusions, without replacing existing folders or requiring the full OEM grid layout. To apply it immediately in an existing GNOME session, run `bash /opt/rtd/core/_rtd_library --app-folder` as the desktop user after updating. Other desktops use the XDG menu. Headless installations register neither a menu nor a login hook.
 
 ## Guest builds
 

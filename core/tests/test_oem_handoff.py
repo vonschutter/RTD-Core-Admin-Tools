@@ -49,7 +49,8 @@ class UbuntuOemHandoffTests(unittest.TestCase):
 
     def test_recovery_account_is_hidden_then_removed_after_uid_1000_login(self):
         self.assertIn("SystemAccount=true", self.library)
-        linux_config = (CORE / "rtd-oem-linux-config.sh").read_text()
+        self.assertIn("oem::first_login_bundle_manager", (CORE / "rtd-oem-linux-config.sh").read_text())
+        linux_config = self.library.split("oem::first_login_bundle_manager() {", 1)[1].split("\n}", 1)[0]
         self.assertIn("getent passwd 29998", linux_config)
         self.assertIn('userdel --force --remove "${recovery_user}"', linux_config)
         self.assertIn('== "1000"', linux_config)

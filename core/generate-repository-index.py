@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""Generate a compact, searchable index for the RTD-Core-Admin-Tools repository."""
+"""Index Core paths and symbols so maintainers can locate existing operations.
+
+Run python3 core/generate-repository-index.py in the Git checkout after edits.
+Overwrites docs/REPOSITORY_INDEX.md using Git and the Python standard library.
+This development command is excluded from production installations.
+"""
 
 from __future__ import annotations
 
@@ -20,6 +25,10 @@ CORE_PURPOSES = {
     "core/_rtd_recipies.info": "Generated compatibility API for standalone and OEM Bash callers.",
     "core/_locations.info": "Locations and upstream defaults.",
     "core/_branding.info": "Shared product names, paths, URLs, and presentation defaults.",
+    "core/rtd_install.py": "Compose component plans, register public entries and recover transactions.",
+    "core/generate-repository-index.py": "Checkout only: regenerate this index.",
+    "core/sync-module-bootstraps.py": "Checkout only: synchronize standalone launchers.",
+    "core/software/build.py": "Checkout only: compile and verify the software catalog.",
     "core/rtd-login-setup.sh": "Install and repair RTD login greetings and local-only X11 startup.",
     "core/rtd-oem-enable-config.sh": "Register and configure RTD during automated Linux installs.",
     "core/rtd-oem-linux-config.sh": "Linux OEM workstation/server/VM configuration entry point.",
@@ -58,13 +67,13 @@ MODULE_PURPOSES = {
 }
 
 BASH_FUNCTION = re.compile(
-    r"^\s*(?:function\s+([A-Za-z_][\w:.-]*)\s*(?:\(\s*\))?|"
-    r"([A-Za-z_][\w:.-]*)\s*\(\s*\))\s*\{",
+    r"^[ \t]*(?:function\s+([A-Za-z_][\w:.-]*)\s*(?:\(\s*\))?|"
+    r"([A-Za-z_][\w:.-]*)\s*\(\s*\))\s*[{(]",
     re.MULTILINE,
 )
 PYTHON_SYMBOL = re.compile(r"^(?:async\s+)?(?:def|class)\s+([A-Za-z_]\w*)", re.MULTILINE)
 POWERSHELL_SYMBOL = re.compile(
-    r"^\s*(?:function|filter)\s+([A-Za-z_][\w-]*)", re.IGNORECASE | re.MULTILINE
+    r"^[ \t]*(?:function|filter)\s+([A-Za-z_][\w-]*)", re.IGNORECASE | re.MULTILINE
 )
 
 
@@ -223,6 +232,7 @@ def main() -> None:
     ]
     area_roles = {
         ".gitignore": "Git ignore policy.",
+        "AGENTS.md": "RTD architecture and script documentation rules.",
         "LICENSE": "Repository license text.",
         "LICENSE.md": "License documentation.",
         "README.md": "Primary user documentation and task routing.",

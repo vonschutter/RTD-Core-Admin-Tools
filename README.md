@@ -61,6 +61,9 @@ For first-run guidance, privilege expectations, and log locations, read [Getting
 
 ```mermaid
 flowchart LR
+    Setup["Setup: selection and verified checkouts"] --> Plans["Component-owned install plans"]
+    Plans --> Publish["Core: activation, registration and rollback"]
+    Publish --> Shared
     YAML["YAML recipes and providers"] --> Catalog["Validated catalog"]
     Catalog --> Menu["GTK and software CLI"]
     Catalog --> Bash["Bash and unattended OEM setup"]

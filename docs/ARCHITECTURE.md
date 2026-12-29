@@ -4,6 +4,34 @@
 
 Core is the shared Linux implementation. [RTD Setup](https://github.com/vonschutter/RTD-Setup/blob/main/docs/ARCHITECTURE.md) selects and fetches components. Core assembles them, publishes their commands and provides the functions those commands use. A headless server can use the library and software CLI without the desktop frontends.
 
+## Installation ownership
+
+```mermaid
+flowchart TD
+    Setup["Setup selects and fetches main"] --> Engine["Core transaction engine"]
+    Engine --> D["Desktop manifest: layout and required commands"]
+    Engine --> T["Themes installer: prepare assets and registrations"]
+    Solo["Standalone Themes bootstrap"] --> T
+    T -->|Standalone| Local["Themes checkout and asset receipt"]
+    T -->|Managed| Candidate["Private candidate and validated registrations"]
+    D --> Candidate
+    Engine -->|Core files| Candidate
+    Candidate --> Journal["Snapshot previous files and public entries"]
+    Journal --> Activate["Activate, publish and verify"]
+    Activate -->|Failure| Restore["Restore previous tree and entries"]
+    Activate -->|Success| Receipt["Keep receipt and one rollback"]
+```
+
+Setup owns selection and verified downloads. Components decide what they need; Core publishes their combined plan. A component never runs its standalone bootstrap inside a managed transaction. The login and OEM entry points call the shared library, not separate installers. See the [interface and failure contract](DEPLOYMENT.md#component-installation-interface).
+
+### Five-step consolidation record
+
+1. **Audit callers.** The cross-repository scan found 473 top-level Bash functions in Core. A conservative search of non-test sources in Core, Desktop, Themes and Setup plus library calls and initialization traced 398. The other 75 are review candidates, not proven dead code: for example, the [software CLI](../modules/oem-bundle-manager.mod/rtd-software) constructs `software::check_capability` dynamically. The [older inventory](RTD_LIBRARY_REVIEW.md#historical-baseline) predates the split.
+2. **Define the boundary.** Use a declarative layout for files and commands, and an existing component installer only when staging needs code.
+3. **Transfer ownership.** Desktop declares its payload. Themes checks prerequisites, verifies archives, builds icons and emits its launcher and wallpaper registrations in both modes. Workstation remains independent.
+4. **Consolidate runtime code.** The library owns GNOME folder updates and OEM/login operations. Simple Support owns its worker. Tests and build tools stay in the checkout.
+5. **Verify lifecycle behavior.** [Integration tests](../core/tests/test_split_install.py) cover component selection, update, conflict refusal, repair, re-registration and rollback. Compare both installation modes in private roots before changing the contract.
+
 ## 1. How a command reaches the system
 
 ```mermaid
@@ -23,7 +51,7 @@ flowchart TD
     Verify --> Read
 ```
 
-A module's `tools.json` declares its public commands. The [registration engine](../core/rtd_install.py) creates command links for all profiles and graphical entries for desktop profiles. A script merely existing under `/opt/rtd` does not give it a launcher. GNOME's [login helper](../core/rtd-app-folder.py) adds the registered application IDs and respects existing folder exclusions.
+A module's `tools.json` declares its public commands. The [registration engine](../core/rtd_install.py) creates command links for all profiles and graphical entries for desktop profiles. A script merely existing under `/opt/rtd` does not give it a launcher. GNOME's [library login action](../core/_rtd_library) (`--app-folder`) adds the registered application IDs and respects existing folder exclusions.
 
 **Where to make a change:** add a public command to its module's descriptor, put shared Bash behavior in [the library](../core/_rtd_library), and put application-specific presentation in its module. Do not edit the installed symlinks or generated desktop files. Theme Studio's normal UI runs as the desktop user. The separately authorized first-login OEM workflow can launch the bundle picker as an administrator.
 
@@ -48,7 +76,7 @@ flowchart TD
     Test --> Receipt["Update applicable completion records"]
 ```
 
-The [compiler](../core/software/build.py) needs PyYAML on the authoring computer. Installed readers need no YAML parser. The [menu reader](../modules/oem-bundle-manager.mod/recipe_catalog.py) checks matching inputs without sourcing vendor code. The [worker](../modules/oem-bundle-manager.mod/bundle-actions.sh) checks the selected keys again before making changes. Setup rejects inconsistent generated files **before** activation.
+The [compiler](../core/software/build.py) needs PyYAML on the authoring computer. Installed readers need no YAML parser. The [menu reader](../modules/oem-bundle-manager.mod/recipe_catalog.py) checks matching inputs without sourcing vendor code. The [worker](../modules/oem-bundle-manager.mod/bundle-actions.sh) checks the selected keys again before making changes. Core rejects inconsistent generated files **before** activation.
 
 A recipe ID is an identity, not its translated label. Keep the ID when renaming a page. An application can contribute to more than one recipe. Only the bundle and OEM paths maintain `/etc/rtd/completed-bundles.info`; a direct capability check never records an entire bundle as installed. [Add a recipe or a package translation](../core/software/README.md#add-a-recipe).
 

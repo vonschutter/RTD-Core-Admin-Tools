@@ -8,7 +8,12 @@
 :	${GIT_Profile:=vonschutter}
 #::
 #::
-# Usage: rtd-simple-support-tool [--dialog] [--manual | --help]
+#:: Purpose:      Inspect and maintain a local Linux system from a terminal.
+#:: Value:        One menu for read-only reports and confirmed administration.
+#:: Usage:        Start as the user; review prompts before privileged actions.
+#:: Examples:     rtd-simple-support-tool --dialog
+#::               rtd-simple-support-tool --manual
+#:: Dependencies: _rtd_library, Python 3 for the UI and security worker, or dialog for menus.
 # The optional Python renderer owns terminal views only. Both frontends
 # share this catalog and the security worker shipped with Core.
 
@@ -1005,14 +1010,14 @@ ${notes[choice]}" 0 0 || continue
 # Standalone launchers may have bootstrapped a temporary Bash library without
 # the Python companion. Only accept the exact worker shipped with this script.
 rtd_security_standalone() (
-    local worker checksum=4e853fc19239d918d99beb53936102b67b00201e2bfee8fd35ee627c3f15c525
+    local worker checksum=c2ef1fa661126fd18961bdb384fb6f599f048bb6c5eb9ec6a98d753a4e003a24
     rtd_security_confirm "The Core security worker is missing. Fetch a checksum-verified temporary copy from RTD Core on GitHub for this action?" || return 1
     rtd_security_require curl curl || return 1
     rtd_security_require sha256sum coreutils || return 1
     worker=$(mktemp) || return 1
     trap 'rm -f -- "$worker"' EXIT
     if ! curl -fsSL --max-time 45 --proto '=https' --proto-redir '=https' \
-            https://raw.githubusercontent.com/vonschutter/RTD-Core-Admin-Tools/main/core/rtd_support_security.py \
+            https://raw.githubusercontent.com/vonschutter/RTD-Core-Admin-Tools/main/modules/simple-support-tool.mod/rtd_support_security.py \
             -o "$worker" || ! printf '%s  %s\n' "$checksum" "$worker" | sha256sum --status -c -; then
         dialog::display_error "Could not verify the matching security worker. Update RTD Core or use a complete checkout."
         return 1
@@ -1023,12 +1028,12 @@ rtd_security_standalone() (
 rtd_support_security() {
     local worker="" path
     rtd_security_require python3 python3 || return 1
-    local -a paths=(/opt/rtd/core)
+    local -a paths=(/opt/rtd/modules/simple-support-tool.mod)
     if [[ ${RTD_SUPPORT_UI:-} == */modules/simple-support-tool.mod/support_menu.py ]]; then
-        paths=("${RTD_SUPPORT_UI%/*}/../../core" "${paths[@]}")
+        paths=("${RTD_SUPPORT_UI%/*}" "${paths[@]}")
     fi
     if [[ ${_RTD_LIBRARY_SOURCE:-} == */core/_rtd_library ]]; then
-        paths=("${_RTD_LIBRARY_SOURCE%/*}" "${paths[@]}")
+        paths=("${_RTD_LIBRARY_SOURCE%/core/*}/modules/simple-support-tool.mod" "${paths[@]}")
     fi
     for path in "${paths[@]}"; do
         [[ -r $path/rtd_support_security.py && -f $path/rtd_support_security.py ]] || continue

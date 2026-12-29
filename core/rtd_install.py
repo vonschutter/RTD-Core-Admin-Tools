@@ -1,4 +1,11 @@
-"""Compose verified RTD checkouts, activate one tree and reconcile its public entries."""
+"""Publish verified RTD components as one reversible installation.
+
+Setup supplies --stage, --installer and --profile; use Setup for updates and
+--rollback. Run python3 -I /opt/rtd/core/rtd_install.py --register to reconcile
+an existing receipt without fetching or executing component installers.
+Requires Python 3, Git, Bash and GNU cp. Live deployment needs administrator
+access. --root targets a disposable directory without provisioning the host.
+"""
 import argparse
 import fcntl
 import hashlib
@@ -22,9 +29,13 @@ LEGACY = {"rtd", "rtd-user-bakup", "rtd-minercraft-server", "rtd-software-bundle
 MENU_PATH = "etc/xdg/menus/applications-merged/rtd.menu"
 DIRECTORY_PATH = "usr/share/desktop-directories/rtd.directory"
 AUTOSTART_PATH = "etc/xdg/autostart/rtd-app-folder.desktop"
-BACKGROUND_XML = "usr/share/gnome-background-properties/rtd-themes.xml"
-BACKGROUND_LINK = "usr/share/backgrounds/RTD"
-MENU_FILES = {MENU_PATH, DIRECTORY_PATH, AUTOSTART_PATH, BACKGROUND_XML, BACKGROUND_LINK}
+MENU_FILES = {MENU_PATH, DIRECTORY_PATH, AUTOSTART_PATH}
+SOURCE_ONLY = {"core/generate-repository-index.py", "core/sync-module-bootstraps.py",
+               "core/rtd-bootstrap-library.sh", "core/software/build.py",
+               "docs/REPOSITORY_INDEX.md", "docs/RTD_LIBRARY_USAGE.csv"}
+# Only these shared desktop namespaces can participate in a component plan.
+SHARE_DIRS = {"usr/share/icons", "usr/share/wallpapers", "usr/share/backgrounds",
+              "usr/share/gnome-background-properties"}
 
 
 def menu_entries(live):
@@ -50,7 +61,7 @@ X-RTD-Managed=true
         AUTOSTART_PATH: ("file", f"""[Desktop Entry]
 Type=Application
 Name=RTD application folder
-Exec=/usr/bin/python3 -I "{live}/core/rtd-app-folder.py"
+Exec=/usr/bin/bash "{live}/core/_rtd_library" --app-folder
 OnlyShowIn=GNOME;
 NoDisplay=true
 Terminal=false
@@ -91,29 +102,7 @@ def inside(tree, relative):
     return path
 
 
-def wallpaper_entries(tree, live, files):
-    """Prepare reversible XDG entries before publishing a managed Themes tree.
-
-    Only shipped images participate. The XML renderer is verified against the
-    checkout or installed receipt before use, not discovered on PATH.
-    """
-    folder = Path("themes/wallpaper")
-    names = [Path(name).name for name in files if Path(name).parent == folder
-             and Path(name).suffix.lower() in (".jpg", ".jpeg", ".png")]
-    require(names, "Theme Studio has no bundled wallpapers")
-    renderer = "modules/Theme-Studio/wallpaper_catalog.py"
-    require(renderer in files and digest(inside(tree, renderer)) == files[renderer],
-            "Missing or modified Theme Studio wallpaper catalog helper")
-    root = live.parent.parent
-    catalog = inside(root, BACKGROUND_XML)
-    xml = subprocess.check_output(
-        [sys.executable, "-I", "-B", tree / renderer, live / folder, catalog.parent],
-        input=json.dumps(names).encode()).decode("utf-8")
-    require("<!-- RTD Themes -->" in xml, "Invalid wallpaper catalog")
-    return {BACKGROUND_XML: ("file", xml), BACKGROUND_LINK: ("link", str(live / folder))}
-
-
-def registry(tree, live, profile, files=None):
+def registry(tree, live, profile, registrations):
     """The same discovery rules serve initial installation and later registration."""
     # SUSE menus may ignore a custom-only category without the XDG merge.
     # Preserve the RTD folder and provide a standard fallback for those menus.
@@ -121,7 +110,7 @@ def registry(tree, live, profile, files=None):
     suse = release.is_file() and re.search(r'^(?:ID|ID_LIKE)=.*(?:suse|sles)', release.read_text(), re.M | re.I)
     categories = "X-RTD;System;" if suse else "X-RTD;"
     entries = {}
-    seen = set()
+    seen, provided = set(), set()
     for descriptor in sorted(tree.glob("modules/*/*tools.json")):
         folder = descriptor.parent
         for cmd, gui in json.loads(descriptor.read_text()).items():
@@ -136,6 +125,11 @@ def registry(tree, live, profile, files=None):
             if gui.get("requires"):
                 companion = inside(tree, folder.relative_to(tree) / gui["requires"])
                 require(companion.is_file(), f"Missing GUI: {companion}")
+            if gui.get("provided"):
+                provided.add(cmd)
+                require(f"usr/share/applications/{cmd}.desktop" in registrations,
+                        f"Missing component launcher: {cmd}")
+                continue
             args = gui.get("args", [])
             require(all(re.fullmatch(r"--[a-z-]+", arg) for arg in args), cmd)
             lines = ["[Desktop Entry]", "Type=Application", "Name=" + gui["name"],
@@ -148,10 +142,21 @@ def registry(tree, live, profile, files=None):
             entries["usr/share/applications/" + cmd + ".desktop"] = ("file", "\n".join(lines) + "\n")
     require("rtd-self-update" in seen and "rtd-simple-support-tool" in seen, "Incomplete Core registry")
     if profile in ("desktop", "vdi"):
-        require((tree / "core/rtd-app-folder.py").is_file(), "Missing GNOME app-folder helper")
         entries.update(menu_entries(live))
-        if files and "modules/Theme-Studio/rtd-theme-studio" in files:
-            entries.update(wallpaper_entries(tree, live, files))
+        for rel, (kind, content) in registrations.items():
+            path = Path(rel)
+            require(rel not in entries and str(path) == rel, f"Duplicate registration: {rel}")
+            if kind == "link":
+                target = Path(content).relative_to(live)
+                source = inside(tree, target)
+                require(str(path.parent) in SHARE_DIRS and not source.is_symlink() and source.exists(),
+                        f"Missing or invalid component link: {rel}")
+            else:
+                launcher = path.parent == Path("usr/share/applications") and path.stem in provided and path.suffix == ".desktop"
+                catalog = str(path.parent) == "usr/share/gnome-background-properties" and path.suffix == ".xml"
+                require(kind == "file" and (launcher or catalog) and "X-RTD-Managed=true" in content,
+                        f"Invalid component registration: {rel}")
+            entries[rel] = (kind, content)
     return entries
 
 
@@ -182,11 +187,13 @@ def apply(root, entries):
             new.replace(path)
 
 
-def changes(root, live, desired, old):
+def changes(root, live, desired, previous):
     """Never adopt unrelated commands, local overrides or arbitrary filesystem paths."""
     desired = dict(desired)
-    for rel in old:
-        require(rel in MENU_FILES or re.fullmatch(r"usr/(local/bin/rtd-[\w.-]+|share/applications/rtd[\w.-]*\.desktop)", rel), rel)
+    old = previous.get("registrations", {})
+    for rel in previous.get("entries", []):
+        require(rel in MENU_FILES or str(Path(rel).parent) in SHARE_DIRS or
+                re.fullmatch(r"usr/(local/bin/rtd-[\w.-]+|share/applications/rtd[\w.-]*\.desktop)", rel), rel)
         desired.setdefault(rel, None)
     for name in LEGACY:
         rel = f"usr/share/applications/{name}.desktop"
@@ -201,10 +208,14 @@ def changes(root, live, desired, old):
     for rel, value in list(desired.items()):
         path = inside(root, rel)
         before = snapshot(path)
-        if before and rel == BACKGROUND_LINK:
-            owned = before == ["link", str(live / "themes/wallpaper")]
-        elif before and rel == BACKGROUND_XML:
-            owned = before[0] == "file" and "<!-- RTD Themes -->" in before[1]
+        if before and rel in old:
+            owned = before == old[rel]
+        elif before and str(path.relative_to(root).parent) in SHARE_DIRS:
+            # Upgrade an older managed catalog/link only with matching provenance.
+            owned = (value is not None and before == list(value)) or (
+                rel in previous.get("entries", []) and (
+                    before == ["link", str(live / "themes/wallpaper")] or
+                    (before[0] == "file" and "<!-- RTD Themes -->" in before[1])))
         elif before and before[0] == "link":
             owned = before[1].startswith(f"{live}/modules/")
         elif before:
@@ -219,30 +230,95 @@ def changes(root, live, desired, old):
     return desired, undo
 
 
-def assemble(stage, candidate, installer, revisions, previous, repair):
-    managed = {}
-    for component in revisions:
+def tree_digest(directory):
+    """Hash generated assets as a unit, including link targets, never following links."""
+    require(directory.is_dir() and not directory.is_symlink(), f"Invalid asset directory: {directory}")
+    result = hashlib.sha256()
+
+    def fail(error):
+        raise error
+
+    for base, dirs, names in os.walk(directory, onerror=fail):
+        dirs.sort()
+        for name in sorted(dirs + names):
+            path = Path(base) / name
+            if path.is_symlink():
+                value = digest(path)
+            elif path.is_dir():
+                value = "directory"
+            else:
+                require(path.is_file(), f"Unsupported asset: {path}")
+                value = digest(path)
+            result.update(json.dumps([str(path.relative_to(directory)), value]).encode())
+    return result.hexdigest()
+
+
+def prepare_components(stage, candidate, live, revisions, previous, repair):
+    """Read each repository's layout. Optional installers write only to private staging."""
+    managed, registrations, trees, commands = {}, {}, {}, []
+    for name, expected in previous.get("trees", {}).items():
+        require(re.fullmatch(r"[a-z0-9-]+-assets", name), name)
+        dest = inside(candidate, name)
+        if dest.exists() or dest.is_symlink():
+            require(not dest.is_symlink() and (repair or tree_digest(dest) == expected),
+                    f"Modified assets: {name}; back up changes before --repair")
+            shutil.rmtree(dest)
+    for component, revision in revisions.items():
         directory = stage / component
-        if component == "themes":
-            require((directory / "plus-themes.sh").is_file(), "Missing theme payload")
-        for relative in subprocess.check_output(["git", "-C", directory, "ls-files", "-z"]).decode().split("\0"):
-            if not relative:
-                continue
+        tracked = set(subprocess.check_output(
+            ["git", "-C", directory, "ls-files", "-z"]).decode().split("\0")) - {""}
+        spec = {}
+        if component != "core":
+            require("install.json" in tracked, f"Missing {component} install.json")
+            manifest = inside(directory, "install.json")
+            require(not manifest.is_symlink(), f"Redirected manifest: {manifest}")
+            spec = json.loads(manifest.read_text())
+            require(spec["version"] == 1 and spec["commands"], f"Unsupported {component} installer")
+            for required in spec["required"]:
+                source = inside(directory, required)
+                require(required in tracked and source.is_file() and not source.is_symlink(),
+                        f"Incomplete {component} checkout: {required}")
+            commands.extend(spec["commands"])
+        mounts = spec.get("mounts", {})
+        for relative in sorted(tracked):
             name = Path(relative)
-            if set(name.parts) & {"tests", "__pycache__", ".gitignore", ".git"}:
+            if set(name.parts) & {"tests", "__pycache__", ".gitignore", ".git", ".github", ".agents",
+                                  ".codex", ".aws", "AGENTS.md", "install.json"}:
                 continue
-            if component == "core" and relative in ("docs/REPOSITORY_INDEX.md", "docs/RTD_LIBRARY_USAGE.csv"):
+            if relative in SOURCE_ONLY or relative in spec.get("exclude", []) or relative == spec.get("installer"):
                 continue
-            # Theme applications share the public module layout and registry.
-            # Theme assets and the legacy installer stay under /opt/rtd/themes.
-            if component == "themes" and not (name.parts[0] == "modules" and len(name.parts) > 2):
-                name = Path("themes") / name
-            elif component == "desktop" and (len(name.parts) == 1 or relative == "modules/README.md"):
-                name = Path("docs/desktop") / name
-            elif component == "desktop" and name.parts[0] == "docs":
-                name = Path("docs/desktop") / name.relative_to("docs")
-            require(str(name) not in managed, f"Component collision: {name}")
+            if relative in mounts:
+                name = Path(mounts[relative])
+            elif name.parts[0] in mounts:
+                name = Path(mounts[name.parts[0]], *name.parts[1:])
+            else:
+                name = Path(spec.get("prefix", "")) / name
+            require(name.parts and not name.is_absolute() and ".." not in name.parts and
+                    name.parts[0] not in (RECEIPT, ".rtd-profile", ".rtd-components", "rtd-me.sh.cmd"),
+                    f"Invalid component path: {name}")
+            require(str(name) not in managed and name.parts[0] not in trees, f"Component collision: {name}")
             managed[str(name)] = directory / relative
+        if "installer" not in spec:
+            continue
+        script = inside(directory, spec["installer"])
+        require(spec["installer"] in tracked and not script.is_symlink(), f"Invalid installer: {script}")
+        assets = spec["assets"]
+        require(re.fullmatch(r"[a-z0-9-]+-assets", assets) and assets not in trees and
+                not any(Path(path).parts[0] == assets for path in managed), f"Invalid asset path: {assets}")
+        dest = inside(candidate, assets)
+        require(not dest.is_symlink(), f"Redirected assets at {live / assets}")
+        plan = candidate.parent / (component + ".json")
+        subprocess.run([sys.executable, "-I", "-B", script, "--managed", live, dest, plan, revision], check=True)
+        trees[assets] = tree_digest(dest)
+        extra = json.loads(plan.read_text())
+        require(not registrations.keys() & extra.keys(), "Duplicate component registration")
+        registrations.update(extra)
+    return managed, registrations, trees, commands
+
+
+def assemble(stage, candidate, live, installer, revisions, receipt, repair):
+    previous = receipt.get("files", {})
+    managed, registrations, trees, commands = prepare_components(stage, candidate, live, revisions, receipt, repair)
     managed["rtd-me.sh.cmd"] = installer
     hashes = {}
     for relative, src in managed.items():
@@ -256,8 +332,10 @@ def assemble(stage, candidate, installer, revisions, previous, repair):
                         f"Local change to {relative}; back it up and use --repair")
             dest.unlink()
         shutil.copy2(src, dest)
-        if relative.startswith("docs/desktop/") and dest.suffix == ".md":
-            dest.write_text(dest.read_text().replace("](../modules/", "](../../modules/"))
+        # Adjust links in relocated component handbooks, not the source documents.
+        if dest.suffix == ".md" and dest.parent.parent == candidate / "docs" and src.parent.name == "docs":
+            modules = os.path.relpath(candidate / "modules", dest.parent)
+            dest.write_text(dest.read_text().replace("](../modules/", f"]({modules}/"))
         hashes[relative] = digest(dest)
     for relative in previous.keys() - managed.keys():
         dest = inside(candidate, relative)
@@ -276,18 +354,10 @@ def assemble(stage, candidate, installer, revisions, previous, repair):
     for name in ("packages.yaml", "recipes.yaml", "handlers.sh"):
         require(catalog.get("inputs", {}).get(name) == hashes["core/software/" + name],
                 f"Stale software catalog: {name}. Run python3 core/software/build.py in the source checkout.")
-    if "desktop" in revisions:
-        require("modules/rtd-oem-tweaks.mod/rtd-oem-tweaks" in managed, "Incomplete Desktop checkout")
-        require("modules/rtd-oem-tweaks.mod/tools.json" in managed, "Missing Desktop registry")
-    if "themes" in revisions:
-        for name in ("rtd-theme-studio", "studio.py", "theme_archives.py", "tools.json", "packs.json",
-                     "terminal_fonts.json", "catalog.json"):
-            required = "modules/Theme-Studio/" + name
-            require(required in managed, f"Incomplete Themes checkout: {required}")
     subprocess.run(["bash", "-n", candidate / "core/_rtd_library"], check=True)
     subprocess.run(["bash", "-c", 'source "$1/core/_rtd_library" "" && library::is_ready "" oem::register_all_tools',
                     "verify", candidate], env=dict(os.environ, _OEM_DIR=str(candidate)), check=True, stdout=subprocess.DEVNULL)
-    return hashes
+    return hashes, registrations, trees, commands
 
 
 def restore(root, live, backup, manual=False):
@@ -331,9 +401,11 @@ def deploy(args):
     receipt = live / RECEIPT
     previous = json.loads(receipt.read_text()) if receipt.is_file() else {}
     if args.register:
+        for name, expected in previous.get("trees", {}).items():
+            require(tree_digest(inside(live, name)) == expected, f"Changed assets: {name}; use Setup --repair")
         profile = previous.get("profile", args.profile)
-        desired = registry(live, live, profile, previous.get("files"))
-        actions, undo = changes(root, live, desired, previous.get("entries", []))
+        desired = registry(live, live, profile, previous.get("registrations", {}))
+        actions, undo = changes(root, live, desired, previous)
         try:
             apply(root, actions)
             if previous:
@@ -359,8 +431,8 @@ def deploy(args):
             subprocess.run(["cp", "-a", "--reflink=auto", live, candidate], check=True)
         else:
             candidate.mkdir(mode=0o755)
-        hashes = assemble(args.stage, candidate, args.installer, revisions,
-                          previous.get("files", {}), args.repair)
+        hashes, registrations, trees, commands = assemble(
+            args.stage, candidate, live, args.installer, revisions, previous, args.repair)
         # Setup reads both before Python dependencies are checked. They travel
         # with the receipt during activation, interrupted installs and rollback.
         for name, value in ((".rtd-profile", args.profile), (".rtd-components", components)):
@@ -370,14 +442,14 @@ def deploy(args):
         log = candidate / "log"
         if not log.exists() and not log.is_symlink():
             log.symlink_to(root / "var/log/rtd")
-        desired = registry(candidate, live, args.profile, hashes)
-        for component, command in (("desktop", "rtd-oem-tweaks"), ("themes", "rtd-theme-studio")):
-            if component in revisions:
-                require("usr/local/bin/" + command in desired, f"Missing registration: {command}")
-        actions, undo = changes(root, live, desired, previous.get("entries", []))
+        desired = registry(candidate, live, args.profile, registrations)
+        for command in commands:
+            require("usr/local/bin/" + command in desired, f"Missing registration: {command}")
+        actions, undo = changes(root, live, desired, previous)
         (candidate / RECEIPT).unlink(missing_ok=True)
         write_json(candidate / RECEIPT, dict(schema=1, profile=args.profile, components=revisions,
-                                             files=hashes, entries=sorted(desired)))
+                                             files=hashes, trees=trees, registrations=registrations,
+                                             entries=sorted(desired)))
         print("RTD_STEP:backup:done", flush=True)
         pending.mkdir(mode=0o700, exist_ok=True)
         write_json(pending / "undo.json", dict(had_tree=live.exists(), entries=undo))
@@ -387,6 +459,9 @@ def deploy(args):
             candidate.rename(live)
             print("RTD_STEP:install:done", flush=True)
             apply(root, actions)
+            for rel, value in desired.items():
+                path = inside(root, rel)
+                require(snapshot(path) == list(value) and path.exists(), f"Failed registration: {rel}")
             if backup.exists():
                 require((backup / "undo.json").is_file(), f"Unexpected path {backup}")
                 shutil.rmtree(backup)
@@ -418,5 +493,5 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except (ValueError, KeyError, OSError, subprocess.CalledProcessError) as error:
+    except (ValueError, TypeError, KeyError, OSError, subprocess.CalledProcessError) as error:
         sys.exit(f"RTD installation failed: {error}")
