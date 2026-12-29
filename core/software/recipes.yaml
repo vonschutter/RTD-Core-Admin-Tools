@@ -597,7 +597,7 @@ recipes:
       category: System setup
       icon: preferences-system
       description: One-way actions, not removable apps. Review the effects before applying.
-      action: Apply OEM desktop, firewall, power and new-user settings
+      action: Apply OEM desktop, terminal, firewall, power and new-user settings
     - title: Desktop customization
       category: Desktop
       icon: preferences-desktop

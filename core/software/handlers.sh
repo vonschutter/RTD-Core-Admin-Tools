@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
 #::                    RTD CUSTOM RECIPE HANDLERS // Linux
 #:: Author(s):    Vonschutter and the RTD team
-#:: Version:      1.00
+#:: Version:      1.01
 #:: Purpose:      Supply reviewed actions that cannot be expressed as package lists.
 #:: Value:        One implementation for software menus and automated OEM workflows.
 #:: Usage:        Authoring source only. Rebuild and review both generated outputs.
 #:: Examples:     python3 core/software/build.py --check
+#::               rtd-oem-bundle-manager → OEM setup (authorize system changes)
 #:: Dependencies: _rtd_library at runtime; Python and PyYAML for the compiler.
+#::               GNOME OEM setup prepares shared assets as administrator, then
+#::               applies Theme Studio in the user's session without prompting.
 #
 # Only put operations that cannot be described as package lists here: vendor
 # setup, user-session work, conditional installs and explicit one-way actions.
@@ -548,9 +551,22 @@ recipe:_OEM:_Themes_and_Tweaks () {
         #   7:  removable-drive-menu    1852:   GameMode
         # Theme Studio owns the layout extensions. Only add the other OEM choices.
         software::add_gnome_extensions 615 517 1319 6 7 1852 97 3628 8
-        [[ -f "${_THEME_DIR}/plus-themes.sh" ]] || oem::deploy_themes || return 1
-        bash "${_THEME_DIR}/plus-themes.sh" </dev/null || {
-            write_error "There was a problem installing themes."
+        # Setup already registers the shared icons and backgrounds. Request
+        # only the extra GTK packs and fonts here: the legacy automatic path
+        # replaces ~/.bashrc as root and configures only GNOME Terminal.
+        local themes="${_THEME_DIR}/plus-themes.sh"
+        local studio="${_OEM_DIR}/modules/Theme-Studio/rtd-theme-studio"
+        if [[ ! -f $themes || ! -x $studio ]]; then
+            oem::deploy_themes || return 1
+            if [[ ! -f $themes || ! -x $studio ]]; then
+                write_error "Missing Theme Studio after preparation. Repair RTD Themes and retry."
+                return 1
+            fi
+        fi
+        software::ensure_capability seven-zip font-tools || return 1
+        bash "$themes" --gtk </dev/null || write_warning "Some optional GTK themes could not be installed."
+        bash "$themes" --fonts </dev/null || {
+            write_error "Could not install the shared Nerd Fonts."
             return 1
         }
         # Register global assets while privileged; the user phase only applies settings.
@@ -578,6 +594,8 @@ recipe:_OEM:_Themes_and_Tweaks () {
 			gnome::set_ui_common_tweaks_for_user
 			gsettings set org.gnome.desktop.background picture-uri "file://$(find "$_OEM_DIR" -name "${DEFAULT_WALLPAPER:-Wayland.jpg}" -print -quit)"
 			gsettings set org.gnome.desktop.background picture-uri-dark "file://$(find "$_OEM_DIR" -name "${DEFAULT_WALLPAPER_DARK:-Wayland-dark.jpg}" -print -quit)"
+			# Apply last so older defaults cannot overwrite the terminal font.
+			oem::apply_terminal_theme || exit 1
 		EOF
 
         if ! system::run_command_in_gnome_user_session /bin/bash "${tempfile}" </dev/null; then
@@ -588,8 +606,12 @@ recipe:_OEM:_Themes_and_Tweaks () {
 
         if [[ -e /opt/${_TLA,,} ]] ; then
             write_information "This system was built by an OEM process: copying tweaks for all new users..."
-            mkdir -p /etc/skel/.config
-            command cp -rf -- "/home/${SUDO_USER}/.config/dconf" /etc/skel/.config/dconf
+            oem::seed_terminal_theme || return 1
+            local user_home
+            user_home=$(getent passwd "$SUDO_USER" | cut -d: -f6)
+            if [[ -n $user_home && -d $user_home/.config/dconf ]]; then
+                command cp -rfT -- "$user_home/.config/dconf" /etc/skel/.config/dconf || return 1
+            fi
             write_information "Done copying tweaks for all new users..."
         else
             write_information "Only implementing tweaks for the current user..."

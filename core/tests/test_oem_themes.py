@@ -1,10 +1,16 @@
 #!/usr/bin/env python3
-"""Regression tests for unattended OEM theme installation."""
+"""Exercise OEM desktop and terminal setup without changing the host.
+
+Run python3 -B -m unittest discover -s core/tests -p test_oem_themes.py.
+Uses Python 3, Bash and temporary stand-ins for the administrator, desktop
+and Theme Studio to verify the generated recipe without sudo or a display.
+"""
 
 from __future__ import annotations
 
 import os
 import pty
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -77,6 +83,7 @@ class OemThemeTests(unittest.TestCase):
             self.assertNotIn("registered successfully", result.stdout)
             self.assertEqual(list(root.glob("rtd-backgrounds.*")), [])
 
+    @unittest.skipIf(os.geteuid() == 0, "terminal presets require a normal user")
     def test_recipe_keeps_system_installation_out_of_user_phase(self):
         recipe = "recipe:_OEM:_Themes_and_Tweaks () {" + (
             CORE / "_rtd_recipies.info"
@@ -89,8 +96,15 @@ class OemThemeTests(unittest.TestCase):
                 '#!/bin/bash\n'
                 '[[ "$DEBIAN_FRONTEND" == noninteractive && "$GIT_TERMINAL_PROMPT" == 0 ]] || exit 2\n'
                 'read -r answer && exit 3\n'
-                'printf "themes\\n" >> "$TEST_RECORD"\n'
+                'printf "themes %s\\n" "$1" >> "$TEST_RECORD"\n'
+                '[[ $1 == --gtk || ( $1 == --fonts && $FAIL != fonts ) ]]\n'
             )
+            (root / "core").mkdir()
+            (root / "core/_rtd_library").write_text(
+                '_RTD_LIBRARY_SOURCE=${BASH_SOURCE[0]}\n'
+                'gnome::set_ui_common_tweaks_for_user() { echo defaults >> "$TEST_RECORD"; }\n'
+                'gsettings() { :; }\n' + library_function("oem::apply_terminal_theme"))
+            self.fake_studio(root)
             script = """
 write_status() { :; }
 write_information() { :; }
@@ -102,6 +116,7 @@ oem::check_boot_splash_screen_enable() { :; }
 system::tune_system_power_profile() { :; }
 system::distribution_type() { echo debian; }
 software::add_native_package() { :; }
+software::ensure_capability() { [[ $* == 'seven-zip font-tools' ]]; }
 software::add_gnome_extensions() { :; }
 ps() { echo gnome-shell; }
 snap() { :; }
@@ -109,20 +124,66 @@ oem::register_wallpapers_for_gnome() { echo registry >> "$TEST_RECORD"; }
 system::run_command_in_gnome_user_session() {
     cat "$2" > "$TEST_USER_SCRIPT"
     echo user >> "$TEST_RECORD"
+    "$@"
 }
 """ + recipe + "\nrecipe:_OEM:_Themes_and_Tweaks\n"
             record = root / "calls"
             user_script = root / "user.sh"
-            result = subprocess.run(
-                ["bash", "-c", script], text=True, capture_output=True, timeout=5,
-                env={**os.environ, "_THEME_DIR": str(themes), "_OEM_DIR": directory,
-                     "_TLA": "rtd-test-no-skeleton", "TEST_RECORD": str(record),
-                     "TEST_USER_SCRIPT": str(user_script)}, check=False,
-            )
-            self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertEqual(record.read_text().splitlines(), ["themes", "registry", "user"])
+            steps = ["themes --gtk", "themes --fonts", "registry", "user", "defaults", "on", "status"]
+            for fail, count in (("", 7), ("fonts", 2), ("on", 6), ("status", 7), ("off", 7)):
+                with self.subTest(fail=fail):
+                    record.write_text("")
+                    result = subprocess.run(
+                        ["bash", "-c", script], text=True, capture_output=True, timeout=5,
+                        env={**os.environ, "HOME": directory, "_THEME_DIR": str(themes),
+                             "_OEM_DIR": directory, "_TLA": "rtd-test-no-skeleton",
+                             "TEST_RECORD": str(record), "TEST_USER_SCRIPT": str(user_script),
+                             "FAIL": fail}, check=False,
+                    )
+                    self.assertEqual(result.returncode, int(bool(fail)), result.stderr)
+                    self.assertEqual(record.read_text().splitlines(), steps[:count])
             self.assertNotIn("register_wallpapers", user_script.read_text())
             self.assertNotIn("plus-themes.sh", user_script.read_text())
+
+    def fake_studio(self, root):
+        studio = root / "modules/Theme-Studio/rtd-theme-studio"
+        studio.parent.mkdir(parents=True)
+        studio.write_text('''#!/bin/bash
+if [[ $1 == --noninteractive ]]; then shift; fi
+[[ $1 == oem-terminal ]] || exit 2
+echo "$2" >> "$TEST_RECORD"
+[[ $2 != "$FAIL" ]] || exit 1
+if [[ $2 == status ]]; then
+    if [[ $FAIL == off ]]; then echo off; else echo on; fi
+fi
+''')
+        studio.chmod(0o755)
+
+    @unittest.skipIf(os.geteuid() == 0, "first login runs as a normal user")
+    def test_first_terminal_login_retries_failure_then_leaves_later_logins_alone(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self.fake_studio(root)
+            library = root / "core/_rtd_library"
+            library.parent.mkdir()
+            shutil.copyfile(CORE / "_rtd_library", library)
+            seed = library_function("oem::seed_terminal_theme").replace("/etc/skel", directory)
+            entry = root / ".config/autostart/rtd-oem-terminal.desktop"
+            record = root / "calls"
+            subprocess.run(["bash", "-c", seed + "oem::seed_terminal_theme"], check=True)
+            self.assertIn("--first-terminal", entry.read_text())
+            for fail in ("on", "", ""):
+                result = subprocess.run(["bash", library, "--first-terminal"], text=True,
+                                        capture_output=True, timeout=5,
+                                        env=dict(os.environ, HOME=directory, TEST_RECORD=str(record),
+                                                 XDG_CONFIG_HOME=str(root / ".config"), FAIL=fail))
+                self.assertEqual(result.returncode, int(bool(fail)), result.stderr)
+                self.assertEqual(entry.exists(), bool(fail))
+            self.assertEqual(record.read_text().splitlines(), ["on", "on", "status"])
+            entry.write_text("Personal file")
+            result = subprocess.run(["bash", "-c", seed + "oem::seed_terminal_theme"], capture_output=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertEqual(entry.read_text(), "Personal file")
 
     def test_user_session_recovers_plasma_authorization_from_user_manager(self):
         script = r'''

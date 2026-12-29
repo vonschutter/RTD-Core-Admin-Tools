@@ -8,6 +8,8 @@
 #:: Examples: source /opt/rtd/core/_rtd_library ""
 #::           bash /opt/rtd/core/_rtd_library --sync-templates (user, no sudo)
 #::           rtd_login::terminal_motd on  (per-user Bash or Zsh greeting)
+#::           oem::apply_terminal_theme  (GNOME OEM setup; as the user, no sudo)
+#::           OEM accounts use Theme Studio once at first GNOME login.
 #::           software::desktop_require "My application" yad
 #::           RTD_NONINTERACTIVE=1 software::desktop_require "My application" yad
 #:: Dependencies: Bash 4.4+, adjacent .info files, the host package manager.
@@ -13737,6 +13739,54 @@ oem::first_login_bundle_manager() {
 	bash "${_MODS_DIR}/oem-bundle-manager.mod/rtd-oem-bundle-manager"
 }
 
+
+oem::apply_terminal_theme() {
+	# Description: Apply and verify the OEM preset in the account that owns
+	#              the terminal. Never write another user's startup files.
+	# Usage: oem::apply_terminal_theme (in a GNOME desktop session).
+	# End of documentation
+	local base=${_RTD_LIBRARY_SOURCE%/core/*}
+	local studio="$base/modules/Theme-Studio/rtd-theme-studio"
+	local status
+	if (( EUID == 0 )) || [[ ! -x $studio ]]; then
+		echo "The OEM terminal preset requires Theme Studio and a desktop user." >&2
+		return 1
+	fi
+
+	# Use Studio's own profile selection, font checks, shell hooks and Undo.
+	# Read back in a fresh process, not the writer's GSettings cache.
+	"$studio" --noninteractive oem-terminal on || return 1
+	status=$("$studio" oem-terminal status) || return 1
+	if [[ $status != on ]]; then
+		echo "The RTD terminal settings did not persist. Check the desktop session and retry." >&2
+		return 1
+	fi
+	echo "RTD terminal theme verified. Open a new terminal to load the prompt."
+}
+
+oem::seed_terminal_theme() {
+	# Description: New users need their own shell paths and Ptyxis palette.
+	#              Seed one login action, never copy a user's shell or journal.
+	# Usage: oem::seed_terminal_theme during authorized GNOME OEM provisioning.
+	# End of documentation
+	local directory=/etc/skel/.config/autostart
+	local entry="$directory/rtd-oem-terminal.desktop"
+	mkdir -p "$directory" || return 1
+	if [[ -L $entry ]] || { [[ -e $entry ]] && ! grep -Fxq 'X-RTD-Managed=true' "$entry"; }; then
+		echo "Not replacing an unmanaged login action: $entry" >&2
+		return 1
+	fi
+	install -m 0644 /dev/stdin "$entry" <<'DESKTOP'
+[Desktop Entry]
+Type=Application
+Name=RTD initial terminal settings
+OnlyShowIn=GNOME;
+NoDisplay=true
+TryExec=/opt/rtd/modules/Theme-Studio/rtd-theme-studio
+Exec=/usr/bin/bash /opt/rtd/core/_rtd_library --first-terminal
+X-RTD-Managed=true
+DESKTOP
+}
 
 oem::deploy_themes() {
 	# Description: Add Themes through Setup, preserving the other installed components.
@@ -37120,6 +37170,11 @@ if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
 		--app-folder) gnome::register_app_folder; exit $? ;;
 		--refresh-desktop) desktop::refresh_launchers; exit $? ;;
 		--sync-templates) desktop::sync_templates; exit $? ;;
+		--first-terminal)
+			entry=${XDG_CONFIG_HOME:-$HOME/.config}/autostart/rtd-oem-terminal.desktop
+			[[ -f $entry && ! -L $entry ]] && grep -Fxq 'X-RTD-Managed=true' "$entry" || exit 0
+			oem::apply_terminal_theme && rm -- "$entry"
+			exit $? ;;
 		--launch-gui)
 			if rtd_ui::unattended "${@:4}"; then export RTD_NONINTERACTIVE=1; fi
 			export TERM="${TERM:-dumb}" TERMUITXT=nocolor ;;
