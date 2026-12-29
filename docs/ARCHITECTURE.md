@@ -20,6 +20,7 @@ flowchart TD
     Journal --> Activate["Activate, publish and verify"]
     Activate -->|Failure| Restore["Restore previous tree and entries"]
     Activate -->|Success| Receipt["Keep receipt and one rollback"]
+    Receipt -->|Local desktop session| Refresh["Core library: refresh launchers as the desktop user"]
 ```
 
 Setup owns selection and verified downloads. Components decide what they need; Core publishes their combined plan. A component never runs its standalone bootstrap inside a managed transaction. The login and OEM entry points call the shared library, not separate installers. See the [interface and failure contract](DEPLOYMENT.md#component-installation-interface).
@@ -53,7 +54,7 @@ flowchart TD
     Verify --> Read
 ```
 
-A module's `tools.json` declares its public commands. The [registration engine](../core/rtd_install.py) creates command links for all profiles and graphical entries for desktop profiles. A script merely existing under `/opt/rtd` does not give it a launcher. GNOME's [library login action](../core/_rtd_library) (`--app-folder`) adds the registered application IDs and respects existing folder exclusions.
+A module's `tools.json` declares its public commands. The [registration engine](../core/rtd_install.py) creates command links for all profiles and graphical entries for desktop profiles. A script merely existing under `/opt/rtd` does not give it a launcher. GNOME's [library login action](../core/_rtd_library) (`--app-folder`) adds the registered application IDs and respects existing folder exclusions. [Live refresh](DEPLOYMENT.md#refreshing-live-launchers) is a separate, best-effort step after publication, not part of the privileged transaction.
 
 [Application icons](ICON_DESIGN.md) are module assets, separate from the icon themes users can apply to their desktop. The XDG menu uses Core’s folder SVG. GNOME Shell builds its own folder thumbnail.
 

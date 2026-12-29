@@ -50,6 +50,7 @@ Major function namespaces include:
 | `system::` | System information, services, logging, and files |
 | `software::` | Native packages, Flatpak, Snap, dependencies, and updates |
 | `rtd_login::`, `rtd_oem_enable::`, `oem::` | Greetings, guarded X11 startup, guest handoff and provisioning |
+| `desktop::refresh_launchers` | Refresh the current user's [launcher cache](../docs/DEPLOYMENT.md#refreshing-live-launchers) after successful deployment |
 | `gnome::` | Desktop configuration; `gnome::register_app_folder` merges launchers without resetting the grid |
 | `security::`, `disk::` | Security configuration, scans, and disk operations |
 | `network::`, `ssh::` | Connectivity, transfer, and SSH helpers |

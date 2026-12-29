@@ -18,6 +18,7 @@
 ::  Value:      One implementation for system operations across RTD components.
 ::  Examples:   source /opt/rtd/core/_rtd_library ""
 ::              bash /opt/rtd/core/_rtd_library --app-folder (GNOME user, no sudo)
+::              bash /opt/rtd/core/_rtd_library --refresh-desktop (after installation)
 ::  Dependencies: Linux, Bash 4.4+, adjacent .info files; gsettings for GNOME.
 ::
 ::  This script is shared in the hopes that
@@ -13905,8 +13906,9 @@ gnome::_ensure_rtd_folder() {
 gnome::register_app_folder() {
 	# Description: Merge installed launchers at GNOME login, without applying an OEM layout.
 	# Usage: bash /opt/rtd/core/_rtd_library --app-folder (desktop user only)
-	local session=${XDG_CURRENT_DESKTOP:-} base=${_RTD_LIBRARY_SOURCE%/core/*}
-	[[ $EUID != 0 && ${session,,} == *gnome* ]] || return 0
+	local session=${XDG_CURRENT_DESKTOP:-${DESKTOP_SESSION:-}} base=${_RTD_LIBRARY_SOURCE%/core/*}
+	(( EUID != 0 )) || return 0
+	case ${session,,} in *gnome*|ubuntu|ubuntu-wayland) ;; *) return 0 ;; esac
 	local grid=org.gnome.desktop.app-folders folder path id excluded template shortcut executable
 	local retired=rtd-oem-bundle-manager-legacy.desktop
 	local -a apps=()
@@ -13938,6 +13940,94 @@ gnome::register_app_folder() {
 		cmp -s "$template" <(sed 's/^Exec=".*"$/Exec="@EXEC@"/' "$shortcut") || continue
 		sed -i 's/^Categories=.*/Categories=X-RTD;/' "$shortcut" || return 1
 	done
+}
+
+gnome::_refresh_folder_icons() (
+	# Description: Recreate cached RTD tiles after Shell has reloaded the desktop files.
+	# Shell reuses existing tiles by desktop ID even when the underlying icon changes.
+	# A trailing empty page requests an immediate redisplay without moving any page
+	# or icon. Temporarily detach only RTD, never modify its membership or favorites.
+	local grid=org.gnome.desktop.app-folders shell=org.gnome.shell
+	local folders detached layout pulse saved current
+	command -v dconf >/dev/null && command -v gdbus >/dev/null || return 1
+	[[ ${GSETTINGS_BACKEND:-dconf} == dconf ]] || return 1
+	[[ $(gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus \
+		--method org.freedesktop.DBus.NameHasOwner org.gnome.Shell) == '(true,)' ]] || return 1
+	# GNOME 50 batches application-directory events for five seconds. Never
+	# hold temporary settings during this wait or while the installer is running.
+	sleep 6 || return 1
+	folders=$(gsettings get "$grid" folder-children) || return 1
+	case $folders in
+		"['RTD']") detached='@as []' ;;
+		"['RTD', "*) detached=${folders/"'RTD', "/} ;;
+		*", 'RTD',"*|*", 'RTD']") detached=${folders/", 'RTD'"/} ;;
+		*) return 0 ;;
+	esac
+	[[ $(gsettings writable "$grid" folder-children) == true &&
+	   $(gsettings writable "$shell" app-picker-layout) == true ]] || return 1
+	layout=$(gsettings get "$shell" app-picker-layout) || return 1
+	saved=$(dconf read /org/gnome/shell/app-picker-layout) || return 1
+	[[ -z $saved || $saved == "$layout" ]] || return 1
+	case $layout in
+		'@aa{sv} []') pulse='[@a{sv} {}]' ;;
+		'['*']') pulse="${layout%]*}, {}]" ;;
+		*) return 1 ;;
+	esac
+
+	# Restore only our own values, including an originally unset layout. Never
+	# overwrite a concurrent user edit or leave the folder detached on cancellation.
+	gnome::_restore_grid() {
+		local rc=0
+		trap '' HUP INT TERM
+		current=$(gsettings get "$grid" folder-children) || rc=1
+		if [[ $current == "$detached" ]]; then
+			gsettings set "$grid" folder-children "$folders" || rc=1
+		fi
+		current=$(gsettings get "$shell" app-picker-layout) || rc=1
+		if [[ $current == "$pulse" ]]; then
+			if [[ -n $saved ]]; then
+				gsettings set "$shell" app-picker-layout "$saved" || rc=1
+			else
+				gsettings reset "$shell" app-picker-layout || rc=1
+			fi
+		fi
+		return "$rc"
+	}
+	trap 'gnome::_restore_grid || exit 1' EXIT
+	trap 'exit 1' HUP INT TERM
+	gsettings set "$grid" folder-children "$detached" || return 1
+	gsettings set "$shell" app-picker-layout "$pulse" || return 1
+	sleep 0.25
+)
+
+desktop::refresh_launchers() {
+	# Description: Refresh RTD's menu in the invoking graphical session only.
+	# Usage: bash /opt/rtd/core/_rtd_library --refresh-desktop (after publication)
+	# Dependencies: use available desktop tools; never elevate or restart a shell.
+	local session=${XDG_CURRENT_DESKTOP:-${DESKTOP_SESSION:-}} tool
+	[[ $EUID != 0 && -n ${DISPLAY:-}${WAYLAND_DISPLAY:-} &&
+	   -z ${SSH_CONNECTION:-}${SSH_TTY:-} ]] || return 0
+	case ${session,,} in
+		*gnome*|ubuntu|ubuntu-wayland)
+			# New folders have no cached tiles. Do not refresh at every login.
+			local existing
+			existing=$(gsettings get org.gnome.desktop.app-folders folder-children) || return 1
+			gnome::register_app_folder || return 1
+			[[ $existing == *"'RTD'"* ]] || return 0
+			gnome::_refresh_folder_icons
+			return $?
+			;;
+		*kde*|*plasma*)
+			for tool in kbuildsycoca6 kbuildsycoca5; do
+				command -v "$tool" >/dev/null || continue
+				timeout 15 "$tool" --noincremental && return 0
+			done
+			;;
+		*xfce*)
+			if command -v xfdesktop >/dev/null && timeout 10 xfdesktop --reload; then return 0; fi
+			;;
+	esac
+	timeout 10 xdg-desktop-menu forceupdate --mode user
 }
 
 gnome::organize_overlay_menu() {
@@ -36467,9 +36557,11 @@ library::list_loaded_software_functions() {
 # library will simply be loaded into memory.
 
 # Login must never trigger configuration downloads, logging or package discovery.
-if [[ ${BASH_SOURCE[0]} == "$0" && ${1:-} == --app-folder ]]; then
-	gnome::register_app_folder
-	exit $?
+if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
+	case ${1:-} in
+		--app-folder) gnome::register_app_folder; exit $? ;;
+		--refresh-desktop) desktop::refresh_launchers; exit $? ;;
+	esac
 fi
 
 # Load base color scheme for use in the library...
@@ -36532,6 +36624,7 @@ library::main() {
 	local var check_status
 	case "${1:-}" in
 	--app-folder) gnome::register_app_folder; return $? ;;
+	--refresh-desktop) desktop::refresh_launchers; return $? ;;
 	--help | -?)
 		clear
 		echo -e " 📚 ${UWhite}${0##*/} ${red}::${BICyan} RunTime Data Library HELP ${endcolor}${red}${UWhite} ::${endcolor}
@@ -36543,6 +36636,7 @@ library::main() {
 		${green}"${0##*/}"${endcolor} [OPTIONS]
 
 		${blue}Valid options are${red}:${endcolor}
+		--refresh-desktop       ${red}: ${endcolor}Refresh installed launchers in this desktop session
 		--app-folder            ${red}: ${endcolor}Merge RTD launchers into the current GNOME session
 		--help		        ${red}: ${endcolor}Show this help text
 		--list [software|internal|all]

@@ -10,6 +10,16 @@ Start with the exact command, user, host, time and last visible message. Determi
 2. Check `ls -ld /opt/rtd /opt/rtd/core /opt/rtd/modules`. If files exist, inspect `printf '%s\n' "$PATH"` and the target of an installed command with `readlink -f "$(command -v rtd-self-update)"` after confirming the command exists.
 3. If an existing updater works, use the [normal base and shortcut update](MAINTENANCE.md#update-rtd-itself). If the tree is incomplete, preserve local changes and inspect the original installation log before considering a fresh bootstrap. Internal core scripts are not expected to be separate public commands.
 
+## Application icons still look old
+
+Setup requests a refresh automatically on the local desktop. Give GNOME a few seconds to rebuild the RTD folder. If you updated remotely, or the desktop was not ready during installation, run this once as the signed-in desktop user, without sudo:
+
+```bash
+bash /opt/rtd/core/_rtd_library --refresh-desktop
+```
+
+This does not reinstall software or restart your desktop. [How refresh works](DEPLOYMENT.md#refreshing-live-launchers). If only a running window shows the old icon, close and reopen that application. If a session does not allow refresh, the next login rebuilds the menu.
+
 ## No window appears or a prompt seems stuck
 
 1. Run the command from a terminal as the intended user. Check the original terminal for a password prompt, software-source error or a second window. Do not enter a password into a command argument.

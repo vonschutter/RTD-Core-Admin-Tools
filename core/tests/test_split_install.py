@@ -86,6 +86,86 @@ class AppFolderTests(unittest.TestCase):
             self.assertEqual(settings("get", folder, "apps"), "['custom.desktop']")
 
 
+    def test_refresh_rebuilds_tiles_but_preserves_user_settings(self):
+        # Use real GVariants in a private keyfile. Fake only the Shell owner,
+        # timer and dconf user-value lookup, never the active desktop bus.
+        with tempfile.TemporaryDirectory() as work:
+            folder = Path(work)
+            env = dict(os.environ, HOME=work, XDG_CONFIG_HOME=work, XDG_DATA_HOME=work,
+                       GSETTINGS_BACKEND="keyfile", XDG_CURRENT_DESKTOP="ubuntu:GNOME",
+                       WAYLAND_DISPLAY="fixture", SSH_CONNECTION="", SSH_TTY="",
+                       DBUS_SESSION_BUS_ADDRESS="unix:path=" + work + "/no-host-bus")
+            def settings(*args):
+                return subprocess.check_output(["gsettings", *args], env=env, text=True).strip()
+
+            if "org.gnome.shell" not in settings("list-schemas").splitlines():
+                self.skipTest("GNOME Shell schemas unavailable")
+            grid = "org.gnome.desktop.app-folders"
+            rtd = grid + ".folder:/org/gnome/desktop/app-folders/folders/RTD/"
+            settings("set", rtd, "excluded-apps", "['rtd-script-menu.desktop']")
+            settings("set", rtd, "apps", "['custom.desktop']")
+            settings("set", "org.gnome.shell", "favorite-apps", "['other.desktop']")
+            # Exercise the actual early CLI, including its EXIT trap.
+            for cmd, body in {
+                "gdbus": "echo '(true,)'",
+                "gsettings": 'export GSETTINGS_BACKEND=keyfile\nexec "$REAL_SETTINGS" "$@"',
+                "dconf": 'if [[ $SCENARIO != default ]]; then gsettings get org.gnome.shell app-picker-layout; fi',
+                "sleep": """if [[ $1 != 6 ]]; then
+    gsettings get org.gnome.desktop.app-folders folder-children > "$HOME/detached"
+    gsettings get org.gnome.shell app-picker-layout > "$HOME/pulse"
+    case $SCENARIO in
+        cancel) kill -TERM "$PPID" ;;
+        edit) gsettings set org.gnome.shell app-picker-layout "[{'user.desktop': <{'position': <0>}>}]" ;;
+    esac
+fi""",
+            }.items():
+                script = folder / cmd
+                script.write_text("#!/bin/bash\n" + body + "\n")
+                script.chmod(0o755)
+            for scenario, children in (("normal", "['personal', 'RTD', 'office']"), ("default", "['RTD']"),
+                                       ("empty", "['RTD', 'personal']"), ("cancel", "['personal', 'RTD']"),
+                                       ("edit", "['RTD']")):
+                with self.subTest(scenario=scenario):
+                    settings("set", grid, "folder-children", children)
+                    if scenario == "default":
+                        settings("reset", "org.gnome.shell", "app-picker-layout")
+                    else:
+                        settings("set", "org.gnome.shell", "app-picker-layout",
+                                 "[]" if scenario == "empty" else "[{'RTD': <{'position': <4>}>}]")
+                    original = settings("get", "org.gnome.shell", "app-picker-layout")
+                    result = subprocess.run(["bash", CORE / "core/_rtd_library", "--refresh-desktop"],
+                        env=dict(env, GSETTINGS_BACKEND="dconf", PATH=work + ":" + os.environ["PATH"],
+                                 REAL_SETTINGS=shutil.which("gsettings"), SCENARIO=scenario),
+                        capture_output=True, text=True, timeout=5)
+                    self.assertEqual(result.returncode == 0, scenario != "cancel", result.stderr)
+                    self.assertNotIn("'RTD'", (folder / "detached").read_text())
+                    self.assertNotEqual(original, (folder / "pulse").read_text().strip())
+                    self.assertEqual(settings("get", grid, "folder-children"), children)
+                    layout = settings("get", "org.gnome.shell", "app-picker-layout")
+                    if scenario == "edit":
+                        self.assertIn("user.desktop", layout)
+                    else:
+                        self.assertEqual(layout, original)
+                    self.assertEqual(settings("get", "org.gnome.shell", "favorite-apps"), "['other.desktop']")
+                    self.assertEqual(settings("get", rtd, "excluded-apps"), "['rtd-script-menu.desktop']")
+                    self.assertEqual(settings("get", rtd, "apps"), "['custom.desktop']")
+
+    def test_desktop_refresh_uses_session_tools_without_restarting_shell(self):
+        with tempfile.TemporaryDirectory() as work:
+            for name in ("kbuildsycoca6", "kbuildsycoca5", "xfdesktop", "xdg-desktop-menu"):
+                cmd = Path(work) / name
+                cmd.write_text('#!/bin/bash\necho "${0##*/} $*"\n')
+                cmd.chmod(0o755)
+            for desktop, ssh, expected in (("KDE", "", "kbuildsycoca6 --noincremental"),
+                                           ("XFCE", "", "xfdesktop --reload"),
+                                           ("MATE", "", "xdg-desktop-menu forceupdate --mode user"),
+                                           ("KDE", "remote", "")):
+                result = subprocess.check_output(["bash", CORE / "core/_rtd_library", "--refresh-desktop"],
+                    text=True, env=dict(os.environ, XDG_CURRENT_DESKTOP=desktop, DISPLAY=":test",
+                                        SSH_CONNECTION=ssh, SSH_TTY="", PATH=work + ":" + os.environ["PATH"]))
+                self.assertEqual(result.strip(), expected)
+
+
 @unittest.skipUnless(DESKTOP.is_dir() and THEMES.is_dir() and SETUP.exists(), "requires sibling Themes, Desktop and Setup")
 class SplitInstallTests(unittest.TestCase):
     def setUp(self):

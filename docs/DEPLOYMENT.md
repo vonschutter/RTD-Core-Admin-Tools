@@ -51,7 +51,15 @@ An older OEM catalog may already register some paths. The two registration paths
 
 All graphical commands use the custom category `X-RTD`. The desktop and VDI installers register a single **RTD** menu under the standard XDG applications merge directory with its own directory entry. On SUSE, default launchers additionally declare the standard System category for menus that do not load the merge file. Theme Studio uses Settings and DesktopSettings in both installation modes. The desktop validator may issue a hint about the lack of a standard main category; the supplied menu handles this category explicitly.
 
-GNOME Shell uses its own per-user folders. A GNOME-only login helper adds the RTD category and installed launcher IDs while respecting exclusions, without replacing existing folders or requiring the full OEM grid layout. To apply it immediately in an existing GNOME session, run `bash /opt/rtd/core/_rtd_library --app-folder` as the desktop user after updating. Other desktops use the XDG menu. Headless installations register neither a menu nor a login hook.
+GNOME Shell uses its own per-user folders. A GNOME-only login helper adds the RTD category and installed launcher IDs while respecting exclusions, without replacing existing folders or requiring the full OEM grid layout. The login action (`--app-folder`) only reconciles membership. Other desktops use the XDG menu. Headless installations register neither a menu nor a login hook.
+
+### Refreshing live launchers
+
+After a successful local install, update, repair or rollback, Setup checks the resulting profile and runs `bash /opt/rtd/core/_rtd_library --refresh-desktop` as the desktop user, never as root. The normal supervisor does this after elevation returns. A direct sudo launch can drop back to the invoking user if the desktop session is available. Remote, headless, test-root and guest handoff operations do not change a running desktop. Older rollback targets can fall back to their login action.
+
+GNOME Shell can keep a tile for the old version of an application even after reading the new launcher. For an existing RTD folder, the library waits six seconds for Shell to process file changes. It briefly detaches the RTD folder from the grid and appends an empty page to trigger a redraw. It restores the original folder list and layout, including an unset layout, on completion or interruption. It checks for intervening edits before restoring. This step requires an active GNOME Shell session, writable settings, GSettings, D-Bus and dconf. It does not change favorites, exclusions or the selected icon theme.
+
+Plasma uses the available KDE 6 or 5 service cache builder. Xfce requests a desktop reload. Other supported menus use `xdg-desktop-menu forceupdate --mode user` as a fallback. Refresh failure is a warning, not a failed installation. No shell is restarted and no cache directory is deleted.
 
 ## Guest builds
 
