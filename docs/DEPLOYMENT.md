@@ -25,6 +25,8 @@ Setup checks out each selected branch once and invokes [Core](../core/rtd_instal
 
 Core invokes `python3 -I -B INSTALLER --managed LIVE ASSETS PLAN REVISION` under the deployment lock. The installer uses its existing checkout, stages generated files at ASSETS and writes PLAN as JSON mapping root-relative registrations to `["file", text]` or `["link", absolute_target]`. LIVE is the final path, not a writing destination. File entries carry `X-RTD-Managed=true`; links must point inside the installation. Only declared launchers and approved desktop data directories are accepted. A GUI descriptor with `provided: true` requires a component-rendered launcher instead of the default one.
 
+For an older component file missing from Core’s registrations, the installer may supply `["file", text, previous_sha256]` after verifying its own prior output. Core accepts this only in approved shared data directories, checks the exact file digest again and journals the original for rollback. An existing receipt takes precedence. The new receipt stores only the two-element registration, so the migration cannot authorize a later overwrite.
+
 Only live installs provision system dependencies. A redirected root still needs a working local reader to build the assets. The transaction records file hashes, generated tree digests (including symlink targets), component registrations and the installed Git revisions. Re-registration reuses the saved plan without fetching, extracting or provisioning. A failed stage leaves the live tree untouched; a failed activation restores the journal. Rollback does not remove OS packages, system extensions or personal settings. Back up changed assets before explicit repair.
 
 ## Installed layout
@@ -45,7 +47,7 @@ All declared commands get links under `/usr/local/bin`. Desktop and VDI also get
 
 When Themes is selected, the Themes installer builds `/usr/share/gnome-background-properties/rtd-themes.xml` from the tracked photos in `/opt/rtd/themes/wallpaper`. The system link `/usr/share/backgrounds/RTD` points to those same files. The installer also supplies individual Plasma links under `/usr/share/wallpapers` and icon links under `/usr/share/icons`. Core includes these paths in the installation receipt and undo journal. Removing Themes removes the managed registration; rollback restores it. A conflicting local catalog is not silently replaced.
 
-An older OEM catalog may already register some paths. The two registration paths avoid adding duplicates. System packages and compatible extensions installed as prerequisites are independent of rollback. No extension is enabled and no background is selected by this registration step.
+An older OEM catalog may already register some paths. The two registration paths avoid adding duplicates. Themes can therefore legitimately produce an empty catalog. During an upgrade from an older managed overlay, Themes verifies its asset receipt, icon tree and exact historical catalog output before requesting migration. A comment alone is not proof of ownership for an unregistered catalog. System packages and compatible extensions installed as prerequisites are independent of rollback. No extension is enabled and no background is selected by this registration step.
 
 ## RTD application category
 

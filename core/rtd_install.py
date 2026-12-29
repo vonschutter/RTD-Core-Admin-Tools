@@ -1,8 +1,10 @@
 """Publish verified RTD components as one reversible installation.
 
-Setup supplies --stage, --installer and --profile; use Setup for updates and
---rollback. Run python3 -I /opt/rtd/core/rtd_install.py --register to reconcile
-an existing receipt without fetching or executing component installers.
+Setup supplies --stage, --installer and --profile for unattended publication.
+Use bash rtd-me.sh.cmd --update or --rollback to switch installations safely.
+Run python3 -I /opt/rtd/core/rtd_install.py --register to reconcile an existing
+receipt without fetching or executing component installers. Migration digests
+are checked only on upgrade; the journal keeps the prior registration for Undo.
 Requires Python 3, Git, Bash and GNU cp. Live deployment needs administrator
 access. --root targets a disposable directory without provisioning the host.
 """
@@ -216,7 +218,7 @@ def apply(root, entries):
             new.replace(path)
 
 
-def changes(root, live, desired, previous):
+def changes(root, live, desired, previous, migrations=None):
     """Never adopt unrelated commands, local overrides or arbitrary filesystem paths."""
     desired = dict(desired)
     old = previous.get("registrations", {})
@@ -239,6 +241,10 @@ def changes(root, live, desired, previous):
         before = snapshot(path)
         if before and rel in old:
             owned = before == old[rel]
+        elif before and migrations and rel in migrations:
+            # A component recognized its exact older output during staging.
+            # Recheck at publication; never adopt symlinks or bypass a receipt.
+            owned = before[0] == "file" and digest(path) == migrations[rel]
         elif before and str(path.relative_to(root).parent) in SHARE_DIRS:
             # Upgrade an older managed catalog/link only with matching provenance.
             owned = (value is not None and before == list(value)) or (
@@ -471,10 +477,19 @@ def deploy(args):
         log = candidate / "log"
         if not log.exists() and not log.is_symlink():
             log.symlink_to(root / "var/log/rtd")
+        # A file plan may include a one-time digest of its predecessor. Strip
+        # this before registry validation and recording the permanent receipt.
+        migrations = {}
+        for rel, entry in registrations.items():
+            if len(entry) == 3:
+                require(entry[0] == "file" and str(Path(rel).parent) in SHARE_DIRS and
+                        isinstance(entry[2], str) and re.fullmatch(r"[a-f0-9]{64}", entry[2]),
+                        f"Invalid registration migration: {rel}")
+                migrations[rel] = entry.pop()
         desired = registry(candidate, live, args.profile, registrations, hashes)
         for command in commands:
             require("usr/local/bin/" + command in desired, f"Missing registration: {command}")
-        actions, undo = changes(root, live, desired, previous)
+        actions, undo = changes(root, live, desired, previous, migrations)
         (candidate / RECEIPT).unlink(missing_ok=True)
         write_json(candidate / RECEIPT, dict(schema=1, profile=args.profile, components=revisions,
                                              files=hashes, trees=trees, registrations=registrations,

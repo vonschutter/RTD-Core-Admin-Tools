@@ -1,4 +1,10 @@
-"""Isolated Git/installer contract. Run with the three candidate checkouts as siblings."""
+"""Exercise RTD component upgrades, registration integrity and rollback.
+
+Run python3 -B -m unittest discover -s core/tests -p test_split_install.py
+from Core with Setup, Desktop and Themes as siblings. Requires Git, Bash,
+Python 3 and a supported archive reader. The tests build disposable repositories
+and installation roots without sudo, package changes or interactive prompts.
+"""
 import hashlib
 import json
 import os
@@ -378,6 +384,46 @@ class SplitInstallTests(unittest.TestCase):
         self.install("--components", "themes", success=False)
         self.assertEqual(xml.read_text(), "<wallpapers/>")
         self.assertFalse(self.live.exists())
+
+    def test_pre_receipt_theme_overlay_is_adopted_once_and_rollback_restores_xml(self):
+        self.install("--components", "themes")
+        rel = "usr/share/gnome-background-properties/rtd-themes.xml"
+        xml = self.root / rel
+        # A previous standalone overlay registered its own files. All the
+        # pictures were already registered by OEM, leaving an empty catalog.
+        xml.with_name("oem-backgrounds.xml").write_bytes(xml.read_bytes())
+        original = (b'<?xml version="1.0" encoding="UTF-8"?>\n'
+                    b'<!DOCTYPE wallpapers SYSTEM "gnome-wp-list.dtd">\n'
+                    b'<!-- RTD Themes -->\n<wallpapers />\n')
+        receipt = self.live / ".rtd-install.json"
+        prior = json.loads(receipt.read_text())
+        prior.pop("trees")
+        external = prior.pop("registrations")
+        prior["entries"] = [p for p in prior["entries"] if p not in external]
+        receipt.write_text(json.dumps(prior))
+        old_receipt = receipt.read_bytes()
+
+        edited = original + b'<!-- local customization -->\n'
+        xml.write_bytes(edited)
+        self.install("--update", success=False)
+        self.assertEqual(xml.read_bytes(), edited)
+        self.assertEqual(receipt.read_bytes(), old_receipt)
+
+        xml.write_bytes(original)
+        self.install("--update")
+        current = json.loads(receipt.read_text())
+        self.assertEqual(current["registrations"][rel], ["file", xml.read_text()])
+        self.assertIn("X-RTD-Managed=true", xml.read_text())
+        self.assertEqual(len(ET.parse(xml).getroot()), 0)
+        self.assertEqual(len(ET.parse(xml.with_name("oem-backgrounds.xml")).getroot()), 2)
+        self.install("--rollback")
+        self.assertEqual(xml.read_bytes(), original)
+        self.assertEqual(receipt.read_bytes(), old_receipt)
+        self.install("--update")
+        self.install("--update")
+        xml.write_bytes(original)
+        self.install("--update", success=False)
+        self.assertEqual(xml.read_bytes(), original)
 
     def test_self_update_follows_component_main_without_a_setup_change(self):
         self.install("--profile", "vdi")
