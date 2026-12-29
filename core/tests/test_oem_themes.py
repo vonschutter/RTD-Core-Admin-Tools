@@ -170,7 +170,9 @@ fi
             seed = library_function("oem::seed_terminal_theme").replace("/etc/skel", directory)
             entry = root / ".config/autostart/rtd-oem-terminal.desktop"
             record = root / "calls"
-            subprocess.run(["bash", "-c", seed + "oem::seed_terminal_theme"], check=True)
+            for _ in range(2):
+                subprocess.run(["bash", "-c", seed + "oem::seed_terminal_theme"], check=True)
+            self.assertEqual(list(entry.parent.iterdir()), [entry])
             self.assertIn("--first-terminal", entry.read_text())
             for fail in ("on", "", ""):
                 result = subprocess.run(["bash", library, "--first-terminal"], text=True,

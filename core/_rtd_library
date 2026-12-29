@@ -13770,13 +13770,16 @@ oem::seed_terminal_theme() {
 	# Usage: oem::seed_terminal_theme during authorized GNOME OEM provisioning.
 	# End of documentation
 	local directory=/etc/skel/.config/autostart
-	local entry="$directory/rtd-oem-terminal.desktop"
+	local entry="$directory/rtd-oem-terminal.desktop" candidate
 	mkdir -p "$directory" || return 1
 	if [[ -L $entry ]] || { [[ -e $entry ]] && ! grep -Fxq 'X-RTD-Managed=true' "$entry"; }; then
 		echo "Not replacing an unmanaged login action: $entry" >&2
 		return 1
 	fi
-	install -m 0644 /dev/stdin "$entry" <<'DESKTOP'
+	# Ubuntu's uutils install cannot replace an existing file from /dev/stdin.
+	# Write beside the destination so a retry never leaves a partial shortcut.
+	candidate=$(mktemp "$directory/.rtd-oem-terminal.XXXXXXXX") || return 1
+	if ! cat > "$candidate" <<'DESKTOP'
 [Desktop Entry]
 Type=Application
 Name=RTD initial terminal settings
@@ -13786,6 +13789,14 @@ TryExec=/opt/rtd/modules/Theme-Studio/rtd-theme-studio
 Exec=/usr/bin/bash /opt/rtd/core/_rtd_library --first-terminal
 X-RTD-Managed=true
 DESKTOP
+	then
+		rm -f -- "$candidate"
+		return 1
+	fi
+	if ! chmod 0644 "$candidate" || ! mv -fT -- "$candidate" "$entry"; then
+		rm -f -- "$candidate"
+		return 1
+	fi
 }
 
 oem::deploy_themes() {
