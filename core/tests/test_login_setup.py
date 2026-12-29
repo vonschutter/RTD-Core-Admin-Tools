@@ -1,4 +1,9 @@
-"""Exercise login repairs using a disposable root and no live user files."""
+"""Test login repairs and per-user terminal greetings in disposable homes.
+
+Run python3 -B -m unittest discover -s core/tests -p test_login_setup.py.
+Requires Bash and Python 3. No administrator access, real login changes or
+interactive input. A private pseudo-terminal checks when greetings appear.
+"""
 
 import os
 from pathlib import Path
@@ -52,6 +57,60 @@ class LoginSetupTests(unittest.TestCase):
         finally:
             os.close(slave)
             os.close(master)
+
+    def terminal_motd(self, action, shell="bash", success=True):
+        env = dict(self.env, SHELL=f"/bin/{shell}", XDG_CONFIG_HOME=str(self.root / "my config"),
+                   ZDOTDIR=str(self.root / "zsh"))
+        result = subprocess.run(["bash", "-c", 'source "$1" && rtd_login::terminal_motd "$2"',
+                                 "test", str(HELPER), action], env=env, text=True, capture_output=True)
+        self.assertEqual(result.returncode == 0, success, result.stdout + result.stderr)
+
+    @unittest.skipIf(os.geteuid() == 0, "per-user shell settings")
+    def test_terminal_greeting_is_interactive_idempotent_and_reversible(self):
+        rc = self.root / ".bashrc"
+        original = b'export PS1="custom prompt"'
+        rc.write_bytes(original)
+        rc.chmod(0o640)
+        self.terminal_motd("status", success=False)
+        self.terminal_motd("on")
+        self.terminal_motd("on")
+        self.terminal_motd("status")
+        self.assertEqual(rc.read_bytes().count(b">>> RTD terminal MOTD"), 1)
+        self.assertEqual(rc.stat().st_mode & 0o777, 0o640)
+        self.env["XDG_CONFIG_HOME"] = str(self.root / "my config")
+        quotes = self.root / "my config/rtd/kens_quotes.txt"
+        self.assertIn("Ken says:", quotes.read_text())
+        quotes.write_text("$(echo untrusted)\n")
+        body = 'source "$HOME/.bashrc"; source "$HOME/.bashrc"'
+        self.assertEqual(self.interactive(body).count("$(echo untrusted)"), 1)
+        command = subprocess.run(["bash", "-c", body], env=self.env, capture_output=True)
+        self.assertEqual(command.stdout, b"")
+        (self.root / ".hushlogin").touch()
+        self.assertEqual(self.interactive(body), "")
+        with rc.open("ab") as stream:
+            stream.write(b"\n# my new setting\n")
+        self.terminal_motd("off")
+        self.terminal_motd("off")
+        self.assertEqual(rc.read_bytes(), original + b"\n# my new setting\n")
+        self.assertEqual(quotes.read_text(), "$(echo untrusted)\n")
+
+    @unittest.skipIf(os.geteuid() == 0, "per-user shell settings")
+    def test_zsh_greeting_preserves_links_and_hand_edited_sections(self):
+        folder = self.root / "zsh"
+        folder.mkdir()
+        target = self.root / "mine"
+        target.write_text("# keep")
+        rc = folder / ".zshrc"
+        rc.symlink_to(target)
+        self.terminal_motd("on", "zsh", success=False)
+        self.assertEqual(target.read_text(), "# keep")
+        rc.unlink()
+        self.terminal_motd("on", "zsh")
+        self.assertFalse((self.root / ".bashrc").exists())
+        modified = rc.read_text().replace("export RTD_GREETING_SHOWN=1", "echo custom")
+        rc.write_text(modified)
+        self.terminal_motd("off", "zsh", success=False)
+        self.assertEqual(rc.read_text(), modified)
 
     def test_fedora_migrates_generated_files_only_and_is_quiet_for_commands(self):
         old = self.motd / "55-rtd-wisdom"

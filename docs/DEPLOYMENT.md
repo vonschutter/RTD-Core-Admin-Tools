@@ -8,13 +8,13 @@ The installer verifies the checked-out branches and records the actual commits i
 
 ## Component selection
 
-The Linux picker and `--components` can select Desktop Admin and Theme Studio independently. Both require Core. Setup passes an explicit list for a partial desktop; a missing checkout is never treated as a request to drop a component. Installers that pass only a profile still get Core for headless or all three repositories for desktop and VDI.
+The Linux picker and `--components` can select Desktop Admin, Theme Studio and Document Templates independently. Each requires Core. Setup passes an explicit list; a missing checkout is never treated as a request to drop a component. Installers that pass only a profile still get Core for headless or Core, Desktop and Themes for desktop and VDI.
 
 The engine writes `.rtd-components` beside `.rtd-profile` in the candidate tree. Setup reads these before checking Python prerequisites, so automatic updates and repairs keep the selection and rollback restores it. A previous installation without this marker uses its profile defaults. Optional Virtualization Workstation has its own installer, receipt and lifecycle outside the Core transaction.
 
 ## Component installation interface
 
-Setup checks out each selected branch once and invokes [Core](../core/rtd_install.py) with the staging directory, profile, selection and target root. Optional components supply a version 1 `install.json` in their own repository. [Desktop](https://github.com/vonschutter/RTD-Desktop-Admin-Tools/blob/main/install.json) needs only data. [Themes](https://github.com/vonschutter/RTD-Themes/blob/main/install.json) also invokes its existing installer.
+Setup checks out each selected branch once and invokes [Core](../core/rtd_install.py) with the staging directory, profile, selection and target root. Application components supply a version 1 `install.json` in their own repository. [Desktop](https://github.com/vonschutter/RTD-Desktop-Admin-Tools/blob/main/install.json) needs only data. [Themes](https://github.com/vonschutter/RTD-Themes/blob/main/install.json) also invokes its existing installer.
 
 | Field | Contract |
 | --- | --- |
@@ -43,6 +43,12 @@ The [application icon](ICON_DESIGN.md) belongs to its module. The registration e
 
 All declared commands get links under `/usr/local/bin`. Desktop and VDI also get menu entries in `/usr/share/applications`. Never register helpers by changing their executable bits. To reconcile a split installation, use the installed Core registration helper with `--register`. Do not launch package installers during discovery.
 
+## Shared document templates
+
+Use `bash rtd-me.sh.cmd --auto --templates` with current Setup to add the collection to the saved selection. The data-only [RTD-Tempate-Repository](https://github.com/vonschutter/RTD-Tempate-Repository) has no installer. Core maps only tracked files below `Templates/` to `/opt/rtd/templates/`, including nested directories. Even script examples are non-executable files. An empty collection, symlink or unmanaged destination collision stops activation. The receipt covers the documents and the XDG autostart entry; rollback restores both.
+
+The login action and Setup invoke `bash /opt/rtd/core/_rtd_library --sync-templates` as the account owner. It links the shared folder as `RTD` or, on a conflict, `RTD Templates` in the user's configured XDG Templates directory. It records only its own link under `$XDG_STATE_HOME/rtd/templates-link` (normally `~/.local/state/rtd/templates-link`). When the directory changes, is disabled or Templates is no longer installed, the next sync removes only the recorded link if it still points at this installation. No privileged home-directory scan is needed.
+
 ## Graphical startup and permissions
 
 Core-generated menu entries use the library’s `--launch-gui` route. The optional `needs` list in the module descriptor names startup capabilities, for example `["gtk3-python"]` or `["admin", "dialog-ui"]`. Put `admin` first for a software installer. Host commands may specify a package alias as `command:package`. Component-provided launchers such as Theme Studio handle startup errors in their own standalone entry point.
@@ -61,7 +67,7 @@ An older OEM catalog may already register some paths. The two registration paths
 
 All graphical commands use the custom category `X-RTD`. The desktop and VDI installers register a single **RTD** menu under the standard XDG applications merge directory with its own directory entry. On SUSE, default launchers additionally declare the standard System category for menus that do not load the merge file. Theme Studio uses Settings and DesktopSettings in both installation modes. The desktop validator may issue a hint about the lack of a standard main category; the supplied menu handles this category explicitly.
 
-GNOME Shell uses its own per-user folders. A GNOME-only login helper adds the RTD category and installed launcher IDs while respecting exclusions, without replacing existing folders or requiring the full OEM grid layout. The login action (`--app-folder`) only reconciles membership. Other desktops use the XDG menu. Headless installations register neither a menu nor a login hook.
+GNOME Shell uses its own per-user folders. A GNOME-only login helper adds the RTD category and installed launcher IDs while respecting exclusions, without replacing existing folders or requiring the full OEM grid layout. The login action (`--app-folder`) only reconciles membership. Other desktops use the XDG menu. Headless installations register neither a menu nor the GNOME app-folder hook. The optional Templates login action is independent of the menu.
 
 ### Refreshing live launchers
 

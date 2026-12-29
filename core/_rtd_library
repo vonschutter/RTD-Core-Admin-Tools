@@ -3,12 +3,15 @@
 #:: Author(s): SLS, KLS, NB and the RTD team
 #:: Version: 2.69
 #:: Purpose: Share RTD system operations and supervise graphical launches.
-#:: Value: Verify dependencies before opening apps and make failures visible.
+#:: Value: Share dependency checks, XDG template links and login preferences.
 #:: Usage: Source from Bash; launch registered apps as the desktop user.
 #:: Examples: source /opt/rtd/core/_rtd_library ""
+#::           bash /opt/rtd/core/_rtd_library --sync-templates (user, no sudo)
+#::           rtd_login::terminal_motd on  (per-user Bash or Zsh greeting)
 #::           software::desktop_require "My application" yad
 #::           RTD_NONINTERACTIVE=1 software::desktop_require "My application" yad
 #:: Dependencies: Bash 4.4+, adjacent .info files, the host package manager.
+#::               User templates and shell greetings use Python 3; quotes use awk.
 #:: Interactive system repairs require consent and authorization. Unattended
 #:: repairs use existing privileges only. Never run a game or desktop as root.
 # shellcheck shell=bash
@@ -11317,6 +11320,105 @@ fi
 GREETING
 }
 
+rtd_login::terminal_motd() (
+    # Description: Show the local MOTD and an RTD quote before the first
+    # interactive Bash or Zsh prompt. Leave the prompt and palette untouched.
+    # Usage: rtd_login::terminal_motd on|off|status (as the desktop user).
+    # Requires Python 3 for atomic edits and awk for the shared quote picker.
+    # End of documentation
+    local action=${1:-status}
+    local rc=$HOME/.bashrc
+    local quotes=${XDG_CONFIG_HOME:-$HOME/.config}/rtd/kens_quotes.txt
+    local block
+
+    if [[ ${SHELL##*/} == zsh ]]; then
+        rc=${ZDOTDIR:-$HOME}/.zshrc
+    fi
+    if (( EUID == 0 )); then
+        echo 'Configure the terminal greeting as your desktop user, without sudo.' >&2
+        return 1
+    fi
+    case $action in
+        status|on|off) ;;
+        *) echo 'Expected on, off or status.' >&2; return 2 ;;
+    esac
+
+    # Reuse the system greeting's data-only quote renderer. A terminal does
+    # not need to source the RTD library or run package checks at startup.
+    block=$(cat <<'GREETING'
+if [[ $- == *i* && -t 1 && -z ${RTD_GREETING_SHOWN:-} && ! -e "$HOME/.hushlogin" ]]; then
+    export RTD_GREETING_SHOWN=1
+    if [[ -s /etc/motd && -r /etc/motd ]]; then cat /etc/motd; fi
+GREETING
+        rtd_login::greeting '${XDG_CONFIG_HOME:-$HOME/.config}/rtd/kens_quotes.txt' | sed 's/^/    /'
+        echo 'fi'
+    ) || return 1
+
+    # Only the marked block belongs to RTD. Preserve the rest byte for byte,
+    # including a missing final newline and any custom or Theme Studio prompt.
+    python3 -I -B - "$action" "$rc" "$block" "$quotes" "${KENS_QUOTES:-}" <<'PY'
+import os
+from pathlib import Path
+import stat
+import sys
+import tempfile
+
+action, filename, block, quotes, defaults = sys.argv[1:]
+rc = Path(filename)
+start = b"\n# >>> RTD terminal MOTD >>>\n"
+end = b"# <<< RTD terminal MOTD <<<\n"
+expected = block.encode() + b"\n"
+
+
+def configure():
+    if not rc.is_absolute() or rc.is_symlink() or (rc.exists() and not rc.is_file()):
+        raise ValueError(f"Not modifying a linked or non-regular startup file: {rc}")
+    raw = rc.read_bytes() if rc.exists() else b""
+    before, found, tail = raw.partition(start)
+    body, closed, after = tail.partition(end)
+    if raw.count(start) != raw.count(end) or start in tail or end in before or (found and not closed):
+        raise ValueError(f"Repair the RTD terminal MOTD markers in {rc} before retrying.")
+    if action == "status":
+        sys.exit(0 if found else 1)
+    if found and body != expected:
+        raise ValueError(f"Preserving a modified RTD terminal MOTD block in {rc}. Check your edits.")
+    if action == "on":
+        data = Path(quotes)
+        if data.is_symlink() or (data.exists() and not data.is_file()):
+            raise ValueError(f"Not replacing {data}")
+        if not data.exists():
+            if not defaults.strip():
+                raise ValueError("Missing RTD quotes. Repair Core and try again.")
+            data.parent.mkdir(parents=True, exist_ok=True)
+            with data.open("x") as stream:
+                stream.write(defaults.strip() + "\n")
+        if found:
+            return
+        updated = raw + start + expected + end
+    else:
+        if not found:
+            return
+        updated = before + after
+
+    rc.parent.mkdir(parents=True, exist_ok=True)
+    mode = stat.S_IMODE(rc.stat().st_mode) if rc.exists() else 0o600
+    with tempfile.NamedTemporaryFile(dir=rc.parent, delete=False) as stream:
+        stream.write(updated)
+    temp = Path(stream.name)
+    try:
+        temp.chmod(mode)
+        temp.replace(rc)
+    finally:
+        temp.unlink(missing_ok=True)
+
+
+try:
+    configure()
+except (OSError, ValueError) as error:
+    sys.exit(f"Terminal greeting: {error}")
+PY
+)
+
 rtd_login::install_motd() (
     set -euo pipefail
     local root=$1 quotes=$2 family=$3 target mode tmp path
@@ -13645,7 +13747,11 @@ oem::deploy_themes() {
 		selection=$(<"$base/.rtd-components")
 		[[ ,$selection, == *,themes,* ]] || selection+=,themes
 	fi
-	bash "$base/rtd-me.sh.cmd" --noninteractive --components "$selection" --update
+	if (( EUID != 0 )) && [[ -n ${DISPLAY:-}${WAYLAND_DISPLAY:-} ]]; then
+		security::desktop_elevate bash "$base/rtd-me.sh.cmd" --noninteractive --components "$selection" --update
+	else
+		bash "$base/rtd-me.sh.cmd" --noninteractive --components "$selection" --update
+	fi
 }
 
 oem::register_all_tools() {
@@ -14340,6 +14446,108 @@ gnome::_refresh_folder_icons() (
 	gsettings set "$shell" app-picker-layout "$pulse" || return 1
 	sleep 0.25
 )
+
+desktop::sync_templates() {
+    # Description: Publish the shared collection in this account's XDG Templates folder.
+    # Usage: bash /opt/rtd/core/_rtd_library --sync-templates (without sudo).
+    # Runs at desktop login and after Setup. Never replace personal documents.
+    # End of documentation
+    (( EUID != 0 )) || return 0
+    local base=${_RTD_LIBRARY_SOURCE%/core/*}
+    local state=${XDG_STATE_HOME:-$HOME/.local/state}/rtd/templates-link
+    local active=no
+
+    if [[ -r $base/.rtd-components && ,$(<"$base/.rtd-components"), == *,templates,* ]]; then
+        active=yes
+    elif [[ ! -f $state ]]; then
+        return 0
+    fi
+
+    # Read the XDG assignment as data, not as shell code. This also works on
+    # minimal installations without the xdg-user-dirs command.
+    python3 -I -B - "$base/templates" "$state" "$active" <<'PY'
+import os
+from pathlib import Path
+import shlex
+import sys
+import tempfile
+
+target, record = map(Path, sys.argv[1:3])
+home = Path.home()
+
+
+def templates_folder():
+    config = Path(os.environ.get("XDG_CONFIG_HOME") or home / ".config")
+    settings = config / "user-dirs.dirs"
+    if settings.is_file():
+        for line in settings.read_text().splitlines():
+            key, sep, value = line.partition("=")
+            if key.strip() != "XDG_TEMPLATES_DIR" or not sep:
+                continue
+            fields = shlex.split(value, comments=True)
+            if fields == [""]:
+                return None
+            if len(fields) != 1:
+                raise ValueError(f"Check XDG_TEMPLATES_DIR in {settings}")
+            path = fields[0]
+            if path == "$HOME" or path.startswith("$HOME/"):
+                path = str(home) + path[5:]
+            if not Path(path).is_absolute():
+                raise ValueError(f"Expected an absolute or $HOME path in {settings}")
+            # Pointing a special directory at HOME disables it.
+            folder = Path(os.path.normpath(path))
+            return None if folder.resolve() == home.resolve() else folder
+    return home / "Templates"
+
+
+def sync():
+    if not record.is_absolute() or record.is_symlink():
+        raise ValueError(f"Unsafe state path: {record}")
+    previous = Path(record.read_text()) if record.is_file() else None
+    current = None
+    if sys.argv[3] == "yes":
+        if not target.is_dir() or target.is_symlink():
+            raise ValueError(f"Missing shared templates at {target}. Run RTD Setup --repair.")
+        folder = templates_folder()
+        if folder:
+            folder.mkdir(parents=True, exist_ok=True)
+            for name in ("RTD", "RTD Templates"):
+                link = folder / name
+                if link.is_symlink() and os.readlink(link) == str(target):
+                    # A matching link created by the user isn't ours to remove.
+                    current = link if link == previous else None
+                    break
+                if not link.exists() and not link.is_symlink():
+                    record.parent.mkdir(parents=True, exist_ok=True)
+                    link.symlink_to(target, target_is_directory=True)
+                    current = link
+                    break
+            else:
+                raise ValueError(f"Both RTD names are in use in {folder}. Free one and run --sync-templates.")
+        else:
+            print("XDG Templates is disabled; the shared files remain available at", target)
+
+    # After an XDG move or a component change, only remove our recorded link
+    # if it still points at this exact installation.
+    if previous and previous != current and previous.is_absolute() and previous.name in ("RTD", "RTD Templates"):
+        if previous.is_symlink() and os.readlink(previous) == str(target):
+            previous.unlink()
+    if current is None:
+        record.unlink(missing_ok=True)
+    elif current != previous:
+        record.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(mode="w", dir=record.parent, delete=False) as stream:
+            stream.write(str(current))
+        Path(stream.name).replace(record)
+        print("RTD document templates:", current)
+
+
+try:
+    sync()
+except (OSError, ValueError, RuntimeError) as error:
+    sys.exit(f"Could not link RTD templates: {error}")
+PY
+}
 
 desktop::refresh_launchers() {
 	# Description: Refresh RTD's menu in the invoking graphical session only.
@@ -36911,6 +37119,7 @@ if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
 	case ${1:-} in
 		--app-folder) gnome::register_app_folder; exit $? ;;
 		--refresh-desktop) desktop::refresh_launchers; exit $? ;;
+		--sync-templates) desktop::sync_templates; exit $? ;;
 		--launch-gui)
 			if rtd_ui::unattended "${@:4}"; then export RTD_NONINTERACTIVE=1; fi
 			export TERM="${TERM:-dumb}" TERMUITXT=nocolor ;;
@@ -36982,6 +37191,7 @@ library::main() {
 	--launch-gui) shift; rtd_ui::launch "$@"; return $? ;;
 	--app-folder) gnome::register_app_folder; return $? ;;
 	--refresh-desktop) desktop::refresh_launchers; return $? ;;
+	--sync-templates) desktop::sync_templates; return $? ;;
 	--help | -?)
 		clear
 		echo -e " 📚 ${UWhite}${0##*/} ${red}::${BICyan} RunTime Data Library HELP ${endcolor}${red}${UWhite} ::${endcolor}
@@ -36994,6 +37204,7 @@ library::main() {
 
 		${blue}Valid options are${red}:${endcolor}
 		--refresh-desktop       ${red}: ${endcolor}Refresh installed launchers in this desktop session
+		--sync-templates        ${red}: ${endcolor}Link the RTD collection in your XDG Templates folder
 		--app-folder            ${red}: ${endcolor}Merge RTD launchers into the current GNOME session
 		--help		        ${red}: ${endcolor}Show this help text
 		--list [software|internal|all]

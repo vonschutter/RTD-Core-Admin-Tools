@@ -1,4 +1,4 @@
-"""Exercise RTD component upgrades, registration integrity and rollback.
+"""Exercise RTD upgrades, XDG template links, registration integrity and rollback.
 
 Run python3 -B -m unittest discover -s core/tests -p test_split_install.py
 from Core with Setup, Desktop and Themes as siblings. Requires Git, Bash,
@@ -466,6 +466,103 @@ class SplitInstallTests(unittest.TestCase):
         git(repo, "tag", "main")
         self.install("--update", success=False)
         self.assertEqual((self.live / ".rtd-install.json").read_bytes(), previous)
+
+    @unittest.skipIf(os.geteuid() == 0, "XDG links belong to the desktop user")
+    def test_templates_update_login_conflicts_and_rollback(self):
+        repo = self.work / "RTD-Tempate-Repository"
+        doc = repo / "Templates/Business case/Example.ods"
+        doc.parent.mkdir(parents=True)
+        doc.write_text("version one")
+        (repo / "README.md").write_text("not a template")
+        git(repo, "init", "-q", "-b", "main")
+        git(repo, "add", ".")
+        git(repo, "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+            "commit", "-qm", "templates")
+        self.install("--components", "desktop")
+        self.install("--auto", "--templates")
+        self.assertEqual((self.live / ".rtd-components").read_text().strip(), "core,desktop,templates")
+        receipt = json.loads((self.live / ".rtd-install.json").read_text())
+        self.assertEqual(receipt["components"]["templates"], git(repo, "rev-parse", "main"))
+        self.assertIn("templates/Business case/Example.ods", receipt["files"])
+        self.assertFalse((self.live / "templates/README.md").exists())
+        login = self.root / "etc/xdg/autostart/rtd-templates.desktop"
+        self.assertIn("--sync-templates", login.read_text())
+        self.assertNotIn("OnlyShowIn=", login.read_text())
+
+        home = self.work / "home with spaces"
+        config = home / "my config"
+        config.mkdir(parents=True)
+        settings = config / "user-dirs.dirs"
+        settings.write_text('XDG_TEMPLATES_DIR="$HOME/Mina mallar"\n')
+        directory = home / "Mina mallar"
+        directory.mkdir()
+        (directory / "Private.txt").write_text("unchanged")
+        env = dict(os.environ, HOME=str(home), XDG_CONFIG_HOME=str(config), XDG_STATE_HOME=str(home / "state"))
+
+        def login_action():
+            subprocess.run(["bash", self.live / "core/_rtd_library", "--sync-templates"],
+                           env=env, check=True, capture_output=True, timeout=10)
+
+        login_action()
+        login_action()
+        link = directory / "RTD"
+        self.assertEqual(link.readlink(), self.live / "templates")
+        doc.write_text("version two")
+        git(repo, "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+            "commit", "-qam", "new template")
+        self.install("--update")
+        self.assertEqual((link / "Business case/Example.ods").read_text(), "version two")
+        self.install("--rollback")
+        self.assertEqual((link / "Business case/Example.ods").read_text(), "version one")
+        self.assertEqual((directory / "Private.txt").read_text(), "unchanged")
+
+        settings.write_text('XDG_TEMPLATES_DIR="$HOME/"\n')
+        login_action()
+        self.assertFalse(link.is_symlink())
+        self.assertFalse((home / "RTD").is_symlink())
+        settings.write_text(f'XDG_TEMPLATES_DIR="{directory}"\n')
+        # A pre-existing link to the same folder is useful but not RTD-owned.
+        link.symlink_to(self.live / "templates")
+        login_action()
+        settings.write_text('XDG_TEMPLATES_DIR="$HOME/"\n')
+        login_action()
+        self.assertTrue(link.is_symlink())
+        link.unlink()
+        settings.write_text(f'XDG_TEMPLATES_DIR="{directory}"\n')
+        link.mkdir()
+        login_action()
+        self.assertTrue(link.is_dir() and not link.is_symlink())
+        self.assertTrue((directory / "RTD Templates").is_symlink())
+        self.install("--components", "desktop")
+        self.assertFalse(login.exists())
+        login_action()
+        self.assertFalse((directory / "RTD Templates").is_symlink())
+        self.assertTrue(link.is_dir())
+        self.assertEqual((directory / "Private.txt").read_text(), "unchanged")
+        unowned = self.live / "templates/Business case/Example.ods"
+        unowned.parent.mkdir(parents=True, exist_ok=True)
+        unowned.write_text("local copy")
+        self.install("--templates", "--repair", success=False)
+        self.assertEqual(unowned.read_text(), "local copy")
+
+    def test_template_checkout_must_contain_real_documents(self):
+        self.install("--profile", "headless")
+        previous = (self.live / ".rtd-install.json").read_bytes()
+        repo = self.work / "RTD-Tempate-Repository"
+        repo.mkdir()
+        git(repo, "init", "-q", "-b", "main")
+        (repo / "README.md").write_text("no documents yet")
+        git(repo, "add", ".")
+        git(repo, "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+            "commit", "-qm", "missing payload")
+        self.install("--templates", success=False)
+        (repo / "Templates").mkdir()
+        (repo / "Templates/link").symlink_to("/etc/passwd")
+        git(repo, "add", ".")
+        git(repo, "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+            "commit", "-qm", "redirected file")
+        self.install("--templates", success=False)
+        self.assertEqual(previous, (self.live / ".rtd-install.json").read_bytes())
 
     def test_partial_desktops_survive_update_repair_and_rollback(self):
         studio = self.bin / "rtd-theme-studio"

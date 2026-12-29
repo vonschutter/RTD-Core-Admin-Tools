@@ -3,6 +3,8 @@
 Graphical registrations use the shared launch guard for dependency repair
 and visible errors, keeping the desktop user separate from package elevation.
 Setup supplies --stage, --installer and --profile for unattended publication.
+For example, --components core,templates publishes the shared document collection
+and an XDG login action. The privileged transaction never writes user homes.
 Use bash rtd-me.sh.cmd --update or --rollback to switch installations safely.
 Run python3 -I /opt/rtd/core/rtd_install.py --register to reconcile an existing
 receipt without fetching or executing component installers. Migration digests
@@ -34,7 +36,8 @@ LEGACY = {"rtd", "rtd-user-bakup", "rtd-minercraft-server", "rtd-software-bundle
 MENU_PATH = "etc/xdg/menus/applications-merged/rtd.menu"
 DIRECTORY_PATH = "usr/share/desktop-directories/rtd.directory"
 AUTOSTART_PATH = "etc/xdg/autostart/rtd-app-folder.desktop"
-MENU_FILES = {MENU_PATH, DIRECTORY_PATH, AUTOSTART_PATH}
+TEMPLATES_LOGIN = "etc/xdg/autostart/rtd-templates.desktop"
+MENU_FILES = {MENU_PATH, DIRECTORY_PATH, AUTOSTART_PATH, TEMPLATES_LOGIN}
 SOURCE_ONLY = {"core/generate-repository-index.py", "core/sync-module-bootstraps.py",
                "core/rtd-bootstrap-library.sh", "core/software/build.py",
                "docs/REPOSITORY_INDEX.md", "docs/RTD_LIBRARY_USAGE.csv"}
@@ -196,6 +199,17 @@ def registry(tree, live, profile, registrations, hashes=None):
                 require(kind == "file" and (launcher or catalog) and "X-RTD-Managed=true" in content,
                         f"Invalid component registration: {rel}")
             entries[rel] = (kind, content)
+    # Run as the signed-in user, including accounts created after an OEM install.
+    # This is not a GUI launcher and is independent of GNOME's app folder.
+    if hashes and any(name.startswith("templates/") for name in hashes):
+        entries[TEMPLATES_LOGIN] = ("file", f"""[Desktop Entry]
+Type=Application
+Name=RTD document templates
+Exec=/usr/bin/bash "{live}/core/_rtd_library" --sync-templates
+NoDisplay=true
+Terminal=false
+X-RTD-Managed=true
+""")
     return entries
 
 
@@ -311,7 +325,12 @@ def prepare_components(stage, candidate, live, revisions, previous, repair):
         tracked = set(subprocess.check_output(
             ["git", "-C", directory, "ls-files", "-z"]).decode().split("\0")) - {""}
         spec = {}
-        if component != "core":
+        if component == "templates":
+            # The template repository is data only. Treat documents (including
+            # example scripts) as files, never as commands or installer code.
+            tracked = {name for name in tracked if name.startswith("Templates/")}
+            spec = {"mounts": {"Templates": "templates"}}
+        elif component != "core":
             require("install.json" in tracked, f"Missing {component} install.json")
             manifest = inside(directory, "install.json")
             require(not manifest.is_symlink(), f"Redirected manifest: {manifest}")
@@ -341,6 +360,8 @@ def prepare_components(stage, candidate, live, revisions, previous, repair):
                     f"Invalid component path: {name}")
             require(str(name) not in managed and name.parts[0] not in trees, f"Component collision: {name}")
             managed[str(name)] = directory / relative
+        if component == "templates":
+            require(any(path.startswith("templates/") for path in managed), "Missing document templates")
         if "installer" not in spec:
             continue
         script = inside(directory, spec["installer"])
@@ -370,11 +391,15 @@ def assemble(stage, candidate, live, installer, revisions, receipt, repair):
         dest.parent.mkdir(parents=True, exist_ok=True)
         if dest.exists() or dest.is_symlink():
             require(not dest.is_symlink() and dest.is_file(), f"Unsafe destination: {dest}")
+            if relative.startswith("templates/"):
+                require(relative in previous, f"Move the unmanaged template aside: {live / relative}")
             if relative in previous and not repair:
                 require(digest(dest) in (previous[relative], digest(src)),
                         f"Local change to {relative}; back it up and use --repair")
             dest.unlink()
         shutil.copy2(src, dest)
+        if relative.startswith("templates/"):
+            dest.chmod(0o644)
         # Adjust links in relocated component handbooks, not the source documents.
         if dest.suffix == ".md" and dest.parent.parent == candidate / "docs" and src.parent.name == "docs":
             modules = os.path.relpath(candidate / "modules", dest.parent)
@@ -462,7 +487,10 @@ def deploy(args):
     # installation from a missing checkout: a failed download must be fatal.
     full = "core" if args.profile == "headless" else "core,desktop,themes"
     components = args.components or full
-    allowed = {full} if args.profile == "headless" else {full, "core,desktop", "core,themes"}
+    allowed = {"core"} if args.profile == "headless" else {full, "core,desktop", "core,themes"}
+    allowed.update({name + ",templates" for name in allowed})
+    if args.profile != "headless":
+        allowed.add("core,templates")
     require(components in allowed, "Components conflict with the selected profile")
     revisions = {}
     for component in components.split(","):
@@ -528,7 +556,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--root", type=Path, default=Path("/"))
     parser.add_argument("--profile", choices=PROFILES)
-    parser.add_argument("--components", choices=("core", "core,desktop", "core,themes", "core,desktop,themes"))
+    parser.add_argument("--components", help="Ordered selection of core, desktop, themes and templates")
     parser.add_argument("--stage", type=Path)
     parser.add_argument("--installer", type=Path)
     parser.add_argument("--register", action="store_true")
