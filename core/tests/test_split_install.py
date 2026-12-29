@@ -119,6 +119,9 @@ class SplitInstallTests(unittest.TestCase):
                     for cmd, gui in json.loads(descriptor.read_text()).items():
                         self.assertTrue(os.access(descriptor.parent / cmd, os.X_OK))
                         shutil.copy(descriptor.parent / cmd, directory)
+                        if gui and gui["icon"].startswith("Media_files/"):
+                            (directory / "Media_files").mkdir(exist_ok=True)
+                            shutil.copy(descriptor.parent / gui["icon"], directory / gui["icon"])
                         if gui.get("requires"):
                             shutil.copy(descriptor.parent / gui["requires"], directory)
                 if key == "themes":
@@ -127,7 +130,6 @@ class SplitInstallTests(unittest.TestCase):
                     (pictures / "Red & gold.jpg").write_bytes(b"fixture")
                     (pictures / "New night.png").write_bytes(b"fixture")
                     module = repo / "modules/Theme-Studio"
-                    (module / "Media_files").mkdir()
                     icon = repo / "icon/Sample.7z"
                     icon.parent.mkdir()
                     # A tiny auto-detected archive, not the multi-gigabyte extracted collection.
@@ -136,7 +138,7 @@ class SplitInstallTests(unittest.TestCase):
                     packs = json.loads((source / "modules/Theme-Studio/packs.json").read_text())
                     packs["archives"] = {"icon/Sample.7z": hashlib.sha256(icon.read_bytes()).hexdigest()}
                     (module / "packs.json").write_text(json.dumps(packs))
-                    for path in ("plus-themes.sh", "install_themes.py", "modules/Theme-Studio/Media_files/rtd-theme-studio.svg",
+                    for path in ("plus-themes.sh", "install_themes.py",
                                  "modules/Theme-Studio/rtd-theme-studio.desktop.legacy",
                                  "modules/Theme-Studio/terminal_fonts.json", "modules/Theme-Studio/catalog.json"):
                         shutil.copy(source / path, repo / path)
@@ -377,6 +379,63 @@ class SplitInstallTests(unittest.TestCase):
         self.install("--components", "themes", success=False)
         self.assertEqual((self.live / ".rtd-install.json").read_bytes(), previous)
         self.assertEqual((self.live / ".rtd-components").read_text().strip(), "core")
+
+    def test_module_icons_are_unique_reversible_and_receipted(self):
+        self.install("--profile", "desktop")
+        receipt = json.loads((self.live / ".rtd-install.json").read_text())
+        icons = set()
+        for desktop in self.apps.glob("*.desktop"):
+            command = desktop.stem
+            target = (self.bin / command).resolve().parent / "Media_files" / (command + ".svg")
+            lines = desktop.read_text().splitlines()
+            self.assertEqual([line for line in lines if line.startswith("Icon=")], ["Icon=" + str(target)])
+            self.assertTrue(any(line.startswith("StartupWMClass=") for line in lines))
+            self.assertEqual(ET.parse(target).getroot().get("viewBox"), "0 0 128 128")
+            digest = hashlib.sha256(target.read_bytes()).hexdigest()
+            self.assertEqual(digest, receipt["files"][str(target.relative_to(self.live))])
+            self.assertNotIn(digest, icons)
+            icons.add(digest)
+        self.assertEqual(len(icons), 13)
+        folder = self.root / "usr/share/desktop-directories/rtd.directory"
+        folder_icon = self.live / "core/Media_files/rtd-folder.svg"
+        self.assertIn(f"Icon={folder_icon}", folder.read_text().splitlines())
+        self.assertTrue(folder_icon.is_file())
+        desktop_icon = self.live / "modules/rtd-oem-tweaks.mod/Media_files/rtd-oem-tweaks.svg"
+        original = desktop_icon.read_bytes()
+        self.install("--components", "themes")
+        self.assertFalse(desktop_icon.exists())
+        self.install("--rollback")
+        self.assertEqual(desktop_icon.read_bytes(), original)
+        desktop_icon.write_bytes(original + b" ")
+        result = subprocess.run(["python3", "-I", self.live / "core/rtd_install.py", "--root", self.root,
+                                 "--register"], capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("changed RTD icon", result.stderr)
+
+    def test_invalid_module_artwork_never_activates(self):
+        self.install("--profile", "headless")
+        before = (self.live / ".rtd-install.json").read_bytes()
+        repo = self.work / DESKTOP.name
+        module = repo / "modules/rtd-oem-tweaks.mod"
+        descriptor = module / "tools.json"
+        data = json.loads(descriptor.read_text())
+        gui = data["rtd-oem-tweaks"]
+        icon = module / gui["icon"]
+        for invalid in ("missing", "malformed", "outside"):
+            with self.subTest(invalid=invalid):
+                if invalid == "missing":
+                    icon.unlink()
+                elif invalid == "malformed":
+                    icon.write_text("<svg")
+                else:
+                    gui["icon"] = "../../core/Media_files/rtd-folder.svg"
+                    descriptor.write_text(json.dumps(data))
+                git(repo, "add", "-A")
+                git(repo, "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                    "commit", "-qm", invalid)
+                self.install("--components", "desktop", success=False)
+                self.assertEqual((self.live / ".rtd-install.json").read_bytes(), before)
+                self.assertFalse(self.apps.exists())
 
     def test_migration_promotion_update_and_rollback(self):
         self.live.mkdir(parents=True)

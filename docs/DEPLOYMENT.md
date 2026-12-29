@@ -34,8 +34,10 @@ Core owns `/opt/rtd/core`, the shared library, terminal modules, their graphical
 Each module declares public command filenames in a JSON object in `tools.json` (or a separately named `*tools.json` for a shared directory). An empty object means command only. A GUI record supplies a name, icon, optional companion filename, argument list and optional desktop restriction. Example:
 
 ```json
-{"rtd-example": {"name": "RTD Example", "icon": "computer", "args": ["--gui"], "requires": "frontend.py"}}
+{"rtd-example": {"name": "RTD Example", "icon": "Media_files/rtd-example.svg", "args": ["--gui"], "requires": "frontend.py"}}
 ```
+
+The [application icon](ICON_DESIGN.md) belongs to its module. The registration engine checks the tracked SVG in staging and writes the final installed path, including for redirected roots. Legacy system icon names remain readable during upgrades.
 
 All declared commands get links under `/usr/local/bin`. Desktop and VDI also get menu entries in `/usr/share/applications`. Never register helpers by changing their executable bits. To reconcile a split installation, use the installed Core registration helper with `--register`. Do not launch package installers during discovery.
 

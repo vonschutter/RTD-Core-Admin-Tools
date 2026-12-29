@@ -4,7 +4,7 @@
     "args": [
       "--gui"
     ],
-    "icon": "computer",
+    "icon": "Media_files/rtd-vm-tool.svg",
     "requires": "rtd-vm-tool-gtk"
   },
   "rtd-vm-tool-gtk": {}

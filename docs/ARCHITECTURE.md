@@ -38,6 +38,8 @@ Setup owns selection and verified downloads. Components decide what they need; C
 flowchart TD
     Terminal["Terminal: rtd-* command"] --> Link["/usr/local/bin"]
     Menu["GNOME folder or XDG menu"] --> Desktop["Desktop entry"]
+    Artwork["Module SVG and tools.json"] --> Desktop
+    Artwork --> Window["Application window"]
     Link --> Module["Declared module entry point"]
     Desktop --> Module
     Module --> Read["Read-only inspection and user choices"]
@@ -52,6 +54,8 @@ flowchart TD
 ```
 
 A module's `tools.json` declares its public commands. The [registration engine](../core/rtd_install.py) creates command links for all profiles and graphical entries for desktop profiles. A script merely existing under `/opt/rtd` does not give it a launcher. GNOME's [library login action](../core/_rtd_library) (`--app-folder`) adds the registered application IDs and respects existing folder exclusions.
+
+[Application icons](ICON_DESIGN.md) are module assets, separate from the icon themes users can apply to their desktop. The XDG menu uses Core’s folder SVG. GNOME Shell builds its own folder thumbnail.
 
 **Where to make a change:** add a public command to its module's descriptor, put shared Bash behavior in [the library](../core/_rtd_library), and put application-specific presentation in its module. Do not edit the installed symlinks or generated desktop files. Theme Studio's normal UI runs as the desktop user. The separately authorized first-login OEM workflow can launch the bundle picker as an administrator.
 

@@ -126,8 +126,11 @@ def sanitize_terminal_output(text):
 
 class MacOSKvmWindow(Gtk.Window):
     def __init__(self):
+        GLib.set_prgname("rtd-macos-kvm-gui")
         super().__init__(title="RTD macOS KVM")
         self.set_default_size(1080, 760)
+        Gtk.IconTheme.get_default().prepend_search_path(str(APP_DIR / "Media_files"))
+        self.set_icon_name(GLib.get_prgname())
         self.set_position(Gtk.WindowPosition.CENTER)
         self.connect("destroy", Gtk.main_quit)
         self.process = None

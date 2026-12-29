@@ -8,7 +8,9 @@
 #::  INTERNAL FRONTEND
 #::
 #::  Purpose:
-#::    Provide a user-facing GTK 3 interface for rtd-oem-backup-linux-config.
+#::    Provide a GTK 3 interface for previewing and running user backups.
+#::  Usage: Start rtd-oem-backup-linux-config --gui as the desktop user.
+#::  Dependencies: Python 3, PyGObject, GTK 3 and the Bash backup backend.
 #::
 #::  Notes:
 #::    This helper is intentionally not named rtd-* so it is not exposed as a
@@ -79,8 +81,11 @@ def run_text(args: List[str]) -> str:
 
 class BackupWindow(Gtk.Window):
     def __init__(self) -> None:
+        GLib.set_prgname("rtd-oem-backup-linux-config")
         super().__init__(title="RTD User Backup")
         self.set_default_size(1120, 760)
+        Gtk.IconTheme.get_default().prepend_search_path(str(APP_DIR / "Media_files"))
+        self.set_icon_name(GLib.get_prgname())
         self.set_position(Gtk.WindowPosition.CENTER)
         self.connect("destroy", self.on_destroy)
         self.process = None

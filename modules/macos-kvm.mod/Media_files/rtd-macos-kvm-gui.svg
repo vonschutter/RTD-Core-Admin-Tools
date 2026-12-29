@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" stroke-linecap="round" stroke-linejoin="round">
+  <title>RTD macOS KVM</title>
+  <defs>
+    <linearGradient id="foot" x2="0.28" y2="1">
+      <stop offset="0" stop-color="#737d99"/>
+      <stop offset="1" stop-color="#f9fdff"/>
+    </linearGradient>
+    <linearGradient id="case" x2="0.28" y2="1">
+      <stop offset="0" stop-color="#fafcff"/>
+      <stop offset="0.5" stop-color="#dbe2f1"/>
+      <stop offset="1" stop-color="#a8b6cf"/>
+    </linearGradient>
+    <linearGradient id="sky" x2="0.28" y2="1">
+      <stop offset="0" stop-color="#734bd4"/>
+      <stop offset="0.5" stop-color="#f98b99"/>
+      <stop offset="1" stop-color="#ffc975"/>
+    </linearGradient>
+    <linearGradient id="peak" x2="0.28" y2="1">
+      <stop offset="0" stop-color="#ffeee2"/>
+      <stop offset="1" stop-color="#e86da0"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#foot)" stroke="#363d58" stroke-width="4" d="M49 85H79L84 108 94 112V116H34V112L44 108Z"/>
+  <rect x="8" y="16" width="112" height="81" rx="12" fill="url(#case)" stroke="#363d58" stroke-width="4"/>
+  <rect x="15" y="23" width="98" height="54" rx="6" fill="url(#sky)" stroke="#363d58" stroke-width="3"/>
+  <circle cx="84" cy="45" r="13" fill="#fff5b4"/>
+  <path fill="url(#peak)" d="M17 69 44 39 63 58 75 48 111 69V74H17Z"/>
+  <path fill="#5443ac" d="M30 74 61 52 79 65 97 55 111 68V74Z"/>
+  <path fill="#302d7d" d="M17 62 32 54 62 75H19Z"/>
+  <circle cx="64" cy="87" r="4" fill="#58637f"/>
+  <path fill="none" stroke="#ffffff" stroke-width="2" d="M26 20H99"/>
+</svg>

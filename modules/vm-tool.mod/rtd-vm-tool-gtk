@@ -11,7 +11,8 @@
 #::               task is executed in a terminal-backed TUI/backend session.
 #::
 #:: Usage:        Run without arguments to open the GTK VM menu.
-#::               Use --help to display a short help text.
+#::               Example: rtd-vm-tool --gui (run as the desktop user).
+#:: Dependencies: Bash, YAD or Zenity, a terminal and the RTD VM Tool backend.
 #::
 #::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
 
@@ -26,6 +27,9 @@ set -u
 : "${RTD_VM_GTK_TERMINAL_GEOMETRY:=132x42}"
 : "${RTD_VM_GTK_XTERM_FONT_SIZE:=14}"
 declare -a RTD_VM_CLONE_ARGS=()
+vmtool_icon="$(dirname "$(readlink -f -- "${BASH_SOURCE[0]}")")/Media_files/rtd-vm-tool.svg"
+vmtool_yad=(--class=rtd-vm-tool)
+if [[ -r $vmtool_icon ]]; then vmtool_yad+=(--window-icon="$vmtool_icon"); fi
 
 vmtoolgtk::gui_tool() {
 	if [[ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]]; then
@@ -64,7 +68,7 @@ vmtoolgtk::show_error() {
 	local message="$1" gui_tool
 	gui_tool="$(vmtoolgtk::gui_tool || true)"
 	case "${gui_tool}" in
-		yad) yad --error --title="${VMTOOLGTK_TITLE}" --width=640 --text="${message}" ;;
+		yad) yad "${vmtool_yad[@]}" --error --title="${VMTOOLGTK_TITLE}" --width=640 --text="${message}" ;;
 		zenity) zenity --error --title "${VMTOOLGTK_TITLE}" --width 640 --text "${message}" ;;
 		*) printf 'ERROR: %s\n' "${message}" >&2 ;;
 	esac
@@ -74,7 +78,7 @@ vmtoolgtk::show_info() {
 	local message="$1" gui_tool
 	gui_tool="$(vmtoolgtk::gui_tool || true)"
 	case "${gui_tool}" in
-		yad) yad --info --title="${VMTOOLGTK_TITLE}" --width=720 --text="${message}" ;;
+		yad) yad "${vmtool_yad[@]}" --info --title="${VMTOOLGTK_TITLE}" --width=720 --text="${message}" ;;
 		zenity) zenity --info --title "${VMTOOLGTK_TITLE}" --width 720 --text "${message}" ;;
 		*) printf '%s\n' "${message}" ;;
 	esac
@@ -110,7 +114,7 @@ vmtoolgtk::prompt_yes_no() {
 	gui_tool="$(vmtoolgtk::gui_tool || true)"
 	case "${gui_tool}" in
 		yad)
-			yad --question --title="${title}" --width=560 --text="${message}"
+			yad "${vmtool_yad[@]}" --question --title="${title}" --width=560 --text="${message}"
 			;;
 		zenity)
 			zenity --question \
@@ -135,7 +139,7 @@ vmtoolgtk::entry() {
 	gui_tool="$(vmtoolgtk::gui_tool || true)"
 	case "${gui_tool}" in
 		yad)
-			yad --entry --title="${title}" --text="${message}" --width=760 --entry-text="${default_value}"
+			yad "${vmtool_yad[@]}" --entry --title="${title}" --text="${message}" --width=760 --entry-text="${default_value}"
 			;;
 		zenity)
 			zenity --entry --title "${title}" --text "${message}" --width 760 --entry-text "${default_value}"
@@ -178,7 +182,7 @@ vmtoolgtk::show_menu() {
 	gui_tool="$(vmtoolgtk::gui_tool || true)"
 	case "${gui_tool}" in
 		yad)
-			raw_selection="$(yad --list \
+			raw_selection="$(yad "${vmtool_yad[@]}" --list \
 				--title="${title}" \
 				--text="${text}" \
 				--width="${width}" \
@@ -560,7 +564,7 @@ vmtoolgtk::select_clone_template() {
 	gui_tool="$(vmtoolgtk::gui_tool || true)"
 	case "${gui_tool}" in
 		yad)
-			yad --list \
+			yad "${vmtool_yad[@]}" --list \
 				--title="${title}" \
 				--text="${prompt}" \
 				--width=1040 \
@@ -631,7 +635,7 @@ vmtoolgtk::prompt_cicd_options() {
 	gui_tool="$(vmtoolgtk::gui_tool || true)"
 	case "${gui_tool}" in
 		yad)
-			task_selection="$(yad --list --checklist \
+			task_selection="$(yad "${vmtool_yad[@]}" --list --checklist \
 				--title="CI/CD Server Roles" \
 				--text="Select server meta-packages to apply." \
 				--width=760 \
@@ -735,7 +739,7 @@ vmtoolgtk::run_clone_with_progress() {
 					sleep 1
 				done
 				printf '100\n'
-			) | yad --progress \
+			) | yad "${vmtool_yad[@]}" --progress \
 				--title="${title}" \
 				--text="Starting clone..." \
 				--width=720 \

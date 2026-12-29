@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" stroke-linecap="round" stroke-linejoin="round">
+  <title>RTD Applications</title>
+  <defs>
+    <linearGradient id="front" x2="0.28" y2="1">
+      <stop offset="0" stop-color="#50c7ff"/>
+      <stop offset="0.5" stop-color="#3484ee"/>
+      <stop offset="1" stop-color="#384cce"/>
+    </linearGradient>
+    <linearGradient id="back" x2="0.28" y2="1">
+      <stop offset="0" stop-color="#6376ec"/>
+      <stop offset="1" stop-color="#343fa1"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#back)" stroke="#21396f" stroke-width="4" d="M10 94V29Q10 18 21 18H48L60 30H106Q118 30 118 41V94Z"/>
+  <rect x="16" y="36" width="96" height="59" rx="6" fill="#ddf5ff" stroke="#21396f" stroke-width="3"/>
+  <path fill="url(#front)" stroke="#21396f" stroke-width="4" d="M7 58Q6 48 17 48H111Q122 48 121 58L116 99Q115 110 105 110H23Q13 110 12 99Z"/>
+  <path fill="none" stroke="#9aedff" stroke-width="3" d="M16 54H111"/>
+  <rect x="44" y="61" width="17" height="16" rx="4" fill="#ffda6d"/>
+  <rect x="66" y="61" width="17" height="16" rx="4" fill="#b2ffdd"/>
+  <rect x="44" y="82" width="17" height="16" rx="4" fill="#f8faff"/>
+  <rect x="66" y="82" width="17" height="16" rx="4" fill="#ff95ac"/>
+</svg>

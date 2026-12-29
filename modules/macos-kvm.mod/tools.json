@@ -3,7 +3,7 @@
   "rtd-macos-kvm-gui": {
     "name": "RTD macOS KVM",
     "args": [],
-    "icon": "computer",
+    "icon": "Media_files/rtd-macos-kvm-gui.svg",
     "requires": "macos-kvm-gtk.py"
   }
 }

@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" stroke-linecap="round" stroke-linejoin="round">
+  <title>RTD VM Tool</title>
+  <defs>
+    <linearGradient id="glass" x2="0.28" y2="1">
+      <stop offset="0" stop-color="#b5f6ff"/>
+      <stop offset="0.5" stop-color="#49c2ff"/>
+      <stop offset="1" stop-color="#246be2"/>
+    </linearGradient>
+    <linearGradient id="left" x2="0.28" y2="1">
+      <stop offset="0" stop-color="#68cfff"/>
+      <stop offset="1" stop-color="#277dea"/>
+    </linearGradient>
+    <linearGradient id="right" x2="0.28" y2="1">
+      <stop offset="0" stop-color="#4188ff"/>
+      <stop offset="1" stop-color="#324acb"/>
+    </linearGradient>
+    <linearGradient id="night" x2="0.28" y2="1">
+      <stop offset="0" stop-color="#20489e"/>
+      <stop offset="1" stop-color="#111e51"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#glass)" stroke="#143776" stroke-width="4" d="M58 10Q64 7 70 10L111 31Q117 34 117 41V87Q117 94 111 97L70 118Q64 121 58 118L17 97Q11 94 11 87V41Q11 34 17 31Z"/>
+  <path fill="url(#left)" d="M13 38 64 63V117L16 94Z"/>
+  <path fill="url(#right)" d="M115 38 64 63V117L112 94Z"/>
+  <path fill="none" stroke="#b0ebff" stroke-width="3" d="M15 36 64 61 113 36M64 61V116"/>
+  <rect x="29" y="40" width="70" height="48" rx="8" fill="#d7f6ff" stroke="#143776" stroke-width="4"/>
+  <rect x="36" y="47" width="56" height="32" rx="4" fill="url(#night)"/>
+  <path fill="none" stroke="#143776" stroke-width="6" d="M57 94H71M64 88V94"/>
+  <path fill="none" stroke="#89f4ff" stroke-width="4" d="M55 55 46 63 55 71M73 55 82 63 73 71"/>
+  <path fill="none" stroke="#f0ffff" stroke-width="4" d="M33 31 60 17"/>
+</svg>

@@ -4,7 +4,7 @@
     "args": [
       "--gui"
     ],
-    "icon": "drive-removable-media",
+    "icon": "Media_files/rtd-ventoy-usb.svg",
     "requires": "ventoy-usb-gtk.py"
   }
 }

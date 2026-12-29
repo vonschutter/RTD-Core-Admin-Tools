@@ -57,6 +57,12 @@ For first-run guidance, privilege expectations, and log locations, read [Getting
 
 ![Simple Support: select a category, then an action](modules/simple-support-tool.mod/Media_files/1-main_menu.png)
 
+## Recognize the tools
+
+[![RTD application icons at desktop and small sizes](docs/images/rtd-icons.png)](docs/ICON_DESIGN.md)
+
+[Icon guide](docs/ICON_DESIGN.md) · [Find a command by task](docs/TOOLS.md)
+
 ## How Core works
 
 ```mermaid

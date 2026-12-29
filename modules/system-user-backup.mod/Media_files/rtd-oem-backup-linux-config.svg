@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" stroke-linecap="round" stroke-linejoin="round">
+  <title>RTD User Backup</title>
+  <defs>
+    <linearGradient id="mint" x2="0.28" y2="1">
+      <stop offset="0" stop-color="#6af4ad"/>
+      <stop offset="0.5" stop-color="#1ac388"/>
+      <stop offset="1" stop-color="#009073"/>
+    </linearGradient>
+    <linearGradient id="navy" x2="0.28" y2="1">
+      <stop offset="0" stop-color="#246563"/>
+      <stop offset="1" stop-color="#073a44"/>
+    </linearGradient>
+  </defs>
+  <path fill="#1b9d77" stroke="#094e4c" stroke-width="4" d="M10 95V32Q10 22 21 22H47L59 34H106Q116 34 116 45V98Q116 108 106 108H21Q10 108 10 95Z"/>
+  <rect x="19" y="39" width="88" height="49" rx="6" fill="#dafff1" stroke="#094e4c" stroke-width="3"/>
+  <path fill="url(#mint)" stroke="#094e4c" stroke-width="4" d="M8 57Q7 48 17 48H111Q121 48 120 57L114 101Q113 110 103 110H24Q14 110 13 101Z"/>
+  <path fill="none" stroke="#a4ffce" stroke-width="3" d="M18 54H106"/>
+  <circle cx="43" cy="69" r="11" fill="#effff4"/>
+  <path fill="#effff4" d="M25 94Q26 82 43 82T61 94Q43 101 25 94Z"/>
+  <circle cx="93" cy="89" r="29" fill="#114c48"/>
+  <circle cx="93" cy="88" r="25" fill="url(#navy)"/>
+  <path fill="none" stroke="#acffcf" stroke-width="6" d="M80 82A15 15 0 1 1 80 96"/>
+  <path fill="#acffcf" d="M73 73 76 91 93 84Z"/>
+</svg>

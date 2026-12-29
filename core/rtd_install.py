@@ -17,6 +17,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import xml.etree.ElementTree as ET
 
 RECEIPT = ".rtd-install.json"
 PROFILES = ("headless", "desktop", "vdi")
@@ -38,7 +39,7 @@ SHARE_DIRS = {"usr/share/icons", "usr/share/wallpapers", "usr/share/backgrounds"
               "usr/share/gnome-background-properties"}
 
 
-def menu_entries(live):
+def menu_entries(live, icon):
     return {
         MENU_PATH: ("file", """<!DOCTYPE Menu PUBLIC "-//freedesktop//DTD Menu 1.0//EN"
  "http://www.freedesktop.org/standards/menu-spec/1.0/menu.dtd">
@@ -52,10 +53,10 @@ def menu_entries(live):
   </Menu>
 </Menu>
 """),
-        DIRECTORY_PATH: ("file", """[Desktop Entry]
+        DIRECTORY_PATH: ("file", f"""[Desktop Entry]
 Type=Directory
 Name=RTD
-Icon=applications-other
+Icon={icon}
 X-RTD-Managed=true
 """),
         AUTOSTART_PATH: ("file", f"""[Desktop Entry]
@@ -102,7 +103,21 @@ def inside(tree, relative):
     return path
 
 
-def registry(tree, live, profile, registrations):
+def artwork(tree, live, relative, hashes):
+    """Validate tracked artwork in staging; launchers must point to the final tree."""
+    source = inside(tree, relative)
+    require(source.is_file() and not source.is_symlink(), f"Missing or redirected RTD icon: {relative}")
+    if hashes is not None:
+        require(digest(source) == hashes.get(str(relative)), f"Untracked or changed RTD icon: {relative}")
+    try:
+        svg = ET.parse(source).getroot()
+    except ET.ParseError as error:
+        raise ValueError(f"Malformed RTD icon: {relative}") from error
+    require(svg.tag == "{http://www.w3.org/2000/svg}svg", f"Not an SVG icon: {relative}")
+    return str(live / relative)
+
+
+def registry(tree, live, profile, registrations, hashes=None):
     """The same discovery rules serve initial installation and later registration."""
     # SUSE menus may ignore a custom-only category without the XDG merge.
     # Preserve the RTD folder and provide a standard fallback for those menus.
@@ -125,24 +140,38 @@ def registry(tree, live, profile, registrations):
             if gui.get("requires"):
                 companion = inside(tree, folder.relative_to(tree) / gui["requires"])
                 require(companion.is_file(), f"Missing GUI: {companion}")
+            icon = gui["icon"]
+            # Older component checkouts may still use a desktop theme name.
+            if gui.get("provided") and icon.startswith("/opt/rtd/"):
+                # Older components declared the final path, not a module-relative path.
+                icon = str(Path(icon).relative_to(Path("/opt/rtd") / folder.relative_to(tree)))
+            if "/" in icon or icon.endswith(".svg"):
+                require(icon == f"Media_files/{cmd}.svg", f"Invalid module icon: {icon}")
+                icon = artwork(tree, live, folder.relative_to(tree) / icon, hashes)
+            else:
+                require(re.fullmatch(r"[a-zA-Z0-9._-]+", icon), f"Invalid theme icon: {icon}")
             if gui.get("provided"):
                 provided.add(cmd)
-                require(f"usr/share/applications/{cmd}.desktop" in registrations,
-                        f"Missing component launcher: {cmd}")
+                entry = registrations.get(f"usr/share/applications/{cmd}.desktop")
+                require(entry and entry[0] == "file", f"Missing component launcher: {cmd}")
+                require([line for line in entry[1].splitlines() if line.startswith("Icon=")] ==
+                        ["Icon=" + icon], f"Wrong component icon: {cmd}")
                 continue
             args = gui.get("args", [])
             require(all(re.fullmatch(r"--[a-z-]+", arg) for arg in args), cmd)
             lines = ["[Desktop Entry]", "Type=Application", "Name=" + gui["name"],
                      "Exec=" + " ".join([f'"{target}"'] + args), "TryExec=" + str(target),
-                     "Path=" + str(target.parent), "Icon=" + gui["icon"], "Terminal=false",
+                     "Path=" + str(target.parent), "Icon=" + icon, "Terminal=false",
                      "Categories=" + categories, "X-RTD-Managed=true"]
+            if gui["icon"].startswith("Media_files/"):
+                lines.append("StartupWMClass=" + cmd)
             if gui.get("only"):
                 lines.append("OnlyShowIn=" + gui["only"])
             require(all("\n" not in line for line in lines), cmd)
             entries["usr/share/applications/" + cmd + ".desktop"] = ("file", "\n".join(lines) + "\n")
     require("rtd-self-update" in seen and "rtd-simple-support-tool" in seen, "Incomplete Core registry")
     if profile in ("desktop", "vdi"):
-        entries.update(menu_entries(live))
+        entries.update(menu_entries(live, artwork(tree, live, "core/Media_files/rtd-folder.svg", hashes)))
         for rel, (kind, content) in registrations.items():
             path = Path(rel)
             require(rel not in entries and str(path) == rel, f"Duplicate registration: {rel}")
@@ -404,7 +433,7 @@ def deploy(args):
         for name, expected in previous.get("trees", {}).items():
             require(tree_digest(inside(live, name)) == expected, f"Changed assets: {name}; use Setup --repair")
         profile = previous.get("profile", args.profile)
-        desired = registry(live, live, profile, previous.get("registrations", {}))
+        desired = registry(live, live, profile, previous.get("registrations", {}), previous.get("files"))
         actions, undo = changes(root, live, desired, previous)
         try:
             apply(root, actions)
@@ -442,7 +471,7 @@ def deploy(args):
         log = candidate / "log"
         if not log.exists() and not log.is_symlink():
             log.symlink_to(root / "var/log/rtd")
-        desired = registry(candidate, live, args.profile, registrations)
+        desired = registry(candidate, live, args.profile, registrations, hashes)
         for command in commands:
             require("usr/local/bin/" + command in desired, f"Missing registration: {command}")
         actions, undo = changes(root, live, desired, previous)

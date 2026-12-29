@@ -6,6 +6,8 @@ This catalog covers the `rtd-*` command entry points shipped in `modules/`. Comm
 
 **Not sure which command you need?** Start with the [illustrated task guide](USE_CASES.md) or [troubleshooting](TROUBLESHOOTING.md). Use the links below for instructions and the tables for command names.
 
+[Identify an application by its icon](ICON_DESIGN.md)
+
 ## Maintenance And Support
 
 [Updates, Byobu and service management](MAINTENANCE.md) · [Backup and restore](BACKUP_AND_MEDIA.md)

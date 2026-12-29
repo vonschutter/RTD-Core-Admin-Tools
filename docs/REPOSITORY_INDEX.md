@@ -2,7 +2,7 @@
 
 This generated catalog is the routing layer for repository work. Search it first, then open only the listed source files and symbols needed for the task.
 
-Snapshot: commit `bc64d18` with working-tree changes; 305 indexed paths; 1344 extracted code symbols. `docs/REPOSITORY_INDEX.md` excludes itself from counts.
+Snapshot: commit `9794838` with working-tree changes; 313 indexed paths; 1345 extracted code symbols. `docs/REPOSITORY_INDEX.md` excludes itself from counts.
 
 Regenerate after structural or symbol changes:
 
@@ -36,14 +36,14 @@ rg -n -F 'path_fragment' docs/REPOSITORY_INDEX.md
 | `LICENSE` | 1 | Repository license text. |
 | `LICENSE.md` | 1 | License documentation. |
 | `README.md` | 1 | Primary user documentation and task routing. |
-| `core` | 71 | Shared implementation, OEM flows, metadata, signatures, and core media. |
-| `docs` | 21 | Getting-started, tool-reference, use-case, and generated repository documentation. |
+| `core` | 72 | Shared implementation, OEM flows, metadata, signatures, and core media. |
+| `docs` | 23 | Getting-started, tool-reference, use-case, and generated repository documentation. |
 | `media_files` | 26 | Repository-wide screenshots and branding assets. |
-| `modules` | 182 | User-facing tools, compatibility commands, and module-local assets/docs. |
+| `modules` | 187 | User-facing tools, compatibility commands, and module-local assets/docs. |
 
 ### File kinds
 
-archive: 1, c: 1, csv: 2, documentation: 52, file: 1, image: 114, json: 15, metadata: 2, powershell: 3, python: 44, shell: 57, signature: 9, tsv: 1, yaml: 2, yml: 1
+archive: 1, c: 1, csv: 2, documentation: 53, file: 1, image: 121, json: 15, metadata: 2, powershell: 3, python: 44, shell: 57, signature: 9, tsv: 1, yaml: 2, yml: 1
 
 ## Core Sources
 
@@ -53,7 +53,7 @@ archive: 1, c: 1, csv: 2, documentation: 52, file: 1, image: 114, json: 15, meta
 | [`core/_rtd_recipies.info`](../core/_rtd_recipies.info) | 1306 | 43 | Generated compatibility API for standalone and OEM Bash callers. |
 | [`core/_locations.info`](../core/_locations.info) | 267 | 0 | Locations and upstream defaults. |
 | [`core/_branding.info`](../core/_branding.info) | 373 | 0 | Shared product names, paths, URLs, and presentation defaults. |
-| [`core/rtd_install.py`](../core/rtd_install.py) | 497 | 15 | Compose component plans, register public entries and recover transactions. |
+| [`core/rtd_install.py`](../core/rtd_install.py) | 526 | 16 | Compose component plans, register public entries and recover transactions. |
 | [`core/generate-repository-index.py`](../core/generate-repository-index.py) | 327 | 9 | Checkout only: regenerate this index. |
 | [`core/sync-module-bootstraps.py`](../core/sync-module-bootstraps.py) | 60 | 3 | Checkout only: synchronize standalone launchers. |
 | [`core/software/build.py`](../core/software/build.py) | 268 | 9 | Checkout only: compile and verify the software catalog. |
@@ -750,21 +750,22 @@ Format: `symbol` — `path:line`. Symbols are grouped by source so searches retu
 
 ### `core/rtd_install.py`
 
-- `menu_entries` — `core/rtd_install.py:41`
-- `require` — `core/rtd_install.py:73`
-- `digest` — `core/rtd_install.py:78`
-- `write_json` — `core/rtd_install.py:88`
-- `inside` — `core/rtd_install.py:98`
-- `registry` — `core/rtd_install.py:105`
-- `snapshot` — `core/rtd_install.py:163`
-- `apply` — `core/rtd_install.py:172`
-- `changes` — `core/rtd_install.py:190`
-- `tree_digest` — `core/rtd_install.py:233`
-- `prepare_components` — `core/rtd_install.py:256`
-- `assemble` — `core/rtd_install.py:319`
-- `restore` — `core/rtd_install.py:363`
-- `deploy` — `core/rtd_install.py:380`
-- `main` — `core/rtd_install.py:475`
+- `menu_entries` — `core/rtd_install.py:42`
+- `require` — `core/rtd_install.py:74`
+- `digest` — `core/rtd_install.py:79`
+- `write_json` — `core/rtd_install.py:89`
+- `inside` — `core/rtd_install.py:99`
+- `artwork` — `core/rtd_install.py:106`
+- `registry` — `core/rtd_install.py:120`
+- `snapshot` — `core/rtd_install.py:192`
+- `apply` — `core/rtd_install.py:201`
+- `changes` — `core/rtd_install.py:219`
+- `tree_digest` — `core/rtd_install.py:262`
+- `prepare_components` — `core/rtd_install.py:285`
+- `assemble` — `core/rtd_install.py:348`
+- `restore` — `core/rtd_install.py:392`
+- `deploy` — `core/rtd_install.py:409`
+- `main` — `core/rtd_install.py:504`
 
 ### `core/software/build.py`
 
@@ -964,7 +965,7 @@ Format: `symbol` — `path:line`. Symbols are grouped by source so searches retu
 - `switch` — `modules/macos-kvm.mod/macos-kvm-gtk.py:115`
 - `sanitize_terminal_output` — `modules/macos-kvm.mod/macos-kvm-gtk.py:122`
 - `MacOSKvmWindow` — `modules/macos-kvm.mod/macos-kvm-gtk.py:127`
-- `main` — `modules/macos-kvm.mod/macos-kvm-gtk.py:495`
+- `main` — `modules/macos-kvm.mod/macos-kvm-gtk.py:498`
 
 ### `modules/macos-kvm.mod/rtd-macos-kvm`
 
@@ -1047,18 +1048,18 @@ Format: `symbol` — `path:line`. Symbols are grouped by source so searches retu
 
 ### `modules/oem-bundle-manager.mod/bundle_manager.py`
 
-- `App` — `modules/oem-bundle-manager.mod/bundle_manager.py:24`
-- `Bundle` — `modules/oem-bundle-manager.mod/bundle_manager.py:41`
-- `parse_catalog` — `modules/oem-bundle-manager.mod/bundle_manager.py:58`
-- `Selection` — `modules/oem-bundle-manager.mod/bundle_manager.py:76`
-- `box` — `modules/oem-bundle-manager.mod/bundle_manager.py:175`
-- `label` — `modules/oem-bundle-manager.mod/bundle_manager.py:182`
-- `icon` — `modules/oem-bundle-manager.mod/bundle_manager.py:194`
-- `button` — `modules/oem-bundle-manager.mod/bundle_manager.py:205`
-- `clear` — `modules/oem-bundle-manager.mod/bundle_manager.py:217`
-- `scrollbox` — `modules/oem-bundle-manager.mod/bundle_manager.py:222`
-- `Panel` — `modules/oem-bundle-manager.mod/bundle_manager.py:232`
-- `Manager` — `modules/oem-bundle-manager.mod/bundle_manager.py:242`
+- `App` — `modules/oem-bundle-manager.mod/bundle_manager.py:28`
+- `Bundle` — `modules/oem-bundle-manager.mod/bundle_manager.py:45`
+- `parse_catalog` — `modules/oem-bundle-manager.mod/bundle_manager.py:62`
+- `Selection` — `modules/oem-bundle-manager.mod/bundle_manager.py:80`
+- `box` — `modules/oem-bundle-manager.mod/bundle_manager.py:179`
+- `label` — `modules/oem-bundle-manager.mod/bundle_manager.py:186`
+- `icon` — `modules/oem-bundle-manager.mod/bundle_manager.py:198`
+- `button` — `modules/oem-bundle-manager.mod/bundle_manager.py:209`
+- `clear` — `modules/oem-bundle-manager.mod/bundle_manager.py:221`
+- `scrollbox` — `modules/oem-bundle-manager.mod/bundle_manager.py:226`
+- `Panel` — `modules/oem-bundle-manager.mod/bundle_manager.py:236`
+- `Manager` — `modules/oem-bundle-manager.mod/bundle_manager.py:246`
 
 ### `modules/oem-bundle-manager.mod/recipe_catalog.py`
 
@@ -1332,11 +1333,11 @@ Format: `symbol` — `path:line`. Symbols are grouped by source so searches retu
 
 ### `modules/oem-ventoy.mod/ventoy-usb-gtk.py`
 
-- `sanitize` — `modules/oem-ventoy.mod/ventoy-usb-gtk.py:59`
-- `human_size` — `modules/oem-ventoy.mod/ventoy-usb-gtk.py:63`
-- `removable_devices` — `modules/oem-ventoy.mod/ventoy-usb-gtk.py:76`
-- `VentoyWindow` — `modules/oem-ventoy.mod/ventoy-usb-gtk.py:116`
-- `main` — `modules/oem-ventoy.mod/ventoy-usb-gtk.py:578`
+- `sanitize` — `modules/oem-ventoy.mod/ventoy-usb-gtk.py:61`
+- `human_size` — `modules/oem-ventoy.mod/ventoy-usb-gtk.py:65`
+- `removable_devices` — `modules/oem-ventoy.mod/ventoy-usb-gtk.py:78`
+- `VentoyWindow` — `modules/oem-ventoy.mod/ventoy-usb-gtk.py:118`
+- `main` — `modules/oem-ventoy.mod/ventoy-usb-gtk.py:583`
 
 ### `modules/rtd-ai-chat.mod/chatgpt.sh`
 
@@ -1596,10 +1597,10 @@ Format: `symbol` — `path:line`. Symbols are grouped by source so searches retu
 
 ### `modules/system-user-backup.mod/user-backup-gtk.py`
 
-- `human_size` — `modules/system-user-backup.mod/user-backup-gtk.py:61`
-- `run_text` — `modules/system-user-backup.mod/user-backup-gtk.py:71`
-- `BackupWindow` — `modules/system-user-backup.mod/user-backup-gtk.py:80`
-- `main` — `modules/system-user-backup.mod/user-backup-gtk.py:444`
+- `human_size` — `modules/system-user-backup.mod/user-backup-gtk.py:63`
+- `run_text` — `modules/system-user-backup.mod/user-backup-gtk.py:73`
+- `BackupWindow` — `modules/system-user-backup.mod/user-backup-gtk.py:82`
+- `main` — `modules/system-user-backup.mod/user-backup-gtk.py:449`
 
 ### `modules/vm-tool.mod/rtd-vm-tool`
 
@@ -1649,36 +1650,36 @@ Format: `symbol` — `path:line`. Symbols are grouped by source so searches retu
 
 ### `modules/vm-tool.mod/rtd-vm-tool-gtk`
 
-- `vmtoolgtk::gui_tool` — `modules/vm-tool.mod/rtd-vm-tool-gtk:30`
-- `vmtoolgtk::find_tui_script` — `modules/vm-tool.mod/rtd-vm-tool-gtk:44`
-- `vmtoolgtk::show_error` — `modules/vm-tool.mod/rtd-vm-tool-gtk:63`
-- `vmtoolgtk::show_info` — `modules/vm-tool.mod/rtd-vm-tool-gtk:73`
-- `vmtoolgtk::log` — `modules/vm-tool.mod/rtd-vm-tool-gtk:83`
-- `vmtoolgtk::with_legacy_nounset` — `modules/vm-tool.mod/rtd-vm-tool-gtk:90`
-- `vmtoolgtk::prompt_yes_no` — `modules/vm-tool.mod/rtd-vm-tool-gtk:105`
-- `vmtoolgtk::entry` — `modules/vm-tool.mod/rtd-vm-tool-gtk:129`
-- `vmtoolgtk::show_about` — `modules/vm-tool.mod/rtd-vm-tool-gtk:151`
-- `vmtoolgtk::show_menu` — `modules/vm-tool.mod/rtd-vm-tool-gtk:168`
-- `vmtoolgtk::find_terminal_emulator` — `modules/vm-tool.mod/rtd-vm-tool-gtk:228`
-- `vmtoolgtk::terminal_candidates` — `modules/vm-tool.mod/rtd-vm-tool-gtk:239`
-- `vmtoolgtk::terminal_is_usable` — `modules/vm-tool.mod/rtd-vm-tool-gtk:256`
-- `vmtoolgtk::find_terminal_font` — `modules/vm-tool.mod/rtd-vm-tool-gtk:276`
-- `vmtoolgtk::parse_args` — `modules/vm-tool.mod/rtd-vm-tool-gtk:302`
-- `vmtoolgtk::launch_terminal_payload` — `modules/vm-tool.mod/rtd-vm-tool-gtk:330`
-- `vmtoolgtk::launch_tui_action` — `modules/vm-tool.mod/rtd-vm-tool-gtk:408`
-- `vmtoolgtk::start_stop_vm_menu` — `modules/vm-tool.mod/rtd-vm-tool-gtk:442`
-- `vmtoolgtk::select_clone_template` — `modules/vm-tool.mod/rtd-vm-tool-gtk:530`
-- `vmtoolgtk::prompt_cicd_options` — `modules/vm-tool.mod/rtd-vm-tool-gtk:591`
-- `vmtoolgtk::run_clone_with_progress` — `modules/vm-tool.mod/rtd-vm-tool-gtk:697`
-- `vmtoolgtk::clone_server_template_menu` — `modules/vm-tool.mod/rtd-vm-tool-gtk:780`
-- `vmtoolgtk::clone_vdi_template_menu` — `modules/vm-tool.mod/rtd-vm-tool-gtk:793`
-- `vmtoolgtk::show_template_menu` — `modules/vm-tool.mod/rtd-vm-tool-gtk:805`
-- `vmtoolgtk::show_server_template_menu` — `modules/vm-tool.mod/rtd-vm-tool-gtk:822`
-- `vmtoolgtk::show_vdi_template_menu` — `modules/vm-tool.mod/rtd-vm-tool-gtk:850`
-- `vmtoolgtk::show_settings_menu` — `modules/vm-tool.mod/rtd-vm-tool-gtk:892`
-- `vmtoolgtk::show_maintenance_menu` — `modules/vm-tool.mod/rtd-vm-tool-gtk:917`
-- `vmtoolgtk::show_main_menu` — `modules/vm-tool.mod/rtd-vm-tool-gtk:945`
-- `vmtoolgtk::main` — `modules/vm-tool.mod/rtd-vm-tool-gtk:986`
+- `vmtoolgtk::gui_tool` — `modules/vm-tool.mod/rtd-vm-tool-gtk:34`
+- `vmtoolgtk::find_tui_script` — `modules/vm-tool.mod/rtd-vm-tool-gtk:48`
+- `vmtoolgtk::show_error` — `modules/vm-tool.mod/rtd-vm-tool-gtk:67`
+- `vmtoolgtk::show_info` — `modules/vm-tool.mod/rtd-vm-tool-gtk:77`
+- `vmtoolgtk::log` — `modules/vm-tool.mod/rtd-vm-tool-gtk:87`
+- `vmtoolgtk::with_legacy_nounset` — `modules/vm-tool.mod/rtd-vm-tool-gtk:94`
+- `vmtoolgtk::prompt_yes_no` — `modules/vm-tool.mod/rtd-vm-tool-gtk:109`
+- `vmtoolgtk::entry` — `modules/vm-tool.mod/rtd-vm-tool-gtk:133`
+- `vmtoolgtk::show_about` — `modules/vm-tool.mod/rtd-vm-tool-gtk:155`
+- `vmtoolgtk::show_menu` — `modules/vm-tool.mod/rtd-vm-tool-gtk:172`
+- `vmtoolgtk::find_terminal_emulator` — `modules/vm-tool.mod/rtd-vm-tool-gtk:232`
+- `vmtoolgtk::terminal_candidates` — `modules/vm-tool.mod/rtd-vm-tool-gtk:243`
+- `vmtoolgtk::terminal_is_usable` — `modules/vm-tool.mod/rtd-vm-tool-gtk:260`
+- `vmtoolgtk::find_terminal_font` — `modules/vm-tool.mod/rtd-vm-tool-gtk:280`
+- `vmtoolgtk::parse_args` — `modules/vm-tool.mod/rtd-vm-tool-gtk:306`
+- `vmtoolgtk::launch_terminal_payload` — `modules/vm-tool.mod/rtd-vm-tool-gtk:334`
+- `vmtoolgtk::launch_tui_action` — `modules/vm-tool.mod/rtd-vm-tool-gtk:412`
+- `vmtoolgtk::start_stop_vm_menu` — `modules/vm-tool.mod/rtd-vm-tool-gtk:446`
+- `vmtoolgtk::select_clone_template` — `modules/vm-tool.mod/rtd-vm-tool-gtk:534`
+- `vmtoolgtk::prompt_cicd_options` — `modules/vm-tool.mod/rtd-vm-tool-gtk:595`
+- `vmtoolgtk::run_clone_with_progress` — `modules/vm-tool.mod/rtd-vm-tool-gtk:701`
+- `vmtoolgtk::clone_server_template_menu` — `modules/vm-tool.mod/rtd-vm-tool-gtk:784`
+- `vmtoolgtk::clone_vdi_template_menu` — `modules/vm-tool.mod/rtd-vm-tool-gtk:797`
+- `vmtoolgtk::show_template_menu` — `modules/vm-tool.mod/rtd-vm-tool-gtk:809`
+- `vmtoolgtk::show_server_template_menu` — `modules/vm-tool.mod/rtd-vm-tool-gtk:826`
+- `vmtoolgtk::show_vdi_template_menu` — `modules/vm-tool.mod/rtd-vm-tool-gtk:854`
+- `vmtoolgtk::show_settings_menu` — `modules/vm-tool.mod/rtd-vm-tool-gtk:896`
+- `vmtoolgtk::show_maintenance_menu` — `modules/vm-tool.mod/rtd-vm-tool-gtk:921`
+- `vmtoolgtk::show_main_menu` — `modules/vm-tool.mod/rtd-vm-tool-gtk:949`
+- `vmtoolgtk::main` — `modules/vm-tool.mod/rtd-vm-tool-gtk:990`
 
 ### `modules/windows.mod/_Chris-Titus-Post-Windows-Install-App.ps1`
 
@@ -1736,7 +1737,7 @@ Format: `path` — kind, lines for text files, bytes. This covers every tracked 
 
 ### `AGENTS.md`
 
-- `AGENTS.md` — documentation, 18 lines, 1616 bytes
+- `AGENTS.md` — documentation, 22 lines, 2188 bytes
 
 ### `LICENSE`
 
@@ -1748,11 +1749,12 @@ Format: `path` — kind, lines for text files, bytes. This covers every tracked 
 
 ### `README.md`
 
-- `README.md` — documentation, 99 lines, 7157 bytes
+- `README.md` — documentation, 105 lines, 7362 bytes
 
 ### `core`
 
 - `core/Media_files/rtd-bootstrap-gui-banner.png` — image, 709083 bytes
+- `core/Media_files/rtd-folder.svg` — image, 22 lines, 1279 bytes
 - `core/README.md` — documentation, 464 lines, 27267 bytes
 - `core/_branding.info` — shell, 373 lines, 18376 bytes
 - `core/_locations.info` — shell, 267 lines, 17386 bytes
@@ -1772,7 +1774,7 @@ Format: `path` — kind, lines for text files, bytes. This covers every tracked 
 - `core/rtd-oem-linux-config.sh` — shell, 42 lines, 1740 bytes
 - `core/rtd-oem-windows-setup.ps1` — powershell, 2148 lines, 93970 bytes
 - `core/rtd-vm-template-finalize-linux.sh` — shell, 283 lines, 11627 bytes
-- `core/rtd_install.py` — python, 497 lines, 24319 bytes
+- `core/rtd_install.py` — python, 526 lines, 26145 bytes
 - `core/sigs/AudioBookConverter.sig` — signature, 1 lines, 56 bytes
 - `core/sigs/RustDesk.sig` — signature, 1 lines, 46 bytes
 - `core/sigs/Teamviewer.sig` — signature, 1 lines, 48 bytes
@@ -1812,7 +1814,7 @@ Format: `path` — kind, lines for text files, bytes. This covers every tracked 
 - `core/tests/test_operation_results.py` — python, 207 lines, 11417 bytes
 - `core/tests/test_shared_workflows.py` — python, 92 lines, 4380 bytes
 - `core/tests/test_software_catalog.py` — python, 234 lines, 10982 bytes
-- `core/tests/test_split_install.py` — python, 443 lines, 25429 bytes
+- `core/tests/test_split_install.py` — python, 502 lines, 28764 bytes
 - `core/tests/test_support_manual.py` — python, 89 lines, 3671 bytes
 - `core/tests/test_support_security.py` — python, 288 lines, 14314 bytes
 - `core/tests/test_support_ui.py` — python, 292 lines, 12523 bytes
@@ -1826,12 +1828,13 @@ Format: `path` — kind, lines for text files, bytes. This covers every tracked 
 
 ### `docs`
 
-- `docs/ARCHITECTURE.md` — documentation, 121 lines, 8763 bytes
+- `docs/ARCHITECTURE.md` — documentation, 125 lines, 9065 bytes
 - `docs/BACKUP_AND_MEDIA.md` — documentation, 134 lines, 11518 bytes
 - `docs/CATALOG_MIGRATION.tsv` — tsv, 497 lines, 22357 bytes
-- `docs/DEPLOYMENT.md` — documentation, 60 lines, 8954 bytes
+- `docs/DEPLOYMENT.md` — documentation, 62 lines, 9221 bytes
 - `docs/DESKTOP.md` — documentation, 3 lines, 685 bytes
 - `docs/GETTING_STARTED.md` — documentation, 32 lines, 2247 bytes
+- `docs/ICON_DESIGN.md` — documentation, 29 lines, 3926 bytes
 - `docs/MAINTENANCE.md` — documentation, 81 lines, 8427 bytes
 - `docs/MORE_TOOLS.md` — documentation, 71 lines, 9397 bytes
 - `docs/REPOSITORY_SPLIT_INVENTORY.csv` — csv, 338 lines, 21770 bytes
@@ -1839,13 +1842,14 @@ Format: `path` — kind, lines for text files, bytes. This covers every tracked 
 - `docs/RTD_LIBRARY_COMPATIBILITY.md` — documentation, 110 lines, 10465 bytes
 - `docs/RTD_LIBRARY_REVIEW.md` — documentation, 766 lines, 79539 bytes
 - `docs/RTD_LIBRARY_USAGE.csv` — csv, 419 lines, 95611 bytes
-- `docs/TOOLS.md` — documentation, 105 lines, 8859 bytes
+- `docs/TOOLS.md` — documentation, 107 lines, 8914 bytes
 - `docs/TROUBLESHOOTING.md` — documentation, 55 lines, 6291 bytes
 - `docs/USE_CASES.md` — documentation, 36 lines, 3847 bytes
 - `docs/VIRTUAL_MACHINES.md` — documentation, 67 lines, 8738 bytes
 - `docs/images/1680304786891.png` — image, 72880 bytes
 - `docs/images/backup.png` — image, 99868 bytes
 - `docs/images/iso-actions.png` — image, 23129 bytes
+- `docs/images/rtd-icons.png` — image, 218317 bytes
 - `docs/images/self-update.png` — image, 26328 bytes
 
 ### `media_files`
@@ -1896,13 +1900,14 @@ Format: `path` — kind, lines for text files, bytes. This covers every tracked 
 - `modules/macos-kvm.mod/Media_files/macos-kvm-sonoma-fetch.png` — image, 199407 bytes
 - `modules/macos-kvm.mod/Media_files/macos-kvm-sonoma-install-progress.png` — image, 303951 bytes
 - `modules/macos-kvm.mod/Media_files/macos-kvm-welcome.png` — image, 307474 bytes
+- `modules/macos-kvm.mod/Media_files/rtd-macos-kvm-gui.svg` — image, 32 lines, 1613 bytes
 - `modules/macos-kvm.mod/Media_files/terminal-rtd-mac-os.png` — image, 154801 bytes
 - `modules/macos-kvm.mod/README.md` — documentation, 356 lines, 17412 bytes
 - `modules/macos-kvm.mod/THIRD_PARTY.md` — documentation, 36 lines, 1205 bytes
-- `modules/macos-kvm.mod/macos-kvm-gtk.py` — python, 504 lines, 20735 bytes
+- `modules/macos-kvm.mod/macos-kvm-gtk.py` — python, 507 lines, 20914 bytes
 - `modules/macos-kvm.mod/rtd-macos-kvm` — shell, 319 lines, 12261 bytes
 - `modules/macos-kvm.mod/rtd-macos-kvm-gui` — shell, 252 lines, 10568 bytes
-- `modules/macos-kvm.mod/tools.json` — json, 9 lines, 160 bytes
+- `modules/macos-kvm.mod/tools.json` — json, 9 lines, 185 bytes
 - `modules/minecraft-server-manager.mod/LICENSE.md` — documentation, 166 lines, 7652 bytes
 - `modules/minecraft-server-manager.mod/Media_files/Scr1.png` — image, 273241 bytes
 - `modules/minecraft-server-manager.mod/Media_files/header-time.jpg` — image, 132397 bytes
@@ -1920,9 +1925,10 @@ Format: `path` — kind, lines for text files, bytes. This covers every tracked 
 - `modules/nordvpn-manager.mod/index.md` — documentation, 20 lines, 729 bytes
 - `modules/nordvpn-manager.mod/rtd-nordvpn` — shell, 288 lines, 10377 bytes
 - `modules/nordvpn-manager.mod/tools.json` — json, 3 lines, 24 bytes
+- `modules/oem-bundle-manager.mod/Media_files/rtd-oem-bundle-manager.svg` — image, 51 lines, 2637 bytes
 - `modules/oem-bundle-manager.mod/README.md` — documentation, 74 lines, 6822 bytes
 - `modules/oem-bundle-manager.mod/bundle-actions.sh` — shell, 634 lines, 22425 bytes
-- `modules/oem-bundle-manager.mod/bundle_manager.py` — python, 698 lines, 31633 bytes
+- `modules/oem-bundle-manager.mod/bundle_manager.py` — python, 704 lines, 31915 bytes
 - `modules/oem-bundle-manager.mod/image/README/1679592243988.png` — image, 22623 bytes
 - `modules/oem-bundle-manager.mod/image/README/install.png` — image, 208666 bytes
 - `modules/oem-bundle-manager.mod/image/README/main.png` — image, 207900 bytes
@@ -1936,7 +1942,7 @@ Format: `path` — kind, lines for text files, bytes. This covers every tracked 
 - `modules/oem-bundle-manager.mod/recipe_catalog.py` — python, 286 lines, 12799 bytes
 - `modules/oem-bundle-manager.mod/rtd-oem-bundle-manager` — shell, 403 lines, 16806 bytes
 - `modules/oem-bundle-manager.mod/rtd-software` — file, 125 lines, 6070 bytes
-- `modules/oem-bundle-manager.mod/tools.json` — json, 9 lines, 187 bytes
+- `modules/oem-bundle-manager.mod/tools.json` — json, 9 lines, 202 bytes
 - `modules/oem-system-admin.mod/LICENSE.md` — documentation, 166 lines, 7652 bytes
 - `modules/oem-system-admin.mod/README.md` — documentation, 45 lines, 2729 bytes
 - `modules/oem-system-admin.mod/rtd-7z-all-files-here` — shell, 174 lines, 7936 bytes
@@ -1982,11 +1988,12 @@ Format: `path` — kind, lines for text files, bytes. This covers every tracked 
 - `modules/oem-ventoy.mod/Media_files/Screenshot-Ventoy-boot-tools.png` — image, 95197 bytes
 - `modules/oem-ventoy.mod/Media_files/Screenshot-Ventoy-boot.png` — image, 91725 bytes
 - `modules/oem-ventoy.mod/Media_files/rtd-ventoy-background-1024x768.png` — image, 82532 bytes
+- `modules/oem-ventoy.mod/Media_files/rtd-ventoy-usb.svg` — image, 24 lines, 1296 bytes
 - `modules/oem-ventoy.mod/README.md` — documentation, 84 lines, 4003 bytes
 - `modules/oem-ventoy.mod/USAGE.md` — documentation, 129 lines, 5367 bytes
 - `modules/oem-ventoy.mod/rtd-ventoy-usb` — shell, 679 lines, 22955 bytes
-- `modules/oem-ventoy.mod/tools.json` — json, 10 lines, 176 bytes
-- `modules/oem-ventoy.mod/ventoy-usb-gtk.py` — python, 588 lines, 24358 bytes
+- `modules/oem-ventoy.mod/tools.json` — json, 10 lines, 185 bytes
+- `modules/oem-ventoy.mod/ventoy-usb-gtk.py` — python, 593 lines, 24687 bytes
 - `modules/rtd-ai-chat.mod/README.md` — documentation, 54 lines, 1986 bytes
 - `modules/rtd-ai-chat.mod/chatgpt.sh` — shell, 484 lines, 16995 bytes
 - `modules/rtd-ai-chat.mod/rtd-ai-chat` — shell, 398 lines, 14839 bytes
@@ -2037,11 +2044,12 @@ Format: `path` — kind, lines for text files, bytes. This covers every tracked 
 - `modules/system-user-backup.mod/Media_files/README.md` — documentation, 3 lines, 119 bytes
 - `modules/system-user-backup.mod/Media_files/Screenshot-main.png` — image, 102056 bytes
 - `modules/system-user-backup.mod/Media_files/header-time.jpg` — image, 132397 bytes
+- `modules/system-user-backup.mod/Media_files/rtd-oem-backup-linux-config.svg` — image, 24 lines, 1386 bytes
 - `modules/system-user-backup.mod/Media_files/sys0.ico` — image, 199251 bytes
 - `modules/system-user-backup.mod/README.md` — documentation, 145 lines, 5172 bytes
 - `modules/system-user-backup.mod/rtd-oem-backup-linux-config` — shell, 636 lines, 24477 bytes
-- `modules/system-user-backup.mod/tools.json` — json, 10 lines, 176 bytes
-- `modules/system-user-backup.mod/user-backup-gtk.py` — python, 451 lines, 18625 bytes
+- `modules/system-user-backup.mod/tools.json` — json, 10 lines, 205 bytes
+- `modules/system-user-backup.mod/user-backup-gtk.py` — python, 456 lines, 18958 bytes
 - `modules/vm-tool.mod/Media_files/README.md` — documentation, 3 lines, 119 bytes
 - `modules/vm-tool.mod/Media_files/Screenshot From 2026-05-22 23-02-54.png` — image, 44563 bytes
 - `modules/vm-tool.mod/Media_files/Screenshot_Fedora_VDI.png` — image, 1794178 bytes
@@ -2051,10 +2059,11 @@ Format: `path` — kind, lines for text files, bytes. This covers every tracked 
 - `modules/vm-tool.mod/Media_files/Screenshot_rtd-vm-tool-gtk.png` — image, 65647 bytes
 - `modules/vm-tool.mod/Media_files/Screenshot_rtd-vm-tool.png` — image, 52288 bytes
 - `modules/vm-tool.mod/Media_files/header-time.jpg` — image, 132397 bytes
+- `modules/vm-tool.mod/Media_files/rtd-vm-tool.svg` — image, 31 lines, 1697 bytes
 - `modules/vm-tool.mod/README.md` — documentation, 85 lines, 3476 bytes
 - `modules/vm-tool.mod/rtd-vm-tool` — shell, 1709 lines, 59369 bytes
-- `modules/vm-tool.mod/rtd-vm-tool-gtk` — shell, 1060 lines, 34205 bytes
-- `modules/vm-tool.mod/tools.json` — json, 11 lines, 172 bytes
+- `modules/vm-tool.mod/rtd-vm-tool-gtk` — shell, 1064 lines, 34653 bytes
+- `modules/vm-tool.mod/tools.json` — json, 11 lines, 191 bytes
 - `modules/windows.mod/Media_files/Screenshot-Initial-install.png` — image, 106127 bytes
 - `modules/windows.mod/Media_files/Screenshot-tweaks.png` — image, 225307 bytes
 - `modules/windows.mod/README.md` — documentation, 80 lines, 3766 bytes

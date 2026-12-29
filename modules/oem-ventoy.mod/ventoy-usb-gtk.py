@@ -15,6 +15,8 @@
 #::             removable USB devices, streams backend output, and parses
 #::             RTD_PROGRESS records for live progress updates.
 #::
+#:: Usage:      Run rtd-ventoy-usb --gui as a desktop user and review the target.
+#:: Requires:   Python 3, PyGObject, GTK 3 and the RTD Ventoy backend.
 #:: Runtime:    This frontend does not perform privileged disk operations itself.
 #::             It invokes the sibling rtd-ventoy-usb backend with --no-gui and
 #::             requests privilege through pkexec when needed.
@@ -115,8 +117,11 @@ def removable_devices() -> List[Dict[str, str]]:
 
 class VentoyWindow(Gtk.Window):
     def __init__(self) -> None:
+        GLib.set_prgname("rtd-ventoy-usb")
         super().__init__(title="RTD Ventoy USB Creator")
         self.set_default_size(1120, 760)
+        Gtk.IconTheme.get_default().prepend_search_path(str(APP_DIR / "Media_files"))
+        self.set_icon_name(GLib.get_prgname())
         self.set_position(Gtk.WindowPosition.CENTER)
         self.connect("destroy", self.on_destroy)
 

@@ -1,4 +1,8 @@
-"""RTD's interactive software picker. All package work stays in Bash."""
+"""Browse and review RTD software choices with GTK 3 and PyGObject.
+
+Run rtd-oem-bundle-manager --install-menu as a desktop user. The Bash worker
+requests permission for changes; use --noninteractive there for OEM defaults.
+"""
 import codecs
 import os
 from pathlib import Path
@@ -241,14 +245,16 @@ class Panel(Gtk.Box):
 
 class Manager(Gtk.Window):
     def __init__(self, option):
+        GLib.set_prgname("rtd-oem-bundle-manager")
         super().__init__(title="RTD Software Bundles")
         css = Gtk.CssProvider()
         css.load_from_data(CSS)
         Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
         self.set_name("setup")
+        Gtk.IconTheme.get_default().prepend_search_path(str(HERE / "Media_files"))
+        self.set_icon_name(GLib.get_prgname())
         self.set_position(Gtk.WindowPosition.CENTER)
         self.set_default_size(966, 724)
-        self.set_icon_name("system-software-install")
         self.connect("delete-event", self.close_window)
         self.connect("window-state-event", self.window_state)
         self.connect("key-press-event", self.key)
