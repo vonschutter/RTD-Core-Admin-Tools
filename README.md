@@ -57,6 +57,21 @@ For first-run guidance, privilege expectations, and log locations, read [Getting
 
 ![Simple Support: select a category, then an action](modules/simple-support-tool.mod/Media_files/1-main_menu.png)
 
+## How Core works
+
+```mermaid
+flowchart LR
+    YAML["YAML recipes and providers"] --> Catalog["Validated catalog"]
+    Catalog --> Menu["GTK and software CLI"]
+    Catalog --> Bash["Bash and unattended OEM setup"]
+    Menu --> Worker["Validated worker"]
+    Worker --> Shared["Core library"]
+    Bash --> Shared
+    Shared --> OS["System tools and verification"]
+```
+
+[Explore the architecture](docs/ARCHITECTURE.md) to trace a command, follow a package request or locate the registration and rollback records. To edit a bundle, start with the [catalog authoring guide](core/software/README.md).
+
 ## Documentation
 
 | Document | Intended reader |

@@ -112,6 +112,10 @@ class SplitInstallTests(unittest.TestCase):
                         if gui.get("requires"):
                             shutil.copy(descriptor.parent / gui["requires"], directory)
                 if key == "themes":
+                    pictures = repo / "wallpaper"
+                    pictures.mkdir()
+                    (pictures / "Red & gold.jpg").write_bytes(b"fixture")
+                    (pictures / "New night.png").write_bytes(b"fixture")
                     for path in ("plus-themes.sh", "modules/Theme-Studio/packs.json",
                                  "modules/Theme-Studio/terminal_fonts.json", "modules/Theme-Studio/catalog.json"):
                         shutil.copy(source / path, repo / path)
@@ -192,6 +196,31 @@ class SplitInstallTests(unittest.TestCase):
         git(repo, "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qam", "stale")
         self.install("--update", success=False)
         self.assertEqual((self.live / ".rtd-install.json").read_bytes(), previous)
+
+    def test_theme_wallpapers_are_owned_and_reversible(self):
+        self.install("--components", "themes")
+        xml = self.root / "usr/share/gnome-background-properties/rtd-themes.xml"
+        link = self.root / "usr/share/backgrounds/RTD"
+        self.assertTrue(link.samefile(self.live / "themes/wallpaper"))
+        for _ in range(2):
+            pictures = [Path(item.text) for item in ET.parse(xml).iter("filename")]
+            self.assertEqual(len(pictures), 2)
+            self.assertTrue(all(path.is_file() for path in pictures))
+            self.assertIn(link.resolve() / "Red & gold.jpg", pictures)
+            self.install("--update")
+        self.install("--components", "core")
+        self.assertFalse(xml.exists() or link.is_symlink())
+        self.install("--rollback")
+        self.assertTrue(xml.is_file() and link.is_dir())
+        self.assertEqual(len(ET.parse(xml).getroot()), 2)
+
+    def test_unrelated_gnome_catalog_is_never_replaced(self):
+        xml = self.root / "usr/share/gnome-background-properties/rtd-themes.xml"
+        xml.parent.mkdir(parents=True)
+        xml.write_text("<wallpapers/>")
+        self.install("--components", "themes", success=False)
+        self.assertEqual(xml.read_text(), "<wallpapers/>")
+        self.assertFalse(self.live.exists())
 
     def test_self_update_follows_component_main_without_a_setup_change(self):
         self.install("--profile", "vdi")

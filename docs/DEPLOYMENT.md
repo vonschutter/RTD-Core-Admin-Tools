@@ -4,6 +4,8 @@ Use [RTD-Setup](https://github.com/vonschutter/RTD-Setup) for Linux installation
 
 The installer verifies the checked-out branches and records the actual commits in the receipt. Those IDs describe the installed files, not what to fetch next. `--source-dir` also uses committed `main` branches; use Setup's `tests/test-rtd` for uncommitted changes. The `core_rev=main` line in Setup remains a compatibility marker for older self-updaters.
 
+[Architecture diagrams](ARCHITECTURE.md) · [Setup sequence and recovery](https://github.com/vonschutter/RTD-Setup/blob/main/docs/ARCHITECTURE.md)
+
 ## Component selection
 
 The Linux picker and `--components` can select Desktop Admin and Theme Studio independently. Both require Core. Setup passes an explicit list for a partial desktop; a missing checkout is never treated as a request to drop a component. Installers that pass only a profile still get Core for headless or all three repositories for desktop and VDI.
@@ -21,6 +23,12 @@ Each module declares public command filenames in a JSON object in `tools.json` (
 ```
 
 All declared commands get links under `/usr/local/bin`. Desktop and VDI also get menu entries in `/usr/share/applications`. Never register helpers by changing their executable bits. To reconcile a split installation, use the installed Core registration helper with `--register`. Do not launch package installers during discovery.
+
+## GNOME background registration
+
+When Themes is selected, the verified wallpaper renderer builds `/usr/share/gnome-background-properties/rtd-themes.xml` from the tracked photos in `/opt/rtd/themes/wallpaper`. The system link `/usr/share/backgrounds/RTD` points to those same files. The engine includes both paths in the installation receipt and undo journal. Removing Themes removes the managed registration; rollback restores it. A conflicting local catalog is not silently replaced.
+
+An older OEM catalog may already register some paths. The two registration paths avoid adding duplicates. System packages and compatible extensions installed as prerequisites are independent of rollback. No extension is enabled and no background is selected by this registration step.
 
 ## RTD application category
 

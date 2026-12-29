@@ -22,7 +22,9 @@ LEGACY = {"rtd", "rtd-user-bakup", "rtd-minercraft-server", "rtd-software-bundle
 MENU_PATH = "etc/xdg/menus/applications-merged/rtd.menu"
 DIRECTORY_PATH = "usr/share/desktop-directories/rtd.directory"
 AUTOSTART_PATH = "etc/xdg/autostart/rtd-app-folder.desktop"
-MENU_FILES = {MENU_PATH, DIRECTORY_PATH, AUTOSTART_PATH}
+BACKGROUND_XML = "usr/share/gnome-background-properties/rtd-themes.xml"
+BACKGROUND_LINK = "usr/share/backgrounds/RTD"
+MENU_FILES = {MENU_PATH, DIRECTORY_PATH, AUTOSTART_PATH, BACKGROUND_XML, BACKGROUND_LINK}
 
 
 def menu_entries(live):
@@ -89,7 +91,29 @@ def inside(tree, relative):
     return path
 
 
-def registry(tree, live, profile):
+def wallpaper_entries(tree, live, files):
+    """Prepare reversible XDG entries before publishing a managed Themes tree.
+
+    Only shipped images participate. The XML renderer is verified against the
+    checkout or installed receipt before use, not discovered on PATH.
+    """
+    folder = Path("themes/wallpaper")
+    names = [Path(name).name for name in files if Path(name).parent == folder
+             and Path(name).suffix.lower() in (".jpg", ".jpeg", ".png")]
+    require(names, "Theme Studio has no bundled wallpapers")
+    renderer = "modules/Theme-Studio/wallpaper_catalog.py"
+    require(renderer in files and digest(inside(tree, renderer)) == files[renderer],
+            "Missing or modified Theme Studio wallpaper catalog helper")
+    root = live.parent.parent
+    catalog = inside(root, BACKGROUND_XML)
+    xml = subprocess.check_output(
+        [sys.executable, "-I", "-B", tree / renderer, live / folder, catalog.parent],
+        input=json.dumps(names).encode()).decode("utf-8")
+    require("<!-- RTD Themes -->" in xml, "Invalid wallpaper catalog")
+    return {BACKGROUND_XML: ("file", xml), BACKGROUND_LINK: ("link", str(live / folder))}
+
+
+def registry(tree, live, profile, files=None):
     """The same discovery rules serve initial installation and later registration."""
     # SUSE menus may ignore a custom-only category without the XDG merge.
     # Preserve the RTD folder and provide a standard fallback for those menus.
@@ -126,6 +150,8 @@ def registry(tree, live, profile):
     if profile in ("desktop", "vdi"):
         require((tree / "core/rtd-app-folder.py").is_file(), "Missing GNOME app-folder helper")
         entries.update(menu_entries(live))
+        if files and "modules/Theme-Studio/rtd-theme-studio" in files:
+            entries.update(wallpaper_entries(tree, live, files))
     return entries
 
 
@@ -134,7 +160,7 @@ def snapshot(path):
         return ["link", os.readlink(path)]
     if not path.exists():
         return None
-    require(path.is_file() and path.suffix in (".desktop", ".menu", ".directory"), f"Refusing to overwrite {path}")
+    require(path.is_file() and path.suffix in (".desktop", ".menu", ".directory", ".xml"), f"Refusing to overwrite {path}")
     return ["file", path.read_text()]
 
 
@@ -151,7 +177,7 @@ def apply(root, entries):
             if kind == "link":
                 new.symlink_to(content)
             else:
-                new.write_text(content)
+                new.write_text(content, encoding="utf-8")
                 new.chmod(0o644)
             new.replace(path)
 
@@ -175,7 +201,11 @@ def changes(root, live, desired, old):
     for rel, value in list(desired.items()):
         path = inside(root, rel)
         before = snapshot(path)
-        if before and before[0] == "link":
+        if before and rel == BACKGROUND_LINK:
+            owned = before == ["link", str(live / "themes/wallpaper")]
+        elif before and rel == BACKGROUND_XML:
+            owned = before[0] == "file" and "<!-- RTD Themes -->" in before[1]
+        elif before and before[0] == "link":
             owned = before[1].startswith(f"{live}/modules/")
         elif before:
             owned = "X-RTD-Managed=true" in before[1] or f"Exec={live}/modules/" in before[1]
@@ -302,7 +332,7 @@ def deploy(args):
     previous = json.loads(receipt.read_text()) if receipt.is_file() else {}
     if args.register:
         profile = previous.get("profile", args.profile)
-        desired = registry(live, live, profile)
+        desired = registry(live, live, profile, previous.get("files"))
         actions, undo = changes(root, live, desired, previous.get("entries", []))
         try:
             apply(root, actions)
@@ -340,7 +370,7 @@ def deploy(args):
         log = candidate / "log"
         if not log.exists() and not log.is_symlink():
             log.symlink_to(root / "var/log/rtd")
-        desired = registry(candidate, live, args.profile)
+        desired = registry(candidate, live, args.profile, hashes)
         for component, command in (("desktop", "rtd-oem-tweaks"), ("themes", "rtd-theme-studio")):
             if component in revisions:
                 require("usr/local/bin/" + command in desired, f"Missing registration: {command}")

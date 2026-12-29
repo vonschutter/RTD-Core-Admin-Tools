@@ -14590,6 +14590,10 @@ oem::register_wallpapers_for_gnome() {
 	# Safely iterate over .jpg and .png files
 	for i in "$_wallpaper_dir"/*.jpg "$_wallpaper_dir"/*.png; do
 		[[ -f "$i" ]] || continue
+		# Theme Studio already publishes these images at installation.
+		if [[ -r $dest_dir/rtd-themes.xml ]] && grep -Fq "<filename>$i</filename>" "$dest_dir/rtd-themes.xml"; then
+			continue
+		fi
 		cat >>"$xml_file" <<-EOF
 			<wallpaper>
 			    <name>$(basename "$i")</name>
