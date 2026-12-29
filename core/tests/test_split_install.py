@@ -210,6 +210,8 @@ class SplitInstallTests(unittest.TestCase):
                             shutil.copy(descriptor.parent / gui["icon"], directory / gui["icon"])
                         if gui.get("requires"):
                             shutil.copy(descriptor.parent / gui["requires"], directory)
+                if key == "desktop" and (source / "modules/steam-replays.bash").is_file():
+                    shutil.copy(source / "modules/steam-replays.bash", repo / "modules")
                 if key == "themes":
                     pictures = repo / "wallpaper"
                     pictures.mkdir()
@@ -578,6 +580,9 @@ class SplitInstallTests(unittest.TestCase):
         self.assertFalse((self.bin / "rtd-oem-bundle-manager-legacy").is_symlink())
         self.assertTrue((self.bin / "rtd-software").is_file())
         self.assertIn("--gui", (self.apps / "rtd-vm-tool.desktop").read_text())
+        for entry in self.apps.glob("*.desktop"):
+            if entry.name != "rtd-theme-studio.desktop":  # Has its own standalone bootstrap.
+                self.assertIn('core/_rtd_library" --launch-gui ', entry.read_text(), entry.name)
         self.assertTrue((self.live / "themes/plus-themes.sh").is_file())
         self.assertTrue((self.live / "modules/Theme-Studio/packs.json").is_file())
         self.assertFalse((self.live / "themes/modules").exists())

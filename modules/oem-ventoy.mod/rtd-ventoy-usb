@@ -12,7 +12,12 @@
 #::	Purpose: Create a Ventoy USB drive with the RTD folder layout and minimal Ventoy control settings.
 #::		 WARNING: ALL DATA ON THE SELECTED DEVICE WILL BE ERASED.
 #::
-#::	Usage: rtd-ventoy-usb [options]
+#:: Version: 1.3.0
+#:: Value: Prepare a bootable USB with verified graphical prerequisites.
+#:: Usage: rtd-ventoy-usb [options]. Confirm package changes before elevation.
+#:: Examples: rtd-ventoy-usb --gui; rtd-ventoy-usb --auto
+#:: Dependencies: Bash, RTD Core, Python GTK 3 or dialog, Ventoy.
+#:: --auto and --noninteractive prepare the GUI without dialogs or disk writes.
 #::
 #::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
 #::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
@@ -403,27 +408,6 @@ gtk_frontend_ready() {
 		python3 -c 'import gi; gi.require_version("Gtk", "3.0"); gi.require_version("Gdk", "3.0"); from gi.repository import Gdk, GLib, Gtk, Pango' >/dev/null 2>&1
 }
 
-install_python_gtk_dependencies() {
-	local distro
-
-	distro="$(system::distribution_type 2>/dev/null || true)"
-	case "$distro" in
-		ubuntu|debian)
-			software::check_native_package_dependency python3 python3-gi gir1.2-gtk-3.0
-			;;
-		fedora|redhat)
-			software::check_native_package_dependency python3 python3-gobject gtk3
-			;;
-		suse)
-			software::check_native_package_dependency python3 python3-gobject-Gdk typelib-1_0-Gtk-3_0
-			;;
-		*)
-			write_warning "Automatic Python GTK setup is not available for distribution family: ${distro:-unknown}."
-			return 1
-			;;
-	esac
-}
-
 should_launch_gui() {
 	local frontend
 
@@ -456,7 +440,7 @@ launch_gui() {
 	frontend="$(graphical_ventoy_frontend)" || return 1
 	if ! gtk_frontend_ready; then
 		write_information "Installing Python GTK components required by the RTD Ventoy USB GUI."
-		install_python_gtk_dependencies || return 1
+		software::desktop_require 'RTD Ventoy USB Creator' gtk3-python || return $?
 		hash -r
 	fi
 	gtk_frontend_ready || {
@@ -623,6 +607,11 @@ main() {
 		echo "Failed to load _rtd_library"
 		exit 1
 	}
+	if rtd_ui::unattended "$@" && [[ ${1:-} == --auto || ${1:-} == --noninteractive ]]; then
+		export RTD_NONINTERACTIVE=1
+		software::desktop_require 'RTD Ventoy USB Creator' gtk3-python
+		return $?
+	fi
 	init_logging || exit 1
 	trap 'trace "script exit status=$?"' EXIT
 	parse_args "$@" || {
@@ -641,7 +630,7 @@ main() {
 	fi
 
 	if should_launch_gui; then
-		launch_gui "$@"
+		launch_gui "$@" || return $?
 	fi
 	if [[ "$APP_GUI_MODE" == "force" ]]; then
 		return 1

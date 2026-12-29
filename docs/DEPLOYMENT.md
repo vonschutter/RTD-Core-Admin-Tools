@@ -43,6 +43,14 @@ The [application icon](ICON_DESIGN.md) belongs to its module. The registration e
 
 All declared commands get links under `/usr/local/bin`. Desktop and VDI also get menu entries in `/usr/share/applications`. Never register helpers by changing their executable bits. To reconcile a split installation, use the installed Core registration helper with `--register`. Do not launch package installers during discovery.
 
+## Graphical startup and permissions
+
+Core-generated menu entries use the library’s `--launch-gui` route. The optional `needs` list in the module descriptor names startup capabilities, for example `["gtk3-python"]` or `["admin", "dialog-ui"]`. Put `admin` first for a software installer. Host commands may specify a package alias as `command:package`. Component-provided launchers such as Theme Studio handle startup errors in their own standalone entry point.
+
+The guard checks prerequisites before starting the original command, preserves its arguments and reports an error if it fails. It never automatically retries an application that could already have made changes. Applications can use `software::desktop_app` for dependencies that can run as Flatpaks. A user-only installation does not configure system Flathub or install Flatseal. Host libraries and command-line tools require native packages.
+
+The non-prompting sudo check uses listed privileges or conventional administrator groups when policy requires authentication. It is not an authorization grant. System installations still use PolicyKit or sudo. Automatic dependency preparation uses existing authority only and reports failures on stderr.
+
 ## GNOME background registration
 
 When Themes is selected, the Themes installer builds `/usr/share/gnome-background-properties/rtd-themes.xml` from the tracked photos in `/opt/rtd/themes/wallpaper`. The system link `/usr/share/backgrounds/RTD` points to those same files. The installer also supplies individual Plasma links under `/usr/share/wallpapers` and icon links under `/usr/share/icons`. Core includes these paths in the installation receipt and undo journal. Removing Themes removes the managed registration; rollback restores it. A conflicting local catalog is not silently replaced.

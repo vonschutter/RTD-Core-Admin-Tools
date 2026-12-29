@@ -17,7 +17,10 @@
 #::
 #:: Usage:      rtd-macos-kvm-gui [GTK frontend arguments]
 #::
-#:: Requires:   bash >= 4.4, python3, python3-gi, GTK 3 introspection bindings,
+#:: Value:      Repair a missing GTK runtime before starting the same GUI.
+#:: Examples:   rtd-macos-kvm-gui; rtd-macos-kvm-gui --auto
+#::             --auto/--noninteractive prepare dependencies without prompts.
+#:: Dependencies: bash >= 4.4, python3, python3-gi, GTK 3 introspection bindings,
 #::             and the sibling macos-kvm-gtk.py frontend file.
 #::
 #:: Runtime:    The launcher itself does not require root. Administrative actions
@@ -29,7 +32,7 @@
 #::             rtd-macos-kvm --help
 #::
 #:: Dependency: The launcher sources _rtd_library when GTK bindings are missing
-#::             and uses software::check_native_package_dependency to install the
+#::             and uses software::desktop_require to install the
 #::             distro-native Python GTK packages where RTD supports the platform.
 #::
 #:: Notes:      This file intentionally keeps the rtd-* executable name so RTD
@@ -191,62 +194,13 @@ gtk_frontend_ready() {
 		python3 -c 'import gi; gi.require_version("Gtk", "3.0"); gi.require_version("Gdk", "3.0"); gi.require_version("GdkPixbuf", "2.0"); from gi.repository import Gdk, GdkPixbuf, Gtk, Pango' >/dev/null 2>&1
 }
 
-install_python_gtk_dependencies() {
-	local distro
-
-	rtd::bootstrap_library "_rtd_library" || return 1
-	distro="$(system::distribution_type)"
-
-	case "$distro" in
-		ubuntu|debian)
-			software::check_native_package_dependency python3 python3-gi gir1.2-gtk-3.0
-			;;
-		fedora|redhat)
-			software::check_native_package_dependency python3 python3-gobject gtk3
-			;;
-		suse)
-			software::check_native_package_dependency python3 python3-gobject-Gdk typelib-1_0-Gtk-3_0
-			;;
-		*)
-			warn "Automatic Python GTK setup is not available for distribution family: ${distro}."
-			return 1
-			;;
-	esac
-}
-
-ensure_python_gtk_frontend() {
-	gtk_frontend_ready && return 0
-	info "Installing the Python GTK components required by the RTD macOS KVM GUI."
-
-	if ((EUID == 0)); then
-		install_python_gtk_dependencies || return 1
-	elif command -v pkexec >/dev/null 2>&1; then
-		pkexec env DISPLAY="${DISPLAY:-}" XAUTHORITY="${XAUTHORITY:-}" "$SCRIPT_PATH" --setup-python-gtk-dependencies || return 1
-	elif command -v sudo >/dev/null 2>&1; then
-		sudo "$SCRIPT_PATH" --setup-python-gtk-dependencies || return 1
-	else
-		warn "Neither pkexec nor sudo is available to install Python GTK dependencies."
-		return 1
-	fi
-
-	hash -r
-	gtk_frontend_ready
-}
-
-#::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
-#::::::::::::::                                          ::::::::::::::::::::::
-#::::::::::::::          Script Executive                ::::::::::::::::::::::
-#::::::::::::::                                          ::::::::::::::::::::::
-#::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
-
-case "${1:-}" in
-	--setup-python-gtk-dependencies)
-		install_python_gtk_dependencies
-		exit $?
-		;;
-esac
-
+if [[ ${1:-} == --auto || ${1:-} == --noninteractive ]]; then export RTD_NONINTERACTIVE=1; fi
+if ! gtk_frontend_ready; then
+	rtd::bootstrap_library _rtd_library --check software::desktop_require || exit 1
+	software::desktop_require 'RTD macOS KVM' gtk3-python || exit $?
+	gtk_frontend_ready || die 'Python could not load Gtk, Gdk, GdkPixbuf and Pango. Check your Python installation.'
+fi
+[[ ${RTD_NONINTERACTIVE:-0} != 1 && ${1:-} != --setup-python-gtk-dependencies ]] || exit 0
 ensure_graphical_session || exit 1
-ensure_python_gtk_frontend || die "RTD macOS KVM GUI requires python3, python3-gi, and GTK 3 bindings."
 [[ -r "$GTK_FRONTEND" ]] || die "GTK frontend not found: ${GTK_FRONTEND}"
 exec python3 "$GTK_FRONTEND" "$@"

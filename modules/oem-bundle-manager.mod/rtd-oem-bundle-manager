@@ -10,8 +10,9 @@
 #::                manager. Failed titles can be retried without repeating successes.
 #::
 #:: Usage:         Start as the desktop user. The manager requests administrator access
-#::                only for setup or a confirmed change. The unattended mode runs the
-#::                original OEM defaults without loading the desktop interface.
+#::                only for setup or a confirmed change. Without sudo access the
+#::                installer explains the restriction and exits. Unattended mode runs the
+#::                original OEM defaults using sudo -n without loading the UI.
 #::
 #:: Examples:      rtd-oem-bundle-manager
 #::                rtd-oem-bundle-manager --install-menu
@@ -213,7 +214,7 @@ bm::help() {
     cat <<'HELP'
 Usage: rtd-oem-bundle-manager [--install-menu|--remove-menu|--installed|--about]
        rtd-oem-bundle-manager --catalog
-       rtd-oem-bundle-manager --noninteractive
+       rtd-oem-bundle-manager --noninteractive | --auto
 
 Choose complete capabilities or individual applications. Review the
 selection before authenticating. Esc leaves full screen; F11 toggles it.
@@ -301,7 +302,7 @@ bm::admin_operation() {
     if (( EUID != 0 )); then
         case "$action" in
             --noninteractive|--install-defaults)
-                exec sudo -H bash "$_SCRIPT_PATH" "$action" "$@"
+                exec sudo -n -H bash "$_SCRIPT_PATH" "$action" "$@"
                 ;;
             *)
                 echo 'Use the manager to review and authorize changes.' >&2
@@ -371,6 +372,17 @@ bm::open_desktop() {
 }
 
 bm::main() {
+    # Never elevate read-only catalog queries or privileged worker invocations.
+    if [[ ${1:-} == --auto ]]; then set -- --noninteractive "${@:2}"; fi
+    case ${1:-} in
+        ''|--install-menu|--remove-menu|--installed|--about|--noninteractive|--install-defaults)
+            case ${1:-} in --noninteractive|--install-defaults) export RTD_NONINTERACTIVE=1 ;; esac
+            rtd::bootstrap_library _rtd_library --check security::desktop_admin >/dev/null || return 1
+            if ! security::desktop_admin; then
+                rtd_ui::failure 'RTD Software Bundles' 'Installing software requires sudo access. Ask your administrator to run Software Bundles. Nothing was installed.'
+                return 1
+            fi ;;
+    esac
     case ${1:-} in
         --help|-h)
             bm::help

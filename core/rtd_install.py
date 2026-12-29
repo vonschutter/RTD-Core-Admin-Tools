@@ -1,5 +1,7 @@
 """Publish verified RTD components as one reversible installation.
 
+Graphical registrations use the shared launch guard for dependency repair
+and visible errors, keeping the desktop user separate from package elevation.
 Setup supplies --stage, --installer and --profile for unattended publication.
 Use bash rtd-me.sh.cmd --update or --rollback to switch installations safely.
 Run python3 -I /opt/rtd/core/rtd_install.py --register to reconcile an existing
@@ -161,9 +163,15 @@ def registry(tree, live, profile, registrations, hashes=None):
                 continue
             args = gui.get("args", [])
             require(all(re.fullmatch(r"--[a-z-]+", arg) for arg in args), cmd)
+            needs = gui.get("needs", [])
+            require(isinstance(needs, list) and all(re.fullmatch(r"[a-z0-9][a-z0-9.:+-]*", n) for n in needs),
+                    f"Invalid desktop prerequisites: {cmd}")
+            # A missing application must reach the guard, not disappear via TryExec.
+            launch = ["/usr/bin/bash", f'"{live}/core/_rtd_library"', "--launch-gui",
+                      f'"{target}"', ",".join(needs) or "-"]
             lines = ["[Desktop Entry]", "Type=Application", "Name=" + gui["name"],
-                     "Exec=" + " ".join([f'"{target}"'] + args), "TryExec=" + str(target),
-                     "Path=" + str(target.parent), "Icon=" + icon, "Terminal=false",
+                     "Exec=" + " ".join(launch + args), "TryExec=/usr/bin/bash",
+                     "Icon=" + icon, "Terminal=false",
                      "Categories=" + categories, "X-RTD-Managed=true"]
             if gui["icon"].startswith("Media_files/"):
                 lines.append("StartupWMClass=" + cmd)

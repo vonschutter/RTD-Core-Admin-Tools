@@ -4,6 +4,9 @@
     "name": "RTD macOS KVM",
     "args": [],
     "icon": "Media_files/rtd-macos-kvm-gui.svg",
-    "requires": "macos-kvm-gtk.py"
+    "requires": "macos-kvm-gtk.py",
+    "needs": [
+      "gtk3-python"
+    ]
   }
 }

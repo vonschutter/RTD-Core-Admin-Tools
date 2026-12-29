@@ -5,7 +5,12 @@
 #::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
 #::::::::::::::::::::::::::::::::::::::://  RTD Management Tool   //::::::::::::::::::::::::::::::::::// Linux //::::::::
 #::
-#::  ADMIN TOOL
+#::  Author(s): RTD team
+#::  Version: 2.1
+#::  Dependencies: Bash, RTD Core, Python GTK 3, tar, zstd, GPG and pv.
+#::  Examples: rtd-oem-backup-linux-config --gui; rtd-oem-backup-linux-config --auto
+#::  Automatic mode (--auto or --noninteractive) prepares dependencies only.
+#::  Backups run as the user; approved system repairs request administrator access.
 #::
 #::  Purpose:
 #::    Create encrypted, compressed backups of user data and selected
@@ -181,8 +186,8 @@ ensure_rtd_library() {
 ensure_commands() {
 	local missing=() cmd
 	ensure_rtd_library >/dev/null 2>&1 || true
-	if declare -F dependency::command_exists >/dev/null 2>&1; then
-		dependency::command_exists --auto "$@"
+	if declare -F software::desktop_require >/dev/null 2>&1; then
+		software::desktop_require 'RTD User Backup' "$@"
 		return $?
 	fi
 	for cmd in "$@"; do
@@ -205,23 +210,16 @@ ensure_estimate_dependencies() {
 ensure_profile_dependency() {
 	local command_name="$1"
 	ensure_rtd_library >/dev/null 2>&1 || true
-	if declare -F dependency::command_exists >/dev/null 2>&1; then
-		dependency::command_exists --auto "$command_name" >/dev/null 2>&1 || return 1
+	if declare -F software::desktop_require >/dev/null 2>&1; then
+		software::desktop_require 'RTD User Backup' "$command_name" || return 1
 	else
 		command -v "$command_name" >/dev/null 2>&1 || return 1
 	fi
 }
 
 install_gui_dependencies() {
-	local distro
-	ensure_rtd_library >/dev/null 2>&1 || return 1
-	declare -F software::check_native_package_dependency >/dev/null 2>&1 || return 1
-	declare -F system::distribution_type >/dev/null 2>&1 && distro="$(system::distribution_type 2>/dev/null || true)"
-	case "$distro" in
-		fedora|redhat) software::check_native_package_dependency python3 python3-gobject gtk3 ;;
-		suse) software::check_native_package_dependency python3 python3-gobject-Gdk typelib-1_0-Gtk-3_0 ;;
-		*) software::check_native_package_dependency python3 python3-gi gir1.2-gtk-3.0 ;;
-	esac
+	ensure_rtd_library >/dev/null || return 1
+	software::desktop_require 'RTD User Backup' gtk3-python
 }
 
 fetch_remote_file() {
@@ -579,7 +577,7 @@ launch_gui() {
 	resolve_gtk_frontend || { log_error "GTK frontend not found and could not be fetched."; return 1; }
 	resolve_gui_backend || { log_error "Unable to prepare backend launcher for GTK frontend."; return 1; }
 	gtk_frontend_ready || {
-		install_gui_dependencies || true
+		install_gui_dependencies || return $?
 	}
 	gtk_frontend_ready || { log_error "Python GTK 3 bindings are required."; return 1; }
 	exec env RTD_USER_BACKUP_BACKEND="$GUI_BACKEND" python3 "$GTK_FRONTEND"
@@ -614,6 +612,11 @@ parse_args() {
 #::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
 
 main() {
+	if [[ ${1:-} == --auto || ${1:-} == --noninteractive ]]; then
+		export RTD_NONINTERACTIVE=1
+		install_gui_dependencies
+		return $?
+	fi
 	parse_args "$@" || return 1
 	if [[ $FORCE_GUI -eq 1 || ( $# -eq 0 && $NO_GUI -eq 0 && ( -n "${DISPLAY:-}" || -n "${WAYLAND_DISPLAY:-}" ) ) ]]; then
 		launch_gui

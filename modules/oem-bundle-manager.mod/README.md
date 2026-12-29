@@ -4,9 +4,11 @@
 
 Choose a task, such as **3D printing**, **Video production** or **Remote support**, then install the entire bundle or just the titles you need. The manager also recognizes software installed outside RTD. It doesn't assume that a previous bundle run installed every app.
 
-Open **RTD → RTD Software Bundles** or run `rtd-oem-bundle-manager` as your desktop user. The GTK window starts full screen. **Esc** returns to a window; **F11** toggles full screen. You can browse without an administrator password.
+Open **RTD → RTD Software Bundles** or run `rtd-oem-bundle-manager` as your desktop user. The GTK window starts full screen. **Esc** returns to a window; **F11** toggles full screen. The installer requires a sudo-authorized account. It checks access without asking for a password first. If you lack access, it explains why and exits. On an eligible account, review the plan before authenticating for changes. The read-only `--catalog` command remains available without administrator access.
 
 ![The capability list and individual application panel](image/README/main.png)
+
+**Automation:** `--auto` is an alias for `--noninteractive`. Both install OEM defaults, not just the graphical prerequisites. Use an already authorized unattended account; sudo will not ask for a password.
 
 ## Install software
 

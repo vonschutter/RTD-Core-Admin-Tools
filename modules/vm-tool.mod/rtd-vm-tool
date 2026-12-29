@@ -8,8 +8,12 @@
 :	${GIT_Profile:=vonschutter}
 #::
 #::
-#::	Purpose: To simplify support tasks
-#::		  - Managing VM's
+#:: Version: 0.2.0
+#:: Purpose: Manage virtual machines from a desktop or terminal.
+#:: Value: Check UI requirements before requesting VM administration privileges.
+#:: Examples: rtd-vm-tool --gui; rtd-vm-tool --auto
+#:: Dependencies: Bash, RTD Core, YAD or Zenity, libvirt and Byobu (text).
+#:: --auto/--noninteractive prepare the GUI only without password prompts.
 #::
 #::     Usage: run the script "bash /path/to/rtd" or if installed in the $PATH; by rtd simply type "rtd" in a terminal.
 #::
@@ -274,6 +278,12 @@ main() {
 		echo "Failed to load _rtd_library version ${RTD_REQUIRED_LIBRARY_VERSION} or newer"
 		exit 1
 	}
+	if rtd_ui::unattended "$@"; then
+		export RTD_NONINTERACTIVE=1
+		software::desktop_require 'RTD VM Tool' dialog-ui
+		return $?
+	fi
+	if [[ $requested_ui_mode == gui ]]; then software::desktop_require 'RTD VM Tool' dialog-ui || return $?; fi
 	vmtool::refresh_backtitle
 	vmtool::configure_ui_mode "$requested_ui_mode" || exit 1
 

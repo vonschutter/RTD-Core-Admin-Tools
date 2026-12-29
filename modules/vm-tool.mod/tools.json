@@ -5,7 +5,10 @@
       "--gui"
     ],
     "icon": "Media_files/rtd-vm-tool.svg",
-    "requires": "rtd-vm-tool-gtk"
+    "requires": "rtd-vm-tool-gtk",
+    "needs": [
+      "dialog-ui"
+    ]
   },
   "rtd-vm-tool-gtk": {}
 }

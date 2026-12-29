@@ -1,4 +1,16 @@
 #!/usr/bin/env bash
+#::                    RTD system library // Linux
+#:: Author(s): SLS, KLS, NB and the RTD team
+#:: Version: 2.69
+#:: Purpose: Share RTD system operations and supervise graphical launches.
+#:: Value: Verify dependencies before opening apps and make failures visible.
+#:: Usage: Source from Bash; launch registered apps as the desktop user.
+#:: Examples: source /opt/rtd/core/_rtd_library ""
+#::           software::desktop_require "My application" yad
+#::           RTD_NONINTERACTIVE=1 software::desktop_require "My application" yad
+#:: Dependencies: Bash 4.4+, adjacent .info files, the host package manager.
+#:: Interactive system repairs require consent and authorization. Unattended
+#:: repairs use existing privileges only. Never run a game or desktop as root.
 # shellcheck shell=bash
 
 
@@ -892,6 +904,335 @@ dialog::check_menu_availability() {
 		term::err_no_menu_system_found dialog && return 1 || exit 1
 	fi
 }
+
+rtd_ui::unattended() {
+	# Description: Recognize explicit automation and inherited unattended installs.
+	# Arguments: application's arguments. Returns: 0 if no UI may be opened.
+	# End of documentation
+	[[ ${RTD_NONINTERACTIVE:-0} == 1 || ${DEBIAN_FRONTEND:-} == noninteractive ]] && return 0
+	local arg
+	for arg; do
+		case "$arg" in --auto|--noninteractive) return 0 ;; --) break ;; esac
+	done
+	return 1
+}
+
+rtd_ui::desktop_prompt() {
+	# Description: Display plain text, even when the usual dialog program is missing.
+	# Arguments: question|error|info, title, text. Never interpret markup or commands.
+	# Returns: 0 on acceptance, 1 for cancel, 2 if no confirmation was possible.
+	# End of documentation
+	local kind=$1 title=$2 text=$3 tool rc reply
+	if rtd_ui::unattended; then
+		[[ $kind == question ]] || printf '%s: %s\n' "$title" "$text" >&2
+		return 0
+	fi
+	if [[ -n ${DISPLAY:-}${WAYLAND_DISPLAY:-} ]]; then
+		for tool in zenity yad kdialog python3 xmessage; do
+			type -P "$tool" >/dev/null || continue
+			rc=0
+			case "$tool" in
+				zenity|yad)
+					"$tool" "--$kind" --no-markup --title="$title" --width=480 --text="$text" || rc=$? ;;
+				kdialog)
+					local option=--msgbox
+					[[ $kind == question ]] && option=--yesno
+					[[ $kind == error ]] && option=--error
+					kdialog --title "$title" "$option" "$text" || rc=$? ;;
+				python3)
+					python3 -I -B -c '
+import sys
+try:
+    import gi
+    gi.require_version("Gtk", "3.0")
+    from gi.repository import Gtk
+    if not Gtk.init_check()[0]:
+        sys.exit(2)
+    kind, title, text = sys.argv[1:]
+    ask = kind == "question"
+    window = Gtk.MessageDialog(text=title, secondary_text=text,
+        message_type=getattr(Gtk.MessageType, kind.upper()),
+        buttons=Gtk.ButtonsType.YES_NO if ask else Gtk.ButtonsType.CLOSE)
+    answer = window.run()
+    window.destroy()
+    sys.exit(int(ask and answer != Gtk.ResponseType.YES))
+except Exception:
+    sys.exit(2)' "$kind" "$title" "$text" || rc=$? ;;
+				xmessage)
+					[[ -n ${DISPLAY:-} ]] || continue
+					local buttons=OK:0
+					[[ $kind == question ]] && buttons='Cancel:1,Continue:0'
+					xmessage -center -title "$title" -buttons "$buttons" -- "$text" || rc=$? ;;
+			esac
+			(( rc == 0 )) && return 0
+			# A declined question must never fall through to a second prompt.
+			if (( rc == 1 || rc == 252 )); then return 1; fi
+		done
+		if [[ $kind != question ]] && type -P notify-send >/dev/null; then
+			notify-send -- "$title" "$text" && return 0
+		fi
+	fi
+	printf '%s: %s\n' "$title" "$text" >&2
+	if [[ $kind == question && -t 0 ]]; then
+		read -r -p 'Continue? [y/N] ' reply && [[ ${reply,,} == y || ${reply,,} == yes ]]
+		return $?
+	fi
+	return 2
+}
+
+rtd_ui::failure() {
+	# Description: Report a failed operation once, without losing its nonzero status.
+	# Arguments: title and actionable explanation. Returns: 1.
+	# End of documentation
+	printf '%s: %s\n' "$1" "$2" >&2
+	if [[ ${RTD_GUI_SUPERVISED:-0} != 1 && -n ${DISPLAY:-}${WAYLAND_DISPLAY:-} ]] && ! rtd_ui::unattended; then
+		rtd_ui::desktop_prompt error "$1" "$2" || :
+	fi
+	return 1
+}
+
+security::desktop_admin() {
+	# Description: Non-prompting eligibility check, NOT authorization. Sudo or
+	# PolicyKit must still authorize each system change. Password-protected
+	# sudoers often cannot list policy without authentication.
+	# Returns: 0 for root, a listed sudo grant or a conventional admin group.
+	# End of documentation
+	(( EUID == 0 )) && return 0
+	type -P sudo >/dev/null || return 1
+	local policy
+	if policy=$(LC_ALL=C sudo -n -l 2>&1 </dev/null); then
+		[[ $policy == *'('* && $policy != *'not allowed'* ]]
+		return
+	fi
+	[[ $policy != *'not allowed'* && $policy != *'not in the sudoers'* ]] || return 1
+	id -nG | grep -qwE 'sudo|wheel|admin'
+}
+
+security::desktop_elevate() {
+	# Description: Authorize only the selected package operation, not the GUI.
+	# Arguments: executable and arguments. Returns: original installer status.
+	# End of documentation
+	local program
+	program=$(PATH=/usr/sbin:/usr/bin:/sbin:/bin type -P "$1") || return 127
+	shift
+	if (( EUID == 0 )); then
+		"$program" "$@"
+	elif rtd_ui::unattended; then
+		command sudo -n -- "$program" "$@" </dev/null
+	elif [[ -n ${DISPLAY:-}${WAYLAND_DISPLAY:-} ]] && type -P pkexec >/dev/null; then
+		pkexec "$program" "$@"
+	elif [[ -t 0 ]]; then
+		command sudo -- "$program" "$@"
+	else
+		echo "No desktop authentication agent. Run from a terminal with sudo access." >&2
+		return 1
+	fi
+}
+
+software::desktop_ready() {
+	# Description: Check actual launcher functionality, not package-name guesses.
+	# Arguments: tool[:package] or a known UI capability. Returns: 0 if usable.
+	# End of documentation
+	case $1 in
+		gtk3-python) software::_probe gi:Gtk:3.0 ;;
+		tweaks-ui) type -P zenity >/dev/null || software::_probe gi:Gtk:3.0 ;;
+		dialog-ui) type -P yad >/dev/null || type -P zenity >/dev/null ;;
+		terminal-ui) type -P x-terminal-emulator >/dev/null || type -P konsole >/dev/null ||
+			type -P xterm >/dev/null || type -P gnome-terminal >/dev/null ;;
+		*) type -P "${1%%:*}" >/dev/null ;;
+	esac
+}
+
+rtd_ui::during_repair() {
+	# Description: Keep a progress indicator open while a confirmed repair runs.
+	# Arguments: title, message, then command and arguments. Only the worker's
+	# status counts. Never replay a command because a dialog was closed.
+	# End of documentation
+	local title=$1 text=$2 tool
+	shift 2
+	if ! rtd_ui::unattended && [[ -n ${DISPLAY:-}${WAYLAND_DISPLAY:-} ]]; then
+		for tool in zenity yad; do
+			type -P "$tool" >/dev/null || continue
+			# Keep the pipe open until completion. Do not feed package output
+			# into a dialog's progress protocol or hide failures from stderr.
+			{ "$@" >&2; } | "$tool" --progress --pulsate --auto-close --no-cancel --title="$title" --text="$text"
+			return "${PIPESTATUS[0]}"
+		done
+	fi
+	"$@"
+}
+
+software::desktop_require() {
+	# Description: Offer one native repair, recheck every host capability, then resume.
+	# Arguments: application title and capabilities. Never substitute a sandboxed
+	# application for a host binary or language binding. Returns: 125 on cancel.
+	# End of documentation
+	local title=$1 need package manager plan rc
+	shift
+	local -a missing=() packages=() names=()
+	for need in "$@"; do
+		software::desktop_ready "$need" && continue
+		missing+=("$need")
+		case "$need" in
+			dialog-ui|tweaks-ui) package=zenity ;;
+			terminal-ui) package=xterm ;;
+			*) package=${need#*:} ;;
+		esac
+		[[ $package =~ ^[a-zA-Z0-9][a-zA-Z0-9.+_-]*$ ]] || return 2
+		names+=("$package")
+	done
+	(( ${#missing[@]} )) || return 0
+	if ! security::desktop_admin; then
+		rtd_ui::failure "$title" "Missing host software: ${names[*]}. A user Flatpak cannot supply these system tools. Ask an administrator to install them, then reopen $title."
+		return 1
+	fi
+	plan=$(software::plan_install "${names[@]}") || plan=''
+	[[ -z $plan ]] || mapfile -t packages <<< "$plan"
+	case "$(system::distribution_type)" in
+		ubuntu|debian|linuxmint|pop) manager=APT ;;
+		fedora|redhat|rhel|centos) manager=DNF ;;
+		suse|opensuse*) manager=ZYPPER ;;
+		*) manager='' ;;
+	esac
+	if [[ -z $manager || ${#packages[@]} == 0 ]]; then
+		rtd_ui::failure "$title" "Cannot find a working provider for ${missing[*]}. Check the system packages and enabled repositories, then try again."
+		return 1
+	fi
+	rtd_ui::desktop_prompt question "$title" "Missing software: ${missing[*]}. Install ${packages[*]} for all users and continue? Administrator authorization is required." || {
+		rc=$?
+		if (( rc == 1 )); then return 125; fi
+		rtd_ui::failure "$title" "Could not request permission to install ${packages[*]}. Run from a terminal to continue."
+		return 1
+	}
+	local _rtd_desktop_install=1
+	rtd_ui::during_repair "$title" "Installing ${packages[*]}…" software::_native_batch "$manager" "${packages[@]}" || {
+		rc=$?
+		if (( rc == 126 )); then return 125; fi
+		rtd_ui::failure "$title" "Installation of ${packages[*]} did not complete. Check authorization, network access and package sources, then try again."
+		return 1
+	}
+	hash -r
+	for need in "${missing[@]}"; do
+		software::desktop_ready "$need" || {
+			rtd_ui::failure "$title" "The installer finished but $need is still unavailable. Check the installed packages and PATH."
+			return 1
+		}
+	done
+}
+
+rtd_ui::launch() {
+	# Description: Supervise registered GUI entry points; do not replay an app
+	# after a failure, because it may already have performed a user operation.
+	# Arguments: absolute executable, comma-separated prerequisites, app arguments.
+	# Returns: application status; diagnostics are private and short-lived.
+	# End of documentation
+	local executable=$1 spec=$2 title=${1##*/} rc=0 log detail
+	shift 2
+	local -a needs
+	IFS=, read -ra needs <<< "$spec"
+	[[ $spec != - ]] || needs=()
+	if rtd_ui::unattended "$@"; then export RTD_NONINTERACTIVE=1; fi
+	if [[ ! -x $executable ]]; then
+		rtd_ui::failure "$title" "The launcher is missing or not executable. Run rtd-self-update --repair to restore RTD."
+		return 1
+	fi
+	if [[ ${needs[0]:-} == admin ]]; then
+		if ! security::desktop_admin; then
+			rtd_ui::failure "$title" "Installing software with this tool requires sudo access. Ask your administrator to run it. Nothing was installed."
+			return 1
+		fi
+		needs=("${needs[@]:1}")
+	fi
+	software::desktop_require "$title" "${needs[@]}" || return $?
+	if rtd_ui::unattended; then
+		# Application-owned dependency checks (for example Steam) still run.
+		if [[ $spec == - ]]; then "$executable" --noninteractive; return $?; fi
+		return 0
+	fi
+	log=$(mktemp "${TMPDIR:-/tmp}/rtd-launch.XXXXXXXX") || {
+		rtd_ui::failure "$title" "Cannot create a temporary log. Check free space and temporary folder permissions."
+		return 1
+	}
+	# Keep relative paths working without a desktop Path= that would fail
+	# before we could explain a missing installation.
+	( cd -- "${executable%/*}" && RTD_GUI_SUPERVISED=1 "$executable" "$@" ) 2>"$log" || rc=$?
+	if (( rc == 0 )) && grep -Eiq 'cannot open display|failed to initialize gtk|command not found|^Traceback \(most recent call last\)' "$log"; then
+		rc=1
+	fi
+	if (( rc != 0 && rc != 125 )); then
+		detail=$(tail -c 1600 "$log" | tail -n 6)
+		rtd_ui::failure "$title" "${detail:-$title exited with status $rc. Check your desktop session and run $title from a terminal for details.}" || :
+	fi
+	rm -f -- "$log"
+	return "$rc"
+}
+
+# shellcheck disable=SC2034 # Both RTD_APP_* results are consumed by the calling application.
+software::desktop_app() {
+	# Description: Find or install a required launchable app (not a host tool).
+	# Prefer installed native, personal Flatpak and system Flatpak, in that order.
+	# Arguments: title, command, Flatpak ID, native package candidate(s).
+	# Outputs: RTD_APP_COMMAND array and RTD_APP_SCOPE; 125 means declined.
+	# End of documentation
+	local title=$1 app=$2 app_id=$3 scope package path rc label
+	shift 3
+	RTD_APP_COMMAND=()
+	RTD_APP_SCOPE=''
+	path=$(type -P "$app") || path=''
+	if [[ -n $path ]]; then
+		RTD_APP_COMMAND=("$path")
+		RTD_APP_SCOPE=native
+		return 0
+	fi
+	if type -P flatpak >/dev/null; then
+		for scope in --user --system; do
+			if flatpak info "$scope" "$app_id" &>/dev/null; then
+				RTD_APP_COMMAND=(flatpak run "$scope" "$app_id")
+				RTD_APP_SCOPE=${scope#--}
+				return 0
+			fi
+		done
+	fi
+
+	scope=--user
+	label='for your account only'
+	if security::desktop_admin; then
+		for package; do
+			if software::is_native_package_available "$package" >/dev/null 2>&1; then
+				software::desktop_require "$title" "$app:$package" || {
+					rc=$?
+					(( rc == 125 )) && return 125
+					continue
+				}
+				RTD_APP_COMMAND=("$(type -P "$app")")
+				RTD_APP_SCOPE=native
+				return 0
+			fi
+		done
+		scope=--system
+		label='for all users (administrator authorization required)'
+		software::desktop_require "$title" flatpak || return $?
+	elif ! type -P flatpak >/dev/null; then
+		rtd_ui::failure "$title" "$app is missing and Flatpak is not installed. Ask your administrator to install Flatpak or $app, then reopen this application."
+		return 1
+	fi
+	rtd_ui::desktop_prompt question "$title" "${app^} is missing. Install ${app^} ($app_id) from Flathub $label and continue? This adds the Flathub source in that scope if needed." || {
+		rc=$?
+		if (( rc == 1 )); then return 125; fi
+		rtd_ui::failure "$title" "Cannot ask permission to install $app. Run from a terminal to continue."
+		return 1
+	}
+	if RTD_DESKTOP_FLATPAK=1 rtd_ui::during_repair "$title" "Installing ${app^} from Flathub…" \
+			software::from_flathub.org "$app_id" "$scope" &&
+		flatpak info "$scope" "$app_id" &>/dev/null; then
+		RTD_APP_COMMAND=(flatpak run "$scope" "$app_id")
+		RTD_APP_SCOPE=${scope#--}
+		return 0
+	fi
+	rtd_ui::failure "$title" "Could not verify $app_id from Flathub $label. Check network access, free space and Flathub availability, then retry."
+	return 1
+}
+
 
 rtd_ui::backend() {
 	# Description:
@@ -21353,6 +21694,9 @@ software::_flatpak_cmd() {
 
 	if [[ "$scope" == "--user" && $EUID -eq 0 && -n "${SUDO_USER:-}" && "${SUDO_USER}" != "root" ]] && hash sudo 2>/dev/null; then
 		command=(sudo -H -u "$SUDO_USER" env LC_ALL="$flatpak_locale" XDG_DATA_DIRS="$flatpak_data_dirs" FLATPAK_FANCY_OUTPUT=0 FLATPAK_TTY_PROGRESS=0 flatpak "$@" "$scope")
+	elif (( requires_admin )) && [[ ${RTD_DESKTOP_FLATPAK:-0} == 1 ]]; then
+		security::desktop_elevate flatpak "$@" "$scope"
+		return $?
 	elif (( requires_admin )) && [[ $EUID -ne 0 ]] && hash sudo 2>/dev/null; then
 		command=(sudo env LC_ALL="$flatpak_locale" XDG_DATA_DIRS="$flatpak_data_dirs" FLATPAK_FANCY_OUTPUT=0 FLATPAK_TTY_PROGRESS=0 flatpak "$@" "$scope")
 	else
@@ -21960,7 +22304,12 @@ software::from_flathub.org() {
 		}
 	else
 		system::log_item "Request to install Flatpak app '$app_name' in scope '$scope'"
-		software::ensure_flatpak_package_managment || return 1
+		# A personal installation must never add a system remote or Flatseal.
+		if [[ $scope == --user || ${RTD_DESKTOP_FLATPAK:-0} == 1 ]]; then
+			type -P flatpak >/dev/null || { write_error "Flatpak is unavailable."; return 1; }
+		else
+			software::ensure_flatpak_package_managment || return 1
+		fi
 
 		if ! software::_flatpak_cmd "$scope" remotes --columns=name 2>/dev/null | grep -qx "flathub"; then
 			write_status "Adding the ${scope#--} Flathub remote..."
@@ -22558,15 +22907,16 @@ software::_native_batch() {
 	# Arguments: detected package manager plus filtered package names.
 	# Returns: manager status. Uses existing sudo policy, never a shell string.
 	# End of documentation
-	local manager=$1 rc attempt
+	local manager=$1 rc attempt elevate=sudo
+	if [[ ${_rtd_desktop_install:-0} == 1 ]]; then elevate=security::desktop_elevate; fi
 	shift
 	case "$manager" in
-		APT) sudo apt-get -y install "$@" ;;
-		DNF) sudo dnf -y install "$@" ;;
-		YUM) sudo yum -y install "$@" ;;
+		APT) "$elevate" apt-get -y install "$@" ;;
+		DNF) "$elevate" dnf -y install "$@" ;;
+		YUM) "$elevate" yum -y install "$@" ;;
 		ZYPPER)
 			for ((attempt=1; attempt<=10; attempt++)); do
-				sudo zypper --non-interactive install -y "$@" && return 0
+				"$elevate" zypper --non-interactive install -y "$@" && return 0
 				rc=$?
 				(( rc == 7 && attempt < 10 )) || return "$rc"
 				write_status "Waiting for the SUSE package manager..."
@@ -36561,6 +36911,9 @@ if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
 	case ${1:-} in
 		--app-folder) gnome::register_app_folder; exit $? ;;
 		--refresh-desktop) desktop::refresh_launchers; exit $? ;;
+		--launch-gui)
+			if rtd_ui::unattended "${@:4}"; then export RTD_NONINTERACTIVE=1; fi
+			export TERM="${TERM:-dumb}" TERMUITXT=nocolor ;;
 	esac
 fi
 
@@ -36572,6 +36925,9 @@ if library::apply_rtd_defaults; then
 	:
 else
 	_RTD_LIBRARY_INIT_STATUS=$?
+	if [[ ${BASH_SOURCE[0]} == "$0" && ${1:-} == --launch-gui ]]; then
+		rtd_ui::failure "RTD" "The RTD library could not start. Run rtd-self-update --repair and retry."
+	fi
 	unset RTDFUNCTIONS RTD_VERSION _RTD_LIBRARY_READY
 	return "$_RTD_LIBRARY_INIT_STATUS" 2>/dev/null || exit "$_RTD_LIBRARY_INIT_STATUS"
 fi
@@ -36586,7 +36942,7 @@ else
 	sourced=1
 	echo clear >/dev/null
 fi
-library::check_status || true
+if [[ ${1:-} != --launch-gui ]]; then library::check_status || true; fi
 
 
 library::list_deprecated_functions() {
@@ -36623,6 +36979,7 @@ RTD_DEPRECATED_APIS
 library::main() {
 	local var check_status
 	case "${1:-}" in
+	--launch-gui) shift; rtd_ui::launch "$@"; return $? ;;
 	--app-folder) gnome::register_app_folder; return $? ;;
 	--refresh-desktop) desktop::refresh_launchers; return $? ;;
 	--help | -?)
