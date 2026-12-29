@@ -635,3 +635,37 @@ recipes:
     groups:
     - title: OEM configuration
       action: Remove non-Western fonts from the system
+
+  ADM:_Base_CLI:
+    default: true
+    groups:
+    - title: Base command-line tools
+      category: Administration
+      icon: utilities-terminal
+      description: Edit files, monitor systems, transfer data and unpack RTD assets on desktops and servers.
+      apps:
+        native:btop: btop
+        native:htop: htop
+        capability:vim-editor: Vim
+        capability:process-tools: Process utilities
+        native:tmux: tmux
+        native:less: less
+        native:tree: tree
+        native:jq: jq
+        native:dialog: Dialog
+        native:git: Git
+        native:curl: curl
+        native:wget: Wget
+        capability:ssh-client: OpenSSH client
+        capability:ssh-transfer: rsync
+        capability:seven-zip: 7-Zip
+        capability:archive-reader: bsdtar
+        native:zip: Zip
+        native:unzip: Unzip
+        native:tar: Tar
+        native:gzip: gzip
+        native:bzip2: bzip2
+        capability:xz-tools: XZ
+        native:zstd: Zstandard
+        native:pv: Pipe Viewer
+        native:python3: Python 3

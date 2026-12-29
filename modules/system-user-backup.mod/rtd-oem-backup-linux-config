@@ -6,11 +6,13 @@
 #::::::::::::::::::::::::::::::::::::::://  RTD Management Tool   //::::::::::::::::::::::::::::::::::// Linux //::::::::
 #::
 #::  Author(s): RTD team
-#::  Version: 2.1
-#::  Dependencies: Bash, RTD Core, Python GTK 3, tar, zstd, GPG and pv.
+#::  Version: 2.2
+#::  Dependencies: Bash, RTD Core, Python GTK 3, GNU tar/coreutils, zstd and GPG.
 #::  Examples: rtd-oem-backup-linux-config --gui; rtd-oem-backup-linux-config --auto
 #::  Automatic mode (--auto or --noninteractive) prepares dependencies only.
-#::  Backups run as the user; approved system repairs request administrator access.
+#::  Run as the user; KVM and approved system repairs require administrator access.
+#::  --passphrase-file - reads one line from stdin. Use an external destination.
+#::  Failed streams never publish partial archives; existing backups are not overwritten.
 #::
 #::  Purpose:
 #::    Create encrypted, compressed backups of user data and selected
@@ -52,7 +54,7 @@ set -o pipefail
 #::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
 
 PUBLICATION="RTD User Backup Tool"
-SCRIPT_VERSION="2.1"
+SCRIPT_VERSION="2.2"
 SCRIPT_SOURCE="${BASH_SOURCE[0]}"
 SCRIPT_PATH="$(readlink -f "$SCRIPT_SOURCE" 2>/dev/null || printf '%s' "$SCRIPT_SOURCE")"
 SCRIPT_DIR="$(cd "$(dirname "$SCRIPT_PATH")" 2>/dev/null && pwd || pwd)"
@@ -200,7 +202,7 @@ ensure_commands() {
 }
 
 ensure_backup_dependencies() {
-	ensure_commands tar zstd gpg sha256sum du mktemp pv
+	ensure_commands tar zstd gpg sha256sum mktemp realpath
 }
 
 ensure_estimate_dependencies() {
@@ -292,7 +294,7 @@ Usage:
 Options:
   --profiles <csv>          Comma-separated profile ids to back up.
   --destination <dir>       Destination directory for backup archives.
-  --passphrase-file <file>  File containing the encryption passphrase.
+  --passphrase-file <file>  Single-line passphrase file, or - for stdin.
   --compression-level <n>   zstd level 1-19, default ${DEFAULT_COMPRESSION_LEVEL}.
   --user-home <path>        User home to back up, useful when run through pkexec.
   --backup-user <name>      Username to include in archive metadata.
@@ -351,7 +353,7 @@ add_existing_source() {
 		SOURCE_LABELS+=("$label")
 		SOURCE_PATHS+=("$expanded")
 	else
-		log_warn "Skipping missing source for ${label}: ${expanded}"
+		log_warn "Skipping missing source for ${label}: ${expanded}" >&2
 	fi
 }
 
@@ -433,7 +435,7 @@ prepare_profile_sources() {
 					GENERATED_PATHS+=("$domains_file")
 				fi
 				;;
-			*) log_warn "Unknown backup profile ignored: $profile" ;;
+			*) log_error "Unknown backup profile: $profile" >&2; return 1 ;;
 		esac
 	done
 }
@@ -459,10 +461,15 @@ estimate_bytes() {
 	local staging_dir total=0 path size
 	ensure_estimate_dependencies >/dev/null 2>&1 || return 1
 	staging_dir="$(mktemp -d)" || return 1
-	prepare_profile_sources "$staging_dir" || { rm -rf "$staging_dir"; return 1; }
+	prepare_profile_sources "$staging_dir" >&2 || { rm -rf "$staging_dir"; return 1; }
+    if (( ${#SOURCE_PATHS[@]} + ${#GENERATED_PATHS[@]} == 0 )); then
+        rm -rf "$staging_dir"
+        log_error "None of the selected sources exist." >&2
+        return 1
+    fi
 	for path in "${SOURCE_PATHS[@]}" "${GENERATED_PATHS[@]}"; do
 		[[ -e "$path" ]] || continue
-		size="$(du -sb "$path" 2>/dev/null | awk '{print $1}')"
+		size="$(du -sb -- "$path" | awk 'NR == 1 {print $1}')" || { rm -rf "$staging_dir"; return 1; }
 		[[ "$size" =~ ^[0-9]+$ ]] && total=$((total + size))
 	done
 	rm -rf "$staging_dir"
@@ -483,7 +490,7 @@ json_escape() {
 
 write_manifest() {
 	local staging_dir="$1" manifest="$1/RTD_BACKUP_METADATA/manifest.json" profile path first=1
-	mkdir -p "$(dirname "$manifest")"
+	mkdir -p "$(dirname "$manifest")" || return 1
 	{
 		printf '{\n'
 		printf '  "tool": "rtd-oem-backup-linux-config",\n'
@@ -509,7 +516,7 @@ write_manifest() {
 		done
 		printf '\n  ]\n'
 		printf '}\n'
-	} >"$manifest"
+	} >"$manifest" || return 1
 	GENERATED_PATHS+=("$manifest")
 }
 
@@ -517,52 +524,76 @@ write_manifest() {
 #:: Backup Creation
 #::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
 
-create_backup() {
-	local staging_dir archive_base archive_path checksum_path passphrase estimate_bytes_value tar_rc passphrase path rel
-	local -a rel_paths=()
-	[[ -d "$DESTINATION" ]] || { log_error "Destination does not exist: $DESTINATION"; return 1; }
-	[[ -w "$DESTINATION" ]] || { log_error "Destination is not writable: $DESTINATION"; return 1; }
-	[[ -r "$PASSPHRASE_FILE" ]] || { log_error "Passphrase file is not readable."; return 1; }
-	[[ "$COMPRESSION_LEVEL" =~ ^[0-9]+$ && "$COMPRESSION_LEVEL" -ge 1 && "$COMPRESSION_LEVEL" -le 19 ]] ||
-		{ log_error "Compression level must be an integer from 1 to 19."; return 1; }
-	ensure_backup_dependencies || { log_error "Required backup software could not be installed or found."; return 1; }
-
-	staging_dir="$(mktemp -d)" || return 1
-	trap 'rm -rf "$staging_dir"' RETURN
-	prepare_profile_sources "$staging_dir" || return 1
-	[[ ${#SOURCE_PATHS[@]} -gt 0 || ${#GENERATED_PATHS[@]} -gt 0 ]] || { log_error "No existing backup sources were selected."; return 1; }
-	write_manifest "$staging_dir"
-	for path in "${SOURCE_PATHS[@]}"; do
-		[[ -e "$path" && "$path" = /* ]] || continue
-		rel="${path#/}"
-		rel_paths+=("$rel")
-	done
-
-	archive_base="${BACKUP_USER}-backup-$(date -u +%Y%m%dT%H%M%SZ)"
-	archive_path="${DESTINATION%/}/${archive_base}.tar.zst.gpg"
-	checksum_path="${archive_path}.sha256"
-	estimate_bytes_value="$(estimate_bytes 2>/dev/null || echo 0)"
-	passphrase="$(<"$PASSPHRASE_FILE")"
-
-	log_status "Creating encrypted backup archive: $archive_path"
-	printf 'RTD_PROGRESS phase=backup percent=5 current=%q\n' "Preparing archive"
-
-	{
-		tar -C / "${EXCLUDES[@]}" --ignore-failed-read --warning=no-file-changed --xattrs --acls --sparse -cf - "${rel_paths[@]}" -C "$staging_dir" RTD_BACKUP_METADATA |
-			pv -s "${estimate_bytes_value:-0}" 2>/dev/null |
-			zstd -T0 -"${COMPRESSION_LEVEL}" |
-			gpg --batch --yes --pinentry-mode loopback --passphrase-fd 3 --symmetric --cipher-algo AES256 -o "$archive_path" - 3<<<"$passphrase"
-	} || tar_rc=$?
-	unset passphrase
-	[[ ${tar_rc:-0} -eq 0 ]] || { log_error "Backup archive creation failed."; rm -f "$archive_path"; return 1; }
-
-	printf 'RTD_PROGRESS phase=backup percent=90 current=%q\n' "Writing checksum"
-	sha256sum "$archive_path" >"$checksum_path" || return 1
-	chmod 0600 "$archive_path" "$checksum_path" 2>/dev/null || true
-	printf 'RTD_PROGRESS phase=backup percent=100 current=%q\n' "Backup complete"
-	log_info "Backup complete: $archive_path"
-	log_info "Checksum: $checksum_path"
-}
+create_backup() (
+    # A subshell keeps cleanup traps and restrictive permissions local.
+    umask 077
+    local staging_dir work="" archive path source passphrase
+    local -a rel_paths=()
+    [[ $BACKUP_USER =~ ^[[:alnum:]_.-]+[$]?$ && $USER_HOME == /* && -d $USER_HOME && $USER_HOME != / ]] ||
+        { log_error "Invalid backup user or home."; return 1; }
+    [[ -d $DESTINATION && -w $DESTINATION ]] ||
+        { log_error "Choose an existing, writable destination."; return 1; }
+    [[ $COMPRESSION_LEVEL =~ ^([1-9]|1[0-9])$ ]] ||
+        { log_error "Compression level must be an integer from 1 to 19."; return 1; }
+    if [[ $PASSPHRASE_FILE == - ]]; then
+        IFS= read -r passphrase || [[ -n $passphrase ]] || return 1
+    else
+        [[ -f $PASSPHRASE_FILE && -r $PASSPHRASE_FILE ]] ||
+            { log_error "Passphrase file is not readable."; return 1; }
+        passphrase=$(<"$PASSPHRASE_FILE")
+    fi
+    [[ -n $passphrase && $passphrase != *$'\n'* ]] ||
+        { log_error "A single nonempty passphrase is required."; return 1; }
+    ensure_backup_dependencies || { log_error "Missing backup software."; return 1; }
+    DESTINATION=$(realpath -e -- "$DESTINATION") || return 1
+    staging_dir=$(mktemp -d) || return 1
+    trap 'rm -rf -- "$staging_dir"; if [[ -n ${work:-} ]]; then rm -rf -- "$work"; fi' EXIT
+    trap 'exit 130' INT TERM HUP
+    prepare_profile_sources "$staging_dir" || return 1
+    (( ${#SOURCE_PATHS[@]} + ${#GENERATED_PATHS[@]} > 0 )) ||
+        { log_error "No existing backup sources were selected."; return 1; }
+    for path in "${SOURCE_PATHS[@]}"; do
+        source=$(realpath -e -- "$path") || return 1
+        if [[ $DESTINATION/ == "$source/"* ]]; then
+            log_error "Destination must be outside the selected source: $path"
+            return 1
+        fi
+        rel_paths+=("${path#/}")
+    done
+    write_manifest "$staging_dir" || return 1
+    # Keep passphrase files and temporary metadata out of a whole-home archive.
+    EXCLUDES+=("--exclude=${staging_dir#/}")
+    if [[ $PASSPHRASE_FILE != - ]]; then
+        path=$(realpath -e -- "$PASSPHRASE_FILE") || return 1
+        EXCLUDES+=("--exclude=${path#/}")
+    fi
+    work=$(mktemp -d -- "$DESTINATION/.rtd-backup.XXXXXXXX") || return 1
+    archive="${BACKUP_USER}-backup-$(date -u +%Y%m%dT%H%M%SZ).tar.zst.gpg"
+    if [[ -e "$DESTINATION/$archive.sha256" || -L "$DESTINATION/$archive.sha256" ]]; then
+        log_error "A checksum with this name already exists. Retry in a moment."
+        return 1
+    fi
+    printf 'RTD_PROGRESS phase=backup percent=5 current=%q\n' "Creating encrypted archive"
+    tar -C / "${EXCLUDES[@]}" --xattrs --acls --sparse -cf - "${rel_paths[@]}" -C "$staging_dir" RTD_BACKUP_METADATA |
+        zstd -T0 -"${COMPRESSION_LEVEL}" |
+        gpg --batch --pinentry-mode loopback --passphrase-fd 3 --symmetric --cipher-algo AES256 -o "$work/$archive" - 3<<<"$passphrase" ||
+        { log_error "Backup failed. Check source access and available space."; return 1; }
+    unset passphrase
+    printf 'RTD_PROGRESS phase=backup percent=90 current=%q\n' "Writing checksum"
+    cd "$work" || return 1
+    sha256sum -- "$archive" >"$archive.sha256" || return 1
+    # Stage on the destination filesystem. mv -n also returns zero on a
+    # collision, so check that the source actually moved.
+    mv -nT -- "$archive" "$DESTINATION/$archive" && [[ ! -e $archive ]] ||
+        { log_error "Cannot publish archive without overwriting an existing file."; return 1; }
+    if ! mv -nT -- "$archive.sha256" "$DESTINATION/$archive.sha256" || [[ -e $archive.sha256 ]]; then
+        log_error "Archive saved at $DESTINATION/$archive but checksum publication failed."
+        return 1
+    fi
+    printf 'RTD_PROGRESS phase=backup percent=100 current=%q\n' "Backup complete"
+    log_info "Backup complete: $DESTINATION/$archive"
+    log_info "Checksum: $DESTINATION/$archive.sha256"
+)
 
 #::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
 #:: GTK Frontend
@@ -589,6 +620,10 @@ launch_gui() {
 
 parse_args() {
 	while [[ $# -gt 0 ]]; do
+        case "$1" in
+            --profiles|--destination|--passphrase-file|--compression-level|--user-home|--backup-user)
+                [[ -n ${2:-} && $2 != --* ]] || { log_error "Missing value for $1"; return 1; } ;;
+        esac
 		case "$1" in
 			-h|--help) usage; exit 0 ;;
 			--gui) FORCE_GUI=1; shift ;;

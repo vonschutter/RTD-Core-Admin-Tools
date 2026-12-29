@@ -59,6 +59,24 @@ software::desktop_app "Test App" rtd-fixture-app org.example.Test native-test ||
         self.assertEqual(result.returncode, status, result.stderr + result.stdout + log)
         return log
 
+    def test_flatpak_menu_refresh_does_not_restart_the_desktop(self):
+        for tool in ('systemctl', 'dbus-update-activation-environment', 'xdg-desktop-menu',
+                     'kbuildsycoca6', 'update-desktop-database'):
+            self.program(tool, 'exit 0')
+        code = """
+dependency::current_desktop() { echo "$SESSION"; }
+kde::_reload_shell() { echo restart >>"$EVENTS"; }
+export XDG_DATA_HOME="$HOME/test-data"
+software::refresh_flatpak_desktop_registration --menus-only
+"""
+        log = self.execute(code, SESSION='kde')
+        self.assertIn('kbuildsycoca6 --noincremental', log)
+        self.assertNotIn('restart', log)
+        log = self.execute(code, SESSION='gnome')
+        self.assertIn('xdg-desktop-menu forceupdate', log)
+        self.assertNotIn('kbuildsycoca', log)
+        self.assertEqual(list((self.root / 'home/test-data/applications').iterdir()), [])
+
     @unittest.skipUnless(os.geteuid(), 'requires an unprivileged user')
     def test_admin_eligibility_does_not_request_a_password(self):
         self.base = self.base.split('security::desktop_admin()')[0]

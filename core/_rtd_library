@@ -3,7 +3,9 @@
 #:: Author(s): SLS, KLS, NB and the RTD team
 #:: Version: 2.69
 #:: Purpose: Share RTD system operations and supervise graphical launches.
-#:: Value: Share dependency checks, XDG template links and login preferences.
+#:: Value: Share dependency checks, launcher refresh and unattended Setup delivery.
+#::           template::rtd_guest_install headless  (render only; target runs as root)
+#::           software::refresh_flatpak_desktop_registration --menus-only (desktop user)
 #:: Usage: Source from Bash; launch registered apps as the desktop user.
 #:: Examples: source /opt/rtd/core/_rtd_library ""
 #::           bash /opt/rtd/core/_rtd_library --sync-templates (user, no sudo)
@@ -21415,10 +21417,10 @@ software::ensure_gnome_software_store_available() {
 }
 
 software::refresh_flatpak_desktop_registration() {
-	# Description: Refreshes desktop session registration after Flatpak export paths are first added.
+	# Description: Refresh Flatpak exports. --menus-only updates menus without restarting the shell.
 	# Globals: XDG_DATA_DIRS (rw), SUDO_USER (r), SUDO_UID (r), DISPLAY (r), DBUS_SESSION_BUS_ADDRESS (r), WAYLAND_DISPLAY (r)
 	# Dependencies: write_status, write_information, write_warning, dependency::current_desktop, kde::_reload_shell; optionally flatpak, dbus-update-activation-environment, systemctl, update-desktop-database, xdg-desktop-menu, kbuildsycoca6, kbuildsycoca5, xfdesktop.
-	# Arguments: None
+	# Arguments: Optional --menus-only (avoid restarting Plasma after app installs).
 	# Outputs: Status messages describing any supported refresh actions performed.
 	# Returns: 0. This is a best-effort session refresh and should not fail package installation workflows.
 	# Usage: software::refresh_flatpak_desktop_registration
@@ -21520,14 +21522,19 @@ software::refresh_flatpak_desktop_registration() {
 			write_information "KDE session detected, but kbuildsycoca was not available."
 		fi
 
+		[[ ${1:-} == --menus-only ]] && return 0
 		write_status "Refreshing KDE Plasma shell so Flatpak launchers appear in the menu..."
 		if ! kde::_reload_shell "${user_cmd[@]}"; then
 			write_warning "Unable to restart KDE Plasma shell automatically. A logout/login may still be required for Flatpak launchers."
 		fi
 	elif [[ "${detected_desktop}" == "xfce" ]] && hash xfdesktop &>/dev/null; then
 		"${user_cmd[@]}" xfdesktop --reload 2>/dev/null || true
-	elif [[ "${detected_desktop}" == "gnome" && "${XDG_SESSION_TYPE:-}" == "wayland" ]]; then
-		write_information "GNOME Wayland may still require logout/login before newly exported Flatpak launchers appear."
+	elif [[ "${detected_desktop}" == "gnome" ]]; then
+		# Trigger GIO's application directory monitor even when the export
+		# directory was created after Shell started. Do not restart Wayland.
+		"${user_cmd[@]}" bash -c 'dir="${XDG_DATA_HOME:-$HOME/.local/share}/applications"; mkdir -p "$dir" && marker=$(mktemp "$dir/rtd-refresh.XXXXXXXX.desktop") && rm -f -- "$marker"' ||
+			write_warning "Could not notify GNOME of new applications."
+		[[ ${1:-} == --menus-only ]] || write_information "New Flatpak search paths may require a new login."
 	fi
 
 	return 0
@@ -34019,16 +34026,36 @@ template::preseed_cfg::expert_recipe() {
 # Emit a single target-side command for preseed, kickstart and cloud-init.
 # Use the current Setup branch by default, including on first boot.
 template::rtd_guest_install() {
-    local profile=$1 handoff=oem
+    local profile=$1 handoff=oem components=core raw fetch setup
     local url="${GIT_RTD_SRC_URL:-https://github.com/vonschutter/RTD-Setup.git}"
     local ref="${RTD_SETUP_REF:-main}"
     [[ $url =~ ^(https://|file:///)[A-Za-z0-9._/-]+$ && $ref =~ ^[A-Za-z0-9][A-Za-z0-9._/-]*$ ]] || return 1
     case $profile in
         headless) ;;
-        desktop|vdi) handoff=template ;;
+        desktop|vdi) handoff=template; components=core,desktop,themes ;;
         *) return 1 ;;
     esac
-    printf 'set -e; export GIT_TERMINAL_PROMPT=0; stage=$(mktemp -d); git clone -q --depth=1 --branch %s -- %s "$stage/setup"; bash "$stage/setup/rtd-me.sh.cmd" --profile %s --noninteractive --handoff %s; rm -rf -- "$stage"' "$ref" "$url" "$profile" "$handoff"
+    # Keep the command safe inside single-quoted preseed and curtin arguments.
+    # Download completely before execution; never pipe a partial script to Bash.
+    if [[ $url == https://github.com/* ]]; then
+        raw="https://raw.githubusercontent.com/${url#https://github.com/}"
+        raw="${raw%.git}/$ref/rtd-me.sh.cmd"
+        printf -v fetch 'mkdir "$stage/setup"; curl -fsSL --retry 3 --max-time 180 -o "$file" %s || wget -q -t 3 -T 60 -O "$file" %s' "$raw" "$raw"
+    else
+        # Preserve local/offline and private Git mirrors.
+        printf -v fetch 'git clone -q --depth=1 --branch %s -- %s "$stage/setup"' "$ref" "$url"
+        if [[ ${2:-} == firstboot ]]; then
+            fetch='for attempt in 1 2 3 4 5; do if timeout 180 '"$fetch"'; then break; fi; rm -rf -- "$stage/setup"; sleep 10; done'
+        fi
+    fi
+    printf -v setup 'bash "$file" --auto --components %s --profile %s --handoff %s' "$components" "$profile" "$handoff"
+    local download='cleanup() { rm -rf -- "$stage"; }; trap cleanup EXIT; file="$stage/setup/rtd-me.sh.cmd"; '"$fetch"'; test -s "$file"'
+    if [[ ${2:-} == firstboot ]]; then
+        # Keep a complete download for SUSE registration retries, never a partial file.
+        printf 'file=/var/lib/rtd/firstboot-setup.cmd; if ! test -s "$file"; then ( stage=$(mktemp -d /var/lib/rtd/.rtd-bootstrap.XXXXXX); %s; mv "$file" /var/lib/rtd/firstboot-setup.cmd ); fi; %s' "$download" "$setup"
+    else
+        printf 'set -e; ( export GIT_TERMINAL_PROMPT=0; stage=$(mktemp -d); %s; %s )' "$download" "$setup"
+    fi
 }
 
 template::preseed_cfg::late_command() {
@@ -34085,7 +34112,7 @@ template::preseed_cfg::late_command() {
 			# --------------------------------------------------- #
 			${_d_i_post_statment_ubunto_or_deb} \
 			in-target apt-get -y install ansible ; \
-			in-target apt-get -y install git ca-certificates || exit 1 ; \
+			in-target apt-get -y install git curl ca-certificates || exit 1 ; \
 			in-target /bin/bash -ec '${guest_install}' || exit 1 ; \
 			in-target mkdir -p /root/.ssh ; \
 			in-target mkdir -p /home/${Preference_InitialUser}/.ssh ; \
@@ -34120,7 +34147,7 @@ template::preseed_cfg::late_command() {
 			in-target apt-get -y install qemu-system libvirt-daemon-system ; \
 			in-target apt-get -y install git ; \
 			in-target apt-get -y install ansible ; \
-			in-target apt-get -y install git ca-certificates || exit 1 ; \
+			in-target apt-get -y install git curl ca-certificates || exit 1 ; \
 			in-target /bin/bash -ec '${guest_install}' || exit 1 ; \
 			in-target mkdir -p /root/.ssh ; \
 			in-target mkdir -p /home/${Preference_InitialUser}/.ssh ; \
@@ -34159,7 +34186,7 @@ template::preseed_cfg::late_command() {
 			in-target apt-get -y install neofetch ; \
 			in-target /bin/sh -c echo "LC_ALL=${Preference_InitialLanguage}.UTF-8" >> /etc/default/locale ; \
 			in-target locale-gen en_US.UTF-8; in-target update-locale LANG=en_US.UTF-8; \
-			in-target apt-get -y install git ca-certificates || exit 1 ; \
+			in-target apt-get -y install git curl ca-certificates || exit 1 ; \
 			in-target /bin/bash -ec '${guest_install}' || exit 1 ; \
 			in-target mkdir -p /root/.ssh ; \
 			in-target mkdir -p /home/${Preference_InitialUser}/.ssh ; \
@@ -35044,10 +35071,9 @@ install -d -m 755 /usr/local/sbin /var/log/rtd /var/lib/rtd
 exec >>/var/log/rtd/rtd-install-bootstrap.log 2>&1
 cat >/etc/rtd-bootstrap.conf <<'RTD_BOOTSTRAP_CONFIG'
 RTD_STAGE_HEAD
-	printf 'RTD_BOOTSTRAP_GIT_URL=%q\n' "${GIT_RTD_SRC_URL}"
-	printf 'RTD_BOOTSTRAP_REF=%q\n' "${RTD_SETUP_REF:-main}"
+    local guest_command
+    guest_command=$(template::rtd_guest_install "${3:-vdi}" firstboot) || return 1
     printf 'RTD_BOOTSTRAP_PROFILE=%q\n' "${3:-vdi}"
-    printf 'RTD_BOOTSTRAP_DIR=%q\n' "${_OEM_DIR:-/opt/rtd}"
 	printf 'RTD_BOOTSTRAP_NON_OSS=%q\n' "${1:-}"
 	printf 'RTD_BOOTSTRAP_PACKMAN=%q\n' "${2:-}"
 	cat <<'RTD_STAGE_BODY'
@@ -35061,27 +35087,6 @@ export RTD_NONINTERACTIVE=1 DEBIAN_FRONTEND=noninteractive GIT_TERMINAL_PROMPT=0
 export TERM="${TERM:-dumb}"
 exec >>/var/log/rtd/rtd-install-bootstrap.log 2>&1
 echo "$(date -Is): Starting installed-system RTD bootstrap"
-RTD_BOOTSTRAP_DIR="$RTD_BOOTSTRAP_DIR.setup"
-stage=''
-trap 'if [[ -n "$stage" ]]; then rm -rf -- "$stage"; fi' EXIT
-if [[ ! -f "$RTD_BOOTSTRAP_DIR/rtd-me.sh.cmd" ]]; then
-    if [[ -e "$RTD_BOOTSTRAP_DIR" ]]; then
-        echo "ERROR: Refusing to overwrite incomplete RTD directory: $RTD_BOOTSTRAP_DIR" >&2
-        exit 1
-    fi
-    mkdir -p -- "$(dirname "$RTD_BOOTSTRAP_DIR")"
-    stage=$(mktemp -d "$(dirname "$RTD_BOOTSTRAP_DIR")/.rtd-bootstrap.XXXXXX")
-    for attempt in 1 2 3 4 5; do
-        echo "RTD clone attempt $attempt"
-        if timeout 180 git clone --depth=1 --branch "$RTD_BOOTSTRAP_REF" -- "$RTD_BOOTSTRAP_GIT_URL" "$stage/checkout"; then
-            break
-        fi
-        rm -rf -- "$stage/checkout"
-        sleep 10
-    done
-    test -f "$stage/checkout/rtd-me.sh.cmd"
-    mv -- "$stage/checkout" "$RTD_BOOTSTRAP_DIR"
-fi
 # Optional repositories are configured only once installed-system DNS is active.
 if [[ -n "$RTD_BOOTSTRAP_NON_OSS" && ! -f /etc/zypp/repos.d/non-oss.repo ]]; then
     zypper --non-interactive ar -cfp 85 "$RTD_BOOTSTRAP_NON_OSS" non-oss || echo 'WARNING: Could not add non-oss repository'
@@ -35089,10 +35094,11 @@ fi
 if [[ -n "$RTD_BOOTSTRAP_PACKMAN" && ! -f /etc/zypp/repos.d/packman.repo ]]; then
     zypper --non-interactive ar -cfp 90 "$RTD_BOOTSTRAP_PACKMAN" packman || echo 'WARNING: Could not add Packman repository'
 fi
-handoff=template
-if [[ $RTD_BOOTSTRAP_PROFILE == headless ]]; then handoff=oem; fi
-bash "$RTD_BOOTSTRAP_DIR/rtd-me.sh.cmd" --profile "$RTD_BOOTSTRAP_PROFILE" --noninteractive --handoff "$handoff"
-if [[ $handoff == template ]]; then test -f /var/lib/rtd/template-autofinalize; fi
+RTD_STAGE_BODY
+    printf '%s\n' "$guest_command"
+    cat <<'RTD_STAGE_BODY'
+if [[ $RTD_BOOTSTRAP_PROFILE != headless ]]; then test -f /var/lib/rtd/template-autofinalize; fi
+rm -f /var/lib/rtd/firstboot-setup.cmd
 touch /var/lib/rtd/bootstrap-complete
 echo "$(date -Is): RTD bootstrap completed; starting the desktop configuration stage"
 RTD_BOOTSTRAP_SCRIPT
@@ -35788,7 +35794,7 @@ common_vdi_post_config=$(cat <<EOF
 ${vdi_dm_autologin_config}
         - ${in_target} /bin/bash -c 'printf "%s\n" "[Service]" "ExecStart=" "ExecStart=-/sbin/agetty --noissue --autologin ${Preference_InitialUser} %I \\\$TERM" "Type=idle" > /etc/systemd/system/getty@tty1.service.d/override.conf ; exit 0'
 
-        # Clone RTD Setup & Execute OEM Config
+        # Run RTD Setup & register OEM configuration
         - ${in_target} /bin/bash -ec '${guest_install}'
 EOF
 )
@@ -36042,7 +36048,7 @@ cat >>${user_data_file} <<EOF
     late-commands:
         - echo "******************* ${role} Config ********************"
 
-        # Clone RTD Setup & Execute OEM Config
+        # Run RTD Setup & register OEM configuration
         - ${in_target} /bin/bash -ec '${guest_install}'
 
         # Setup Minecraft Server and autologin to the console and launch the server

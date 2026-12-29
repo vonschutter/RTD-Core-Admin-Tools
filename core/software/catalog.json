@@ -40,9 +40,41 @@
     "SEC:_VPN_Software": false,
     "OEM:_Themes_and_Tweaks": true,
     "OEM:_Restricted_Fonts": false,
-    "OEM:_Remove_non_western_latin_fonts": false
+    "OEM:_Remove_non_western_latin_fonts": false,
+    "ADM:_Base_CLI": true
   },
   "capabilities": {
+    "vim-editor": {
+      "providers": {
+        "apt": "vim",
+        "dnf": "vim-enhanced",
+        "suse": "vim"
+      },
+      "checks": [
+        "command:vim"
+      ]
+    },
+    "xz-tools": {
+      "providers": {
+        "apt": "xz-utils",
+        "dnf": "xz",
+        "suse": "xz"
+      },
+      "checks": [
+        "command:xz"
+      ]
+    },
+    "process-tools": {
+      "providers": {
+        "apt": "procps",
+        "dnf": "procps-ng",
+        "suse": "procps"
+      },
+      "checks": [
+        "command:ps",
+        "command:pgrep"
+      ]
+    },
     "archive-reader": {
       "aliases": [
         "bsdtar",
@@ -1996,6 +2028,190 @@
       "action": false
     },
     {
+      "title": "Base command-line tools",
+      "apps": {
+        "native:btop": [
+          "btop",
+          "",
+          [
+            "ADM:_Base_CLI"
+          ]
+        ],
+        "native:htop": [
+          "htop",
+          "",
+          [
+            "ADM:_Base_CLI"
+          ]
+        ],
+        "capability:vim-editor": [
+          "Vim",
+          "",
+          [
+            "ADM:_Base_CLI"
+          ]
+        ],
+        "capability:process-tools": [
+          "Process utilities",
+          "",
+          [
+            "ADM:_Base_CLI"
+          ]
+        ],
+        "native:tmux": [
+          "tmux",
+          "",
+          [
+            "ADM:_Base_CLI"
+          ]
+        ],
+        "native:less": [
+          "less",
+          "",
+          [
+            "ADM:_Base_CLI"
+          ]
+        ],
+        "native:tree": [
+          "tree",
+          "",
+          [
+            "ADM:_Base_CLI"
+          ]
+        ],
+        "native:jq": [
+          "jq",
+          "",
+          [
+            "ADM:_Base_CLI"
+          ]
+        ],
+        "native:dialog": [
+          "Dialog",
+          "",
+          [
+            "ADM:_Base_CLI"
+          ]
+        ],
+        "native:git": [
+          "Git",
+          "",
+          [
+            "ADM:_Base_CLI"
+          ]
+        ],
+        "native:curl": [
+          "curl",
+          "",
+          [
+            "ADM:_Base_CLI"
+          ]
+        ],
+        "native:wget": [
+          "Wget",
+          "",
+          [
+            "ADM:_Base_CLI"
+          ]
+        ],
+        "capability:ssh-client": [
+          "OpenSSH client",
+          "",
+          [
+            "ADM:_Base_CLI"
+          ]
+        ],
+        "capability:ssh-transfer": [
+          "rsync",
+          "",
+          [
+            "ADM:_Base_CLI"
+          ]
+        ],
+        "capability:seven-zip": [
+          "7-Zip",
+          "",
+          [
+            "ADM:_Base_CLI"
+          ]
+        ],
+        "capability:archive-reader": [
+          "bsdtar",
+          "",
+          [
+            "ADM:_Base_CLI"
+          ]
+        ],
+        "native:zip": [
+          "Zip",
+          "",
+          [
+            "ADM:_Base_CLI"
+          ]
+        ],
+        "native:unzip": [
+          "Unzip",
+          "",
+          [
+            "ADM:_Base_CLI"
+          ]
+        ],
+        "native:tar": [
+          "Tar",
+          "",
+          [
+            "ADM:_Base_CLI"
+          ]
+        ],
+        "native:gzip": [
+          "gzip",
+          "",
+          [
+            "ADM:_Base_CLI"
+          ]
+        ],
+        "native:bzip2": [
+          "bzip2",
+          "",
+          [
+            "ADM:_Base_CLI"
+          ]
+        ],
+        "capability:xz-tools": [
+          "XZ",
+          "",
+          [
+            "ADM:_Base_CLI"
+          ]
+        ],
+        "native:zstd": [
+          "Zstandard",
+          "",
+          [
+            "ADM:_Base_CLI"
+          ]
+        ],
+        "native:pv": [
+          "Pipe Viewer",
+          "",
+          [
+            "ADM:_Base_CLI"
+          ]
+        ],
+        "native:python3": [
+          "Python 3",
+          "",
+          [
+            "ADM:_Base_CLI"
+          ]
+        ]
+      },
+      "category": "Administration",
+      "icon": "utilities-terminal",
+      "description": "Edit files, monitor systems, transfer data and unpack RTD assets on desktops and servers.",
+      "action": false
+    },
+    {
       "title": "Network diagnostics",
       "apps": {
         "native:nmap": [
@@ -2271,9 +2487,9 @@
     }
   ],
   "inputs": {
-    "recipes.yaml": "1e130f5a844fb5d94087432b2c0160dc2c5c3238d22ec7f0b8453c85e4ae5a37",
-    "packages.yaml": "0634e63cd22f4367dcba413037993edfa5813f7dfd2b2e60d2bc5f3936d26037",
+    "recipes.yaml": "eed1511da1715d08d56d7c8ed3767c3051b76e3e5b89d63f88f755732992e436",
+    "packages.yaml": "81efea00b0bc3cdd0cc41cd54cf8935e26512bd0a125024e6c52cfea8f31b812",
     "handlers.sh": "1a328e0e9db24aa3b35f5b0b30e28e0f31f795c77aa31b3917e712cf1a024afa"
   },
-  "bash": "8b96d654c51a100435397c971cab01157404c8d19004f46ce9de3f7903455ee6"
+  "bash": "87890df5658a75c16b5c793203871061f4e8c1682998c119adbe8dbb14f75eaf"
 }

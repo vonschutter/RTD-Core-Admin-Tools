@@ -51,7 +51,7 @@ bash /tmp/rtd-oem-backup-linux-config
 
 For a command-line backup, first download and review the script, then use the [headless example](../../docs/BACKUP_AND_MEDIA.md#estimate-from-a-terminal) with `bash ./rtd-oem-backup-linux-config` in place of the installed command. Keep the passphrase and destination private.
 
-Direct execution requires `bash` 4.4 or newer and either `curl` or `wget` for bootstrap downloads. Runtime dependencies such as `zstd`, `gpg`, `pv`, `tar`, `sha256sum`, Python, and GTK bindings are checked through RTD `_rtd_library` dependency helpers and installed through the native package manager where possible.
+Direct execution requires `bash` 4.4 or newer and either `curl` or `wget` for bootstrap downloads. Runtime dependencies such as `zstd`, `gpg`, `tar`, `sha256sum`, Python, and GTK bindings are checked through RTD `_rtd_library` dependency helpers and installed through the native package manager where possible.
 
 ## Main Window
 
@@ -124,7 +124,7 @@ Review the extracted files before copying them back into a live profile.
 
 ## Safety Notes
 
-- Keep the passphrase. It cannot be recovered.
+- Keep the passphrase. It cannot be recovered. The GUI sends it through a private pipe, not a temporary file. Choose a destination outside the selected sources. Verify the checksum from inside the destination directory.
 - The passphrase is passed to GPG through a file descriptor, not as a command-line argument.
 - KVM backups require root because VM disk images are usually stored outside the user home.
 - The tool no longer changes `/var/lib/libvirt` permissions to perform KVM backups.

@@ -46,11 +46,45 @@ class GuestCommandTests(unittest.TestCase):
                 ["bash", "-c", library_function("template::rtd_guest_install") +
                  '\nunset RTD_SETUP_REF; template::rtd_guest_install "$1"', "test", profile], text=True)
             subprocess.run(["bash", "-n"], input=code, text=True, check=True)
-            self.assertIn("--branch main ", code)
+            self.assertIn("https://raw.githubusercontent.com/vonschutter/RTD-Setup/main/", code)
+            components = "core" if profile == "headless" else "core,desktop,themes"
+            self.assertIn(f"--auto --components {components} ", code)
             self.assertIn("rtd-me.sh.cmd", code)
             self.assertIn("--profile " + profile, code)
             self.assertIn("--handoff " + ("oem" if profile == "headless" else "template"), code)
             self.assertNotIn("/opt/rtd", code)
+
+    def test_guest_download_fallback_and_failure_cleanup(self):
+        code = subprocess.check_output(["bash", "-c", library_function("template::rtd_guest_install") +
+            'unset GIT_RTD_SRC_URL RTD_SETUP_REF; template::rtd_guest_install headless'], text=True)
+        with tempfile.TemporaryDirectory() as work:
+            folder = Path(work)
+            script = folder / "test installer"
+            script.write_text('printf "%s" "$*" > "$RESULT"\n')
+            for downloader in ("curl", "wget"):
+                mock = folder / downloader
+                mock.write_text("""#!/bin/bash
+while [[ $1 != -o && $1 != -O ]]; do shift; done
+echo 'exit 44' > "$2"
+[[ ${0##*/} == "$AVAILABLE" ]] || exit 1
+cp "$FIXTURE" "$2"
+""")
+                mock.chmod(0o700)
+            tmp = folder / "temporary space"
+            tmp.mkdir()
+            result = folder / "args"
+            for available in ("curl", "wget", "neither"):
+                result.unlink(missing_ok=True)
+                run = subprocess.run(["bash", "-c", code], env=dict(os.environ,
+                    PATH=f"{folder}:{os.environ['PATH']}", TMPDIR=str(tmp), RESULT=str(result),
+                    FIXTURE=str(script), AVAILABLE=available))
+                self.assertEqual(list(tmp.iterdir()), [])
+                if available == "neither":
+                    self.assertEqual(run.returncode, 1)
+                    self.assertFalse(result.exists())
+                else:
+                    self.assertEqual(run.returncode, 0)
+                    self.assertEqual(result.read_text(), "--auto --components core --profile headless --handoff oem")
 
 
 @unittest.skipUnless(os.geteuid() and shutil.which("gsettings"), "GNOME settings unavailable")

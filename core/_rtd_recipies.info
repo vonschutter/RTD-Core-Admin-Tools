@@ -8,6 +8,9 @@ available_bundles_list="${BASH_SOURCE[0]}"
 
 # Package aliases, ordered providers and capability probes. No package queries on load.
 declare -gA __RTD_ALIAS=(
+    [vim-editor]=vim-editor
+    [xz-tools]=xz-tools
+    [process-tools]=process-tools
     [archive-reader]=archive-reader
     [bsdtar]=archive-reader
     [libarchive-tools]=archive-reader
@@ -94,6 +97,15 @@ declare -gA __RTD_ALIAS=(
     [ssh-transfer]=ssh-transfer
 )
 declare -gA __RTD_PROVIDER=(
+    [vim-editor:apt]=vim
+    [vim-editor:dnf]=vim-enhanced
+    [vim-editor:suse]=vim
+    [xz-tools:apt]=xz-utils
+    [xz-tools:dnf]=xz
+    [xz-tools:suse]=xz
+    [process-tools:apt]=procps
+    [process-tools:dnf]=procps-ng
+    [process-tools:suse]=procps
     [archive-reader:apt]=libarchive-tools
     [archive-reader:dnf]=bsdtar
     [archive-reader:suse]=bsdtar
@@ -249,6 +261,9 @@ declare -gA __RTD_ALTERNATIVE=(
     [netcat:suse]=netcat
 )
 declare -gA __RTD_CHECK=(
+    [vim-editor]=command:vim
+    [xz-tools]=command:xz
+    [process-tools]='command:ps|command:pgrep'
     [archive-reader]=command:bsdtar
     [seven-zip]=command:7z
     [rar-extractor]=any-command:unrar,unar
@@ -304,6 +319,10 @@ declare -gA __RTD_CHECK=(
     [ssh-transfer]=command:rsync
 )
 declare -gA __RTD_COMMAND=(
+    [vim]=vim-editor
+    [xz]=xz-tools
+    [ps]=process-tools
+    [pgrep]=process-tools
     [bsdtar]=archive-reader
     [7z]=seven-zip
     [unrar]=rar-extractor
@@ -382,6 +401,7 @@ declare -gA __RTD_DEFAULT=(
     [OEM:_Themes_and_Tweaks]=true
     [OEM:_Restricted_Fonts]=false
     [OEM:_Remove_non_western_latin_fonts]=false
+    [ADM:_Base_CLI]=true
 )
 
 recipe:_Internet_Browsing_Private () {
@@ -1322,4 +1342,23 @@ recipe:_OEM:_Remove_non_western_latin_fonts () {
     # TITLE=OEM configuration
     # DEFAULT=FALSE
     oem::remove_non_western_latin_fonts
+}
+
+recipe:_ADM:_Base_CLI () {
+    # TITLE=Base command-line tools
+    # DEFAULT=TRUE
+    # DESCRIPTION=Edit files, monitor systems, transfer data and unpack RTD assets on desktops and servers.
+    local failed=0
+    software::add_native_package btop htop || failed=1
+    software::ensure_capability vim-editor || failed=1
+    software::ensure_capability process-tools || failed=1
+    software::add_native_package tmux less tree jq dialog git curl wget || failed=1
+    software::ensure_capability ssh-client || failed=1
+    software::ensure_capability ssh-transfer || failed=1
+    software::ensure_capability seven-zip || failed=1
+    software::ensure_capability archive-reader || failed=1
+    software::add_native_package zip unzip tar gzip bzip2 || failed=1
+    software::ensure_capability xz-tools || failed=1
+    software::add_native_package zstd pv python3 || failed=1
+    return "$failed"
 }

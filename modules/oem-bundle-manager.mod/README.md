@@ -10,6 +10,8 @@ Open **RTD → RTD Software Bundles** or run `rtd-oem-bundle-manager` as your de
 
 **Automation:** `--auto` is an alias for `--noninteractive`. Both install OEM defaults, not just the graphical prerequisites. Use an already authorized unattended account; sudo will not ask for a password.
 
+**Base command-line tools** is an OEM default under Administration. Select it independently for monitoring, editing, downloads, remote access and archive handling without a graphical software stack. On a server, preview missing packages with `rtd-software plan-bundle ADM:_Base_CLI` and install just this bundle with `sudo rtd-software install-bundle ADM:_Base_CLI`.
+
 ## Install software
 
 1. Choose **Add software**. Browse on the left or use **Ctrl+F** to search by task, title or package ID. A count such as **1/4** means one of the four titles is installed for the system.

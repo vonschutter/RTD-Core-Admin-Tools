@@ -1,6 +1,7 @@
 """Contract tests for the RTD software catalog. No network or real installs.
 
-Test both compiler outputs, consumers without PyYAML, old Bash entry points
+Run python3 -m unittest discover -s core/tests -p test_software_catalog.py
+with Bash, Python 3 and PyYAML as an ordinary user. Test both compiler outputs, consumers without PyYAML, old Bash entry points
 and per-platform menu mappings. Native manager calls in execution tests are
 substituted before the first request. Installation receipts stay in fixtures.
 """
@@ -152,6 +153,7 @@ completed_bundles_list="$HOME/empty"
 software::list_bundles --zformat-installable | awk '/^true$/{getline; print $1}' >"$HOME/defaults"
 available_bundles_list="$HOME/already-removed.info"
 software::list_bundles --zformat-installable | awk '/^true$/{getline; print $1}' | cmp - "$HOME/defaults" || exit 1
+grep -Fxq 'ADM:_Base_CLI' "$HOME/defaults" || exit 1
 wc -l < "$HOME/defaults"
 ''')
         self.assertGreater(int(actual[0]), 0)

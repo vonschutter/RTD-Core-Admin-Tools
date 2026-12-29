@@ -9,6 +9,15 @@
 # provider does not need to be the name of the executable. No shell snippets.
 version: 1
 capabilities:
+  vim-editor:
+    providers: {apt: vim, dnf: vim-enhanced, suse: vim}
+    checks: [command:vim]
+  xz-tools:
+    providers: {apt: xz-utils, dnf: xz, suse: xz}
+    checks: [command:xz]
+  process-tools:
+    providers: {apt: procps, dnf: procps-ng, suse: procps}
+    checks: [command:ps, command:pgrep]
 
   # ---------- Archives · commands may be supplied by several package families
   archive-reader:

@@ -5,7 +5,10 @@
 #::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
 #::::::::::::::::::::::::::::::::::::::://  RTD Management Tool   //::::::::::::::::::::::::::::::::::// Linux //::::::::
 #::
-#::  INTERNAL FRONTEND
+#::  Author(s): RTD team   Version: 2.2
+#::  Value: Review sources, destination and encryption before writing an archive.
+#::  Examples: rtd-oem-backup-linux-config --gui; select Documents and Estimate.
+#::  Interactive only; KVM requests elevation. Secrets travel over stdin.
 #::
 #::  Purpose:
 #::    Provide a GTK 3 interface for previewing and running user backups.
@@ -34,7 +37,7 @@ import shlex
 import shutil
 import subprocess
 import sys
-import tempfile
+import signal
 import threading
 from typing import Dict, List
 
@@ -91,23 +94,31 @@ class BackupWindow(Gtk.Window):
         self.process = None
         self.profiles: List[Dict[str, str]] = []
         self.profile_checks: Dict[str, Gtk.CheckButton] = {}
-        self.passphrase_file = None
+        self.estimating = False
+        self.cancelled = False
+        self.connect("delete-event", self.on_close)
 
         self.build_css()
         self.add(self.build_window())
+        for entry in (self.destination_entry, self.passphrase, self.passphrase_confirm):
+            entry.connect("changed", lambda *_: self.update_summary())
         self.load_profiles()
+        self.update_summary()
         self.show_all()
 
     def build_css(self) -> None:
         provider = Gtk.CssProvider()
         provider.load_from_data(
             b"""
-            .header { background: #111827; border-bottom: 3px solid #0ea5e9; }
-            .title { color: #f8fafc; font-size: 28px; font-weight: 700; }
-            .subtitle { color: #cbd5e1; font-size: 13px; }
-            .section-title { font-size: 16px; font-weight: 700; }
-            .danger { color: #b91c1c; font-weight: 700; }
-            .muted { color: #64748b; }
+            .header { padding: 14px 18px; background: linear-gradient(110deg, #12334c, #175664); }
+            .title { color: white; font-size: 23px; font-weight: bold; }
+            .subtitle { color: #dcf4ff; }
+            .section-title { font-size: 15px; font-weight: bold; }
+            .danger { color: @warning_color; }
+            .muted { opacity: .76; }
+            .panel { border: 1px solid alpha(currentColor,.16); border-radius: 12px; padding: 14px; }
+            .profile { padding: 6px; border-radius: 6px; }
+            .profile:checked { background-color: alpha(@theme_selected_bg_color,.14); }
             textview { font-family: monospace; font-size: 10pt; }
             """
         )
@@ -123,13 +134,16 @@ class BackupWindow(Gtk.Window):
         outer.pack_start(body, True, True, 0)
 
         left = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
-        left.set_size_request(440, -1)
+        left.set_size_request(360, -1)
+        self.options = left
+        left.get_style_context().add_class("panel")
         body.pack_start(left, False, False, 0)
         left.pack_start(self.profile_section(), True, True, 0)
         left.pack_start(self.destination_section(), False, False, 0)
         left.pack_start(self.encryption_section(), False, False, 0)
 
         right = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        right.get_style_context().add_class("panel")
         body.pack_start(right, True, True, 0)
         right.pack_start(self.summary_section(), False, False, 0)
         right.pack_start(self.output_section(), True, True, 0)
@@ -138,12 +152,11 @@ class BackupWindow(Gtk.Window):
 
     def header(self) -> Gtk.Widget:
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
-        box.set_border_width(22)
         box.get_style_context().add_class("header")
-        title = Gtk.Label(label="RunTime Data User Backup")
+        title = Gtk.Label(label="User Backup   ·   RunTime Data")
         title.set_halign(Gtk.Align.START)
         title.get_style_context().add_class("title")
-        subtitle = Gtk.Label(label="Encrypted migration backups for home data, settings, browser profiles, and virtual machines.")
+        subtitle = Gtk.Label(label="Choose what to keep, then save an encrypted archive to a separate drive or folder.")
         subtitle.set_halign(Gtk.Align.START)
         subtitle.get_style_context().add_class("subtitle")
         box.pack_start(title, False, False, 0)
@@ -158,7 +171,7 @@ class BackupWindow(Gtk.Window):
 
     def profile_section(self) -> Gtk.Widget:
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
-        box.pack_start(self.section_title("Backup Profiles"), False, False, 0)
+        box.pack_start(self.section_title("1   What to back up"), False, False, 0)
         self.profile_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=5)
         scroller = Gtk.ScrolledWindow()
         scroller.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
@@ -168,7 +181,7 @@ class BackupWindow(Gtk.Window):
 
     def destination_section(self) -> Gtk.Widget:
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
-        box.pack_start(self.section_title("Destination"), False, False, 0)
+        box.pack_start(self.section_title("2   Destination"), False, False, 0)
         row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         self.destination_entry = Gtk.Entry()
         self.destination_entry.set_placeholder_text("External drive or mounted network folder")
@@ -181,7 +194,7 @@ class BackupWindow(Gtk.Window):
 
     def encryption_section(self) -> Gtk.Widget:
         grid = Gtk.Grid(column_spacing=10, row_spacing=8)
-        grid.attach(self.section_title("Encryption"), 0, 0, 2, 1)
+        grid.attach(self.section_title("3   Encryption"), 0, 0, 2, 1)
         self.passphrase = Gtk.Entry()
         self.passphrase.set_visibility(False)
         self.passphrase.set_input_purpose(Gtk.InputPurpose.PASSWORD)
@@ -207,12 +220,16 @@ class BackupWindow(Gtk.Window):
 
     def summary_section(self) -> Gtk.Widget:
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
-        box.pack_start(self.section_title("Review"), False, False, 0)
+        box.pack_start(self.section_title("Backup plan"), False, False, 0)
         self.summary = Gtk.Label(label="Select profiles and destination.")
         self.summary.set_halign(Gtk.Align.START)
         self.summary.set_line_wrap(True)
+        self.summary.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
+        self.summary.set_max_width_chars(44)
+        self.summary.set_xalign(0)
         box.pack_start(self.summary, False, False, 0)
         estimate = Gtk.Button(label="Estimate Size")
+        self.estimate = estimate
         estimate.connect("clicked", self.on_estimate)
         box.pack_start(estimate, False, False, 0)
         return box
@@ -238,6 +255,7 @@ class BackupWindow(Gtk.Window):
     def actions(self) -> Gtk.Widget:
         box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         self.run_button = Gtk.Button(label="Start Backup")
+        self.run_button.get_style_context().add_class("suggested-action")
         self.run_button.connect("clicked", self.on_start_backup)
         self.cancel_button = Gtk.Button(label="Cancel")
         self.cancel_button.set_sensitive(False)
@@ -258,11 +276,25 @@ class BackupWindow(Gtk.Window):
                 continue
             profile = {"id": parts[0], "label": parts[1], "summary": parts[2], "root": parts[3]}
             self.profiles.append(profile)
-            check = Gtk.CheckButton(label=f"{profile['label']} - {profile['summary']}")
-            check.set_tooltip_text(profile["id"])
-            check.connect("toggled", lambda _button: self.update_summary())
+            check = Gtk.CheckButton()
+            check.get_style_context().add_class("profile")
+            labels = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+            labels.add(Gtk.Label(label=profile['label'], xalign=0))
+            detail = profile['summary'] + (' · Administrator' if profile['root'] == 'true' else '')
+            description = Gtk.Label(label=detail, xalign=0)
+            description.get_style_context().add_class('muted')
+            labels.add(description)
+            check.add(labels)
+            check.connect("toggled", self.profile_changed)
             self.profile_checks[profile["id"]] = check
             self.profile_box.pack_start(check, False, False, 0)
+        self.update_summary()
+
+    def profile_changed(self, _button):
+        if self.process is None:
+            self.progress.set_fraction(0)
+            self.progress.set_text("Ready")
+            self.status.set_text("Selection changed · estimate again for the new size")
         self.update_summary()
 
     def selected_profiles(self) -> List[str]:
@@ -271,9 +303,24 @@ class BackupWindow(Gtk.Window):
     def update_summary(self) -> None:
         profiles = self.selected_profiles()
         destination = self.destination_entry.get_text().strip()
-        self.summary.set_text(
-            f"Profiles selected: {len(profiles)}\nDestination: {destination or 'not selected'}\nArchive format: tar + zstd + GPG AES256"
-        )
+        password = self.passphrase.get_text()
+        hint = ""
+        if not profiles:
+            hint = "Select at least one profile."
+        elif not destination:
+            hint = "Choose a destination outside the selected folders."
+        elif len(password) < 8:
+            hint = "Enter at least 8 characters."
+        elif password != self.passphrase_confirm.get_text():
+            hint = "Passphrases do not match."
+        self.run_button.set_sensitive(not hint and self.process is None)
+        self.estimate.set_sensitive(bool(profiles) and self.process is None)
+        summary = [f"{len(profiles)} profiles   ·   Zstandard + AES256", destination or "No destination selected"]
+        if "kvm" in profiles:
+            summary.append("Administrator authorization required for KVM.")
+        if hint:
+            summary.append(hint)
+        self.summary.set_text("\n".join(summary))
 
     def on_browse_destination(self, _button: Gtk.Button) -> None:
         dialog = Gtk.FileChooserDialog(title="Select Backup Destination", transient_for=self, action=Gtk.FileChooserAction.SELECT_FOLDER)
@@ -298,90 +345,71 @@ class BackupWindow(Gtk.Window):
             os.environ.get("USER", ""),
         ]
 
-    def on_estimate(self, _button: Gtk.Button) -> None:
-        if not self.selected_profiles():
-            self.status.set_text("Select at least one profile.")
+    def on_estimate(self, _button):
+        self.start(True)
+
+    def on_start_backup(self, _button):
+        self.start(False)
+
+    def start(self, estimate):
+        if self.process is not None:
             return
-        try:
-            output = run_text([*self.base_backend_args(), "--estimate"])
-            self.status.set_text(f"Estimated source size: {human_size(int(output.strip() or '0'))}")
-        except Exception as error:
-            self.status.set_text(f"Estimate failed: {error}")
-
-    def validate(self) -> bool:
-        if not self.selected_profiles():
-            self.status.set_text("Select at least one profile.")
-            return False
-        if not self.destination_entry.get_text().strip():
-            self.status.set_text("Select a destination.")
-            return False
-        if self.passphrase.get_text() != self.passphrase_confirm.get_text():
-            self.status.set_text("Passphrases do not match.")
-            return False
-        if len(self.passphrase.get_text()) < 8:
-            self.status.set_text("Use a passphrase with at least 8 characters.")
-            return False
-        return True
-
-    def write_passphrase_file(self) -> str:
-        fd, path = tempfile.mkstemp(prefix="rtd-backup-pass.", text=True)
-        os.fchmod(fd, 0o600)
-        with os.fdopen(fd, "w") as handle:
-            handle.write(self.passphrase.get_text())
-        self.passphrase_file = path
-        return path
-
-    def on_start_backup(self, _button: Gtk.Button) -> None:
-        if not self.validate():
-            return
-        pass_file = self.write_passphrase_file()
-        cmd = [
-            *self.base_backend_args(),
-            "--backup",
-            "--destination",
-            self.destination_entry.get_text().strip(),
-            "--passphrase-file",
-            pass_file,
-            "--compression-level",
-            str(int(self.compression.get_value())),
-        ]
+        cmd = self.base_backend_args()
+        if estimate:
+            cmd.append("--estimate")
+        else:
+            cmd.extend(["--backup", "--destination", os.path.expanduser(self.destination_entry.get_text().strip()),
+                        "--passphrase-file", "-", "--compression-level", str(self.compression.get_value_as_int())])
         if "kvm" in self.selected_profiles() and os.geteuid() != 0:
             if shutil.which("pkexec"):
-                cmd = ["pkexec", "env", f"HOME={Path.home()}", f"USER={os.environ.get('USER','')}", *cmd]
+                cmd = ["pkexec", "--disable-internal-agent", *cmd]
             elif shutil.which("sudo"):
-                cmd = [
-                    "sudo",
-                    "env",
-                    f"HOME={Path.home()}",
-                    f"USER={os.environ.get('USER', '')}",
-                    f"LOGNAME={os.environ.get('LOGNAME', os.environ.get('USER', ''))}",
-                    *cmd,
-                ]
+                cmd = ["sudo", "-n", *cmd]
+            else:
+                self.status.set_text("KVM requires pkexec or sudo.")
+                return
         self.output.get_buffer().set_text("")
-        self.append_output("$ " + " ".join(shlex.quote(part) for part in cmd) + "\n\n")
-        self.run_button.set_sensitive(False)
-        self.cancel_button.set_sensitive(True)
+        self.cancelled = False
+        self.estimating = estimate
         self.progress.set_fraction(0)
-        self.status.set_text("Starting backup...")
+        self.progress.set_text("Estimating…" if estimate else "Preparing…")
+        self.status.set_text("Reading source sizes…" if estimate else "Starting backup…")
         try:
-            self.process = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
+            self.process = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                            stderr=subprocess.STDOUT, text=True, errors="replace",
+                                            start_new_session=True)
         except OSError as error:
-            self.status.set_text(f"Failed to start backup: {error}")
-            self.cleanup_passphrase()
+            self.status.set_text("Unable to start backend")
+            self.append_output(str(error))
+            self.progress.set_text("Not started")
             return
-        threading.Thread(target=self.reader, daemon=True).start()
+        self.pulse_id = GLib.timeout_add(150, self.pulse)
+        self.options.set_sensitive(False)
+        self.cancel_button.set_sensitive(True)
+        self.update_summary()
+        secret = "" if estimate else self.passphrase.get_text() + "\n"
+        threading.Thread(target=self.reader, args=(secret,), daemon=True).start()
+
+    def pulse(self):
+        self.progress.pulse()
+        return True
 
     def append_output(self, text: str) -> None:
         buffer = self.output.get_buffer()
         buffer.insert(buffer.get_end_iter(), text)
         mark = buffer.create_mark(None, buffer.get_end_iter(), False)
         self.output.scroll_mark_onscreen(mark)
+        buffer.delete_mark(mark)
 
     def handle_progress(self, line: str) -> bool:
         if not line.startswith("RTD_PROGRESS "):
             return False
         fields = {}
-        for part in shlex.split(line)[1:]:
+        try:
+            parts = shlex.split(line)
+        except ValueError:
+            return False
+        for part in parts[1:]:
             if "=" in part:
                 key, value = part.split("=", 1)
                 fields[key] = value
@@ -389,56 +417,75 @@ class BackupWindow(Gtk.Window):
             pct = max(0, min(100, int(fields.get("percent", "0"))))
         except ValueError:
             return True
-        self.progress.set_fraction(pct / 100)
-        self.progress.set_text(f"{pct}%")
+        # These are phase markers, not measured byte percentages.
+        self.progress.set_text("Finalizing…" if pct >= 90 else "Encrypting…")
         self.status.set_text(fields.get("current", f"Backup {pct}%"))
         return True
 
-    def reader(self) -> None:
+    def reader(self, secret):
         process = self.process
-        if not process or not process.stdout:
-            GLib.idle_add(self.on_complete, 1)
-            return
-        for line in process.stdout:
-            GLib.idle_add(self.on_line, line)
-        rc = process.wait()
-        GLib.idle_add(self.on_complete, rc)
+        try:
+            with process.stdin:
+                process.stdin.write(secret)
+        except BrokenPipeError:
+            pass  # Authorization declined or validation failed.
+        del secret
+        size = None
+        with process.stdout:
+            for line in process.stdout:
+                if self.estimating and line.strip().isdecimal():
+                    size = int(line)
+                else:
+                    GLib.idle_add(self.on_line, line)
+        GLib.idle_add(self.on_complete, process.wait(), size)
 
-    def on_line(self, line: str) -> bool:
-        clean = line.replace("\r", "\n")
-        if not self.handle_progress(clean.strip()):
-            self.append_output(clean)
+    def on_line(self, line):
+        if not self.handle_progress(line.strip()):
+            self.append_output(line)
         return False
 
-    def on_complete(self, rc: int) -> bool:
-        self.append_output(f"\nBackend exited with status {rc}\n")
-        self.status.set_text("Backup complete" if rc == 0 else f"Backup failed with status {rc}")
-        if rc == 0:
-            self.progress.set_fraction(1.0)
-            self.progress.set_text("100%")
+    def on_complete(self, rc, size):
+        GLib.source_remove(self.pulse_id)
+        if rc == 0 and not self.estimating:
+            status = "Backup complete"
+            self.passphrase.set_text("")
+            self.passphrase_confirm.set_text("")
+        elif rc == 0 and size is not None:
+            status = f"Estimated source size: {human_size(size)}"
+        elif self.cancelled or rc in (126, 130):
+            status = "Cancelled"
+        else:
+            status = "Unable to estimate" if self.estimating else "Backup failed"
+            self.append_output(f"Backend exited with status {rc}\n")
+        self.status.set_text(status)
+        self.progress.set_fraction(1 if rc == 0 and (not self.estimating or size is not None) else 0)
+        self.progress.set_text(status)
         self.process = None
-        self.run_button.set_sensitive(True)
+        self.options.set_sensitive(True)
         self.cancel_button.set_sensitive(False)
-        self.cleanup_passphrase()
+        self.update_summary()
         return False
 
-    def cleanup_passphrase(self) -> None:
-        if self.passphrase_file:
+    def on_cancel(self, _button):
+        if self.process and self.process.poll() is None:
             try:
-                os.remove(self.passphrase_file)
-            except OSError:
-                pass
-            self.passphrase_file = None
+                os.killpg(self.process.pid, signal.SIGTERM)
+            except ProcessLookupError:
+                return
+            except PermissionError:
+                self.status.set_text("Waiting for administrator process to finish")
+                return
+            self.cancelled = True
+            self.cancel_button.set_sensitive(False)
+            self.status.set_text("Cancelling…")
 
-    def on_cancel(self, _button: Gtk.Button) -> None:
-        if self.process and self.process.poll() is None:
-            self.process.terminate()
-            self.status.set_text("Cancel requested")
+    def on_close(self, *_):
+        if self.process:
+            self.status.set_text("Cancel or wait for completion before closing.")
+            return True
+        return False
 
-    def on_destroy(self, *_args) -> None:
-        if self.process and self.process.poll() is None:
-            self.process.terminate()
-        self.cleanup_passphrase()
+    def on_destroy(self, *_):
         Gtk.main_quit()
 
 
