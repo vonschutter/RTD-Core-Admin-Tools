@@ -407,7 +407,7 @@ Recommendation: establish per-operation resource ownership and cleanup on failur
 | `software::add_native_package`, `software::check_native_package_dependency`, `dependency::command_exists` | Keep separate contracts; share lower-level package-manager detection and request resolution. | Best-effort package requests, required package verification, and command-to-package resolution are different operations. |
 | `InstallSoftwareFromRepo` | Migrate to a namespaced adapter after auditing callers. | Already-installed status and the Steam recipe's branch behavior require explicit migration, not search-and-replace. |
 | `rtd_ui::*`, `dialog::*`, `zenity::*`, `yad::*` | Gradually converge common UI behavior behind `rtd_ui`; retain adapters where used. | Backend-specific result formats, selection streams, stderr/stdout, and cancel/ESC codes are part of the API. Progress and transfer widgets are not equivalent to simple message dialogs. |
-| `software::display_bundle_install_choices_gtk`, `software::display_bundle_removal_choices_gtk` | Keep while `rtd-oem-bundle-manager-legacy` remains shipped/registered. Share recipe execution/ledger logic with current manager. | Preserve `--remove`, completed-bundle records, retry behavior, and legacy GUI launchers. |
+| `software::display_bundle_install_choices_gtk`, `software::display_bundle_removal_choices_gtk` | Historical note (legacy manager retired): keep while `rtd-oem-bundle-manager-legacy` remains shipped/registered. Share recipe execution/ledger logic with current manager. | Preserve `--remove`, completed-bundle records, retry behavior, and legacy GUI launchers. |
 | `kvm::make_vm_now_from_*` | Retain distro-specific entrypoints; extract genuinely shared validation, disk creation, VM definition/waiting, and metadata writing. | Keep cloud-init, Preseed, Kickstart, AutoYaST, Windows unattended XML, boot media, and OEM handoff distinct. |
 | `system::generate_cloudconfig` / `template::cloud_config`, `system::make_preseed_cfg` / `template::preseed_cfg::*`, analogous Kickstart/AutoYaST pairs | Keep wrapper/template separation; share escaping and validation where applicable. | They perform option/state preparation versus content rendering. Similar names are not evidence of duplicate responsibilities. |
 | `template::minecraft_server_launcher` and module Minecraft implementation | Reconcile or retire generator only after repairing the server-setup workflow. | Current caller's misspelled namespace makes it appear unreferenced; that is a broken integration, not proof the feature is unnecessary. |
@@ -514,7 +514,7 @@ These are exact library-symbol references outside comment-only lines, including 
 
 `security::ensure_admin`, `software::add_native_package`, `software::check_native_package_dependency`, `software::list_bundles`, `system::distribution_type`, `system::log_item`, `system::preserve_graphical_session_environment`
 
-**[modules/oem-bundle-manager.mod/rtd-oem-bundle-manager-legacy](../modules/oem-bundle-manager.mod/rtd-oem-bundle-manager-legacy)**
+**Historical legacy manager (retired; see [the current interface](../core/software/README.md))**
 
 `dialog`, `library::apply_rtd_defaults`, `security::ensure_admin`, `software::add_native_package`, `software::display_bundle_install_choices_gtk`, `software::display_bundle_removal_choices_gtk`, `system::log_item`, `system::preserve_graphical_session_environment`, `system::wait_for_internet_availability`, `write_error`, `write_warning`, `yad::display_file`, `yad::display_info`, `zenity::display_file`, `zenity::display_info`
 

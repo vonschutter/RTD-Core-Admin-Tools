@@ -57,71 +57,18 @@ The supported installation is [RTD Setup](https://github.com/vonschutter/RTD-Set
 
 ## Add a bundle by editing one file
 
-Edit [core/_rtd_recipies.info](../../core/_rtd_recipies.info) **in the same checkout or installation as the manager**. Keep the existing spelling of the filename. A normal recipe needs a unique Bash function name, a short header and one literal package call per line:
+Edit [recipes.yaml](../../core/software/recipes.yaml), not the generated Bash file. The [software catalog guide](../../core/software/README.md#add-a-recipe) includes a Photography example, the supported fields and package mappings. Keep the receipt ID unchanged when renaming a display title.
 
-```bash
-recipe:_Media:_Photography () {
-    # TITLE=Photography
-    # CATEGORY=Creative Applications
-    # ICON=camera-photo
-    # DESCRIPTION=Organize and edit photographs.
-    # DEFAULT=FALSE
+1. In a Core checkout, add the recipe under `recipes:`. Keep `default: false` for optional software.
+2. Run `python3 core/software/build.py` followed by `python3 core/software/build.py --check`. Commit both generated files with your changes.
+3. Preview the result using `modules/oem-bundle-manager.mod/rtd-oem-bundle-manager --catalog` or open the manager from the checkout. Choose **Refresh** after rebuilding.
 
-    software::from_flathub.org org.gimp.GIMP "$@"            # GIMP
-    software::from_flathub.org org.darktable.Darktable "$@"  # darktable
-}
-```
-
-Save the file and press **Refresh**. Search for **Photography** or **darktable**. There is no separate catalog to update or build. If you select GIMP here and under Digital art, it appears only once in the review and runs once. The existing GIMP installation is recognized on both pages.
-
-![Example Photography recipe after pressing Refresh, with GIMP detected and darktable selected](image/README/recipe.png)
-
-From the Core checkout you can check your edit without installing software:
-
-```bash
-bash -n core/_rtd_recipies.info
-modules/oem-bundle-manager.mod/rtd-oem-bundle-manager --catalog
-modules/oem-bundle-manager.mod/rtd-oem-bundle-manager
-```
-
-- Keep the opening brace on the function line and the closing brace in column one. The name after `recipe:_` identifies the receipt. Don't rename existing IDs to change their display name; edit `TITLE` instead.
-- `CATEGORY` is the sidebar section, `ICON` is a desktop icon name, and `DESCRIPTION` explains what the bundle does. The comment after a package call gives it a friendly name. Omit that comment to use the package name.
-- `DEFAULT=TRUE` opts the entire recipe into unattended OEM builds. New recipes should normally use `FALSE`. This does not preselect software in the desktop picker.
-- The [reader](recipe_catalog.py) recognizes literal `software::from_flathub.org`, `software::from_snapcraft.io`, `software::add_native_package` and `software::check_native_package_dependency` calls. Use one title per line. It reads text, never runs installers for discovery, and reports malformed definitions with the recipe and line number.
-- Unlike a menu refresh, an elevated installation runs trusted Bash code. Only use reviewed recipes. Publish changes through Core for distribution; direct edits to installed managed files are detected during updates.
+![Photography bundle with GIMP detected and darktable selected](image/README/recipe.png)
 
 ## Recipes with custom logic
 
-If the function contains branches, loops, download URLs, setup commands or dependencies that should **not** appear in the menu, list all selectable apps in the header using `APP`. The reader then ignores the executable body. For example, a vendor recipe can handle one product without installing its siblings:
+Vendor installers and one-way system changes use [reviewed Bash handlers](../../core/software/handlers.sh). Do not embed executable text in YAML. The [reader](recipe_catalog.py) never sources recipes. The [worker](bundle-actions.sh) checks the selected keys again before installation, verifies packages and updates the affected records in `/etc/rtd/completed-bundles.info`. Old receipts remain valid.
 
-```bash
-recipe:_Office:_Example () {
-    # TITLE=Example office tools
-    # CATEGORY=Productivity
-    # DESCRIPTION=Install one or both vendor tools.
-    # DEFAULT=FALSE
-    # APP=vendor:example-editor | Example Editor | apt,dnf
-    # APP=vendor:example-viewer | Example Viewer | apt,dnf
+## Scripted use
 
-    if [[ ${1:-} == --product ]]; then
-        # The picker passes one of the declared package names as $2.
-        install_example_product "$2"
-    else
-        # A full OEM run calls the recipe without arguments.
-        install_example_product example-editor
-        install_example_product example-viewer
-    fi
-}
-```
-
-This example illustrates the interface; supply the actual vendor helper and package IDs. The MEGA and Proton functions in the recipe file are working examples.
-
-| Declaration | Meaning |
-| --- | --- |
-| `# APP=source:package \| Display name` | Select `native`, `flatpak`, `snap` or `vendor`. Only vendor installs invoke the defining recipe with `--product NAME`. Use the installed native package ID for detection and removal. |
-| Optional third field | Restrict the row to platforms such as `apt,dnf` or `suse`, or require an existing file manager with `has:nautilus`. |
-| `# ACTION=Apply desktop settings` | A one-way configuration task. The manager runs this recipe separately, never as an uninstall. |
-| `# GROUP=Another capability` | Start another menu section inside a historical recipe. Matching titles from multiple recipes share one page. |
-| `# EXTRA=source:package \| Display name` | An optional desktop choice that is not required for the OEM receipt. |
-
-The [Bash worker](bundle-actions.sh) reads the definitions again before applying changes, verifies each package and updates affected records in `/etc/rtd/completed-bundles.info`. A partial selection is not recorded as a full recipe. The [tests](../../core/tests/test_bundle_manager.py) cover discovery, shared apps, defaults, custom workers and removal using substitute package managers.
+Use `rtd-software bundles` for recipe IDs, then `rtd-software plan-bundle ID --json` to see missing items. The [CLI reference and Ansible example](../../core/software/README.md) cover installation, capabilities and exit status. The former legacy manager is retired. Existing calls to `rtd-oem-bundle-manager --noninteractive` still use the unattended defaults.

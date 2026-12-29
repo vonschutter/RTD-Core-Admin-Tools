@@ -144,8 +144,8 @@ class SplitInstallTests(unittest.TestCase):
         schema = "org.gnome.desktop.app-folders.folder:/org/gnome/desktop/app-folders/folders/RTD/"
         def settings(*args):
             return subprocess.check_output(["gsettings", args[0], schema, *args[1:]], env=env, text=True)
-        settings("set", "excluded-apps", "['rtd-oem-bundle-manager-legacy.desktop']")
-        settings("set", "apps", "['my.desktop']")
+        settings("set", "excluded-apps", "['rtd-script-menu.desktop']")
+        settings("set", "apps", "['my.desktop', 'rtd-oem-bundle-manager-legacy.desktop']")
         for _ in range(2):
             subprocess.run(["python3", "-I", self.live / "core/rtd-app-folder.py"], check=True, env=env)
         apps = settings("get", "apps")
@@ -153,6 +153,45 @@ class SplitInstallTests(unittest.TestCase):
         self.assertIn("rtd-theme-studio.desktop", apps)
         self.assertEqual(apps.count("rtd-oem-bundle-manager.desktop"), 1)
         self.assertNotIn("rtd-oem-bundle-manager-legacy.desktop", apps)
+        self.assertNotIn("rtd-script-menu.desktop", apps)
+
+    def test_upgrade_retires_old_manager_and_rollback_restores_it(self):
+        repo = self.work / CORE.name
+        folder = repo / "modules/oem-bundle-manager.mod"
+        descriptor = folder / "tools.json"
+        current = descriptor.read_bytes()
+        old = "rtd-oem-bundle-manager-legacy"
+        (folder / old).write_text("#!/bin/bash\nexit 0\n")
+        (folder / old).chmod(0o755)
+        descriptor.write_text(json.dumps({**json.loads(current), old: {"name": "Old", "icon": "test"}}))
+        git(repo, "add", ".")
+        git(repo, "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "old")
+        self.install("--profile", "vdi")
+        launcher = self.apps / (old + ".desktop")
+        receipt = self.root / "etc/rtd/completed-bundles.info"
+        receipt.parent.mkdir(parents=True, exist_ok=True)
+        receipt.write_text("ADM:_Compression_Tools\n")
+        self.assertTrue(launcher.exists() and (self.bin / old).is_file())
+        descriptor.write_bytes(current)
+        (folder / old).unlink()
+        git(repo, "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qam", "new")
+        self.install("--update")
+        self.assertFalse(launcher.exists() or (self.bin / old).is_symlink())
+        self.assertFalse((self.live / folder.relative_to(repo) / old).exists())
+        self.assertTrue((self.bin / "rtd-oem-bundle-manager").is_file())
+        self.assertEqual(receipt.read_text(), "ADM:_Compression_Tools\n")
+        self.install("--rollback")
+        self.assertTrue(launcher.exists() and (self.bin / old).is_file())
+
+    def test_stale_catalog_never_replaces_working_install(self):
+        self.install("--profile", "vdi")
+        previous = (self.live / ".rtd-install.json").read_bytes()
+        repo = self.work / CORE.name
+        with (repo / "core/software/recipes.yaml").open("a") as source:
+            source.write("# stale\n")
+        git(repo, "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qam", "stale")
+        self.install("--update", success=False)
+        self.assertEqual((self.live / ".rtd-install.json").read_bytes(), previous)
 
     def test_self_update_follows_component_main_without_a_setup_change(self):
         self.install("--profile", "vdi")
@@ -245,8 +284,10 @@ class SplitInstallTests(unittest.TestCase):
         self.assertTrue((self.bin / "rtd-macos-kvm-gui").is_file())
         self.install("--profile", "vdi")
         self.assertEqual(len(list(self.bin.iterdir())), 57)
-        self.assertEqual(len(list(self.apps.glob("*.desktop"))), 14)
+        self.assertEqual(len(list(self.apps.glob("*.desktop"))), 13)
         self.assertFalse((self.apps / "rtd-simple-support-tool.desktop").exists())
+        self.assertFalse((self.bin / "rtd-oem-bundle-manager-legacy").is_symlink())
+        self.assertTrue((self.bin / "rtd-software").is_file())
         self.assertIn("--gui", (self.apps / "rtd-vm-tool.desktop").read_text())
         self.assertTrue((self.live / "themes/plus-themes.sh").is_file())
         self.assertTrue((self.live / "modules/Theme-Studio/packs.json").is_file())

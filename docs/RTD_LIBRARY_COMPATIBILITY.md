@@ -64,12 +64,25 @@ The VirtualBox recipe keeps its distro-specific package lists, Plasma/Qt
 choice, and vendor-repository sequence. The service/productivity menus keep
 their selections and return-to-menu behavior.
 
+## YAML catalog migration audit
+
+Baseline: Core `befe8ae`. See [the catalog guide](../core/software/README.md) for authoring and [the function inventory](CATALOG_MIGRATION.tsv) for the comparison. The inventory is a migration snapshot, not another runtime registry.
+
+- Loaded the baseline and candidate in separate clean Bash processes with matching, private configuration. Compared every function from `compgen -A function` via `declare -f`. All 445 non-recipe names remain. Of those, 437 function bodies are identical. The new implementation adds 11 functions.
+- The eight existing functions with changed bodies are `system::package_candidates_for_command`, `software::determine_package_name_from_cmd`, `software::is_native_package_available`, `software::is_native_package_installed`, `software::add_native_package`, `software::check_native_package_dependency` `software::list_bundles` and `term::configure_tty_console_font`. The latter now checks SUSE Unicode console fonts (.psfu) as well as PSF files. Reviewed their caller paths including VM builds, OEM setup, dependency checks, stores, updates and recovery. No general uninstall command is redirected to an entire capability.
+- All 40 recipe IDs and all nine default selections are retained. The complete three-line installation list (including labels, order and flags) with empty receipts is byte-identical. All 17 custom handler bodies match the original functions. Simple functions now generate from YAML, group adjacent native calls and propagate earlier failed store operations rather than only the last status.
+- The inventory flags **direct** and **transitive** references to changed or new non-recipe functions by matching full function-name tokens in Bash's normalized bodies. This is conservative: references in metadata can count, while dynamically constructed calls can be missed. It is not a claim that every side-effecting function was executed.
+- Compared x86-64 native names to Debian 13, Ubuntu 26.04, Fedora 45, openSUSE Leap 16.0 and Tumbleweed package metadata. For example, SUSE uses `iperf` for the `iperf3` command and virtual RPM provides for Python libraries. Metadata is not a boot or installation test. Optional titles such as VirtualBox, discontinued Remmina plug-ins and additional codecs depend on enabled repositories. The resolver does not enable new repositories behind the user's back.
+- Verified on a fresh isolated Tumbleweed GNOME disk with a read-only test source CD. Setup registered the GTK launcher and CLI without the retired executable. The OEM session opened the manager, `htop` and `btop` installed in one native transaction and a repeated request returned `changed: false`. Verified the archive reader, GTK bindings, resource compiler and Unicode console font. No irreversible OEM actions or vendor-account operations were used as smoke tests.
+- Exercise changes with `python3 core/software/build.py --check` and `python3 -m unittest discover -s core/tests`. The split installer tests include an upgrade from a fixture with the old launcher, preserving receipts, rollback and rejection of stale YAML builds.
+
 ## Retained capabilities
 
 The active `software::display_bundle_install_choices_gtk` and
 `software::display_bundle_removal_choices_gtk` functions remain available for
-the shipped/registered `rtd-oem-bundle-manager-legacy` command. Neither is the
-deprecated old checklist named above; registrations and launchers remain intact.
+external callers. The legacy manager executable, symlink and menu registration
+are retired. The [YAML catalog](../core/software/README.md) generates the historical
+Bash dependency, preserving function names, IDs, defaults and receipt paths.
 
 `template::minecraft_server_launcher` remains an active adapter to the maintained
 standalone Minecraft module. Package requests, dependency verification, and

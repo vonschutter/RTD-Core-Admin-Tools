@@ -1,0 +1,125 @@
+#!/usr/bin/python3 -I
+"""RTD software CLI: a small machine-readable interface for local and fleet use.
+
+This adapter never interprets YAML or builds a shell command from a request.
+It uses the same Bash resolver as local scripts and the same inventory and
+privileged worker as the GTK application. Only ensure and install-bundle
+change software. For automation run those as root with --noninteractive.
+A one-way OEM action is not an installable software bundle.
+
+Examples:
+    rtd-software list
+    rtd-software bundles
+    rtd-software resolve glib-resource-compiler
+    rtd-software plan archive-reader gtk3-python --json
+    rtd-software plan-bundle SEC:_Secure_Storage --json
+    sudo rtd-software install-bundle SEC:_Secure_Storage --noninteractive --json
+"""
+import argparse
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+HERE = Path(__file__).resolve().parent
+LIBRARY = HERE.parent.parent / "core/_rtd_library"
+MANAGER = HERE / "rtd-oem-bundle-manager"
+METHODS = {"resolve": "resolve_package", "check": "check_capability",
+           "plan": "plan_install", "ensure": "ensure_capability"}
+
+
+def invoke(method, names):
+    # The method is a fixed dictionary entry. Values travel as separate argv
+    # elements. Keep library startup chatter out of structured results.
+    script = ('source "$1" "" >/dev/null || exit 1; shift; '
+              'software::' + METHODS[method] + ' "$@"')
+    result = subprocess.run(["/bin/bash", "-c", script, "rtd-software",
+                             str(LIBRARY), *names], text=True, stdout=subprocess.PIPE)
+    if result.returncode and method != "check":
+        raise ValueError(result.stdout.strip() or f"Could not {method} the requested capabilities")
+    return result
+
+
+def bundle(recipe, apply):
+    # Plan from package state rather than a receipt, which may be stale.
+    result = subprocess.run(["/bin/bash", str(MANAGER), "--plan-bundle", recipe],
+                            text=True, stdout=subprocess.PIPE, check=True)
+    missing = result.stdout.splitlines()
+    if not apply or not missing:
+        return {"changed": False, "packages": missing}
+    result = subprocess.run(["/bin/bash", str(MANAGER), "--apply", "install", *missing],
+                            text=True, stdout=subprocess.PIPE)
+    sys.stderr.write(result.stdout)
+    completed = {line[7:] for line in result.stdout.splitlines() if line.startswith("RTD_OK ")}
+    return {"changed": bool(completed.intersection(missing)), "packages": missing,
+            "failed": bool(result.returncode or completed != set(missing))}
+
+
+def run(args):
+    # Discovery reads the verified, standard-library runtime, never the
+    # installation shell or vendor recipes. IDs are safe to feed to plan.
+    if args.operation in ("list", "bundles"):
+        if args.names:
+            raise ValueError("This operation takes no names")
+        import runpy
+        catalog = runpy.run_path(str(HERE / "recipe_catalog.py"))["read_catalog"](
+            LIBRARY.with_name("_rtd_recipies.info"))
+        key = "capabilities" if args.operation == "list" else "defaults"
+        return {"changed": False, "ids": sorted(catalog[key])}
+    if not args.names:
+        raise ValueError("Specify a capability, package or bundle ID")
+    if args.noninteractive:
+        os.environ.update(RTD_NONINTERACTIVE="1", DEBIAN_FRONTEND="noninteractive",
+                          GIT_TERMINAL_PROMPT="0")
+    if args.operation in ("ensure", "install-bundle") and os.geteuid():
+        raise ValueError("Run the reviewed request with sudo or Ansible become: true.")
+    if args.operation.endswith("-bundle"):
+        if len(args.names) != 1 or not re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9_:.-]*", args.names[0]):
+            raise ValueError("Expected one stable recipe ID")
+        return bundle(args.names[0], args.operation == "install-bundle")
+    if not all(re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.+-]*", name) for name in args.names):
+        raise ValueError("Expected capability IDs or literal native package names")
+    if args.operation == "check":
+        return {"changed": False, "present": invoke("check", args.names).returncode == 0}
+    if args.operation == "ensure":
+        if not invoke("check", args.names).returncode:
+            return {"changed": False, "present": True}
+        requests = ["--allow-store", *args.names] if args.allow_store else args.names
+        result = invoke("ensure", requests)
+        sys.stderr.write(result.stdout)
+        return {"changed": True, "present": True}
+    return {"changed": False, "packages": invoke(args.operation, args.names).stdout.splitlines()}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("operation", choices=["list", "bundles", *METHODS, "plan-bundle", "install-bundle"])
+    parser.add_argument("names", nargs="*")
+    parser.add_argument("--json", action="store_true", help="emit one JSON object; diagnostics go to stderr")
+    parser.add_argument("--noninteractive", action="store_true", help="do not ask installation questions")
+    parser.add_argument("--allow-store", action="store_true", help="permit the declared cross-store fallback for ensure")
+    args = parser.parse_args()
+    if args.allow_store and args.operation != "ensure":
+        parser.error("--allow-store only applies to ensure")
+    try:
+        result = run(args)
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        result = {"failed": True, "changed": False, "error": str(error)}
+    if args.json:
+        print(json.dumps(result))
+    elif "error" in result:
+        print(result["error"], file=sys.stderr)
+    elif "ids" in result:
+        print("\n".join(result["ids"]))
+    elif "packages" in result:
+        for name in result["packages"]:
+            print(name)
+    else:
+        print("present" if result["present"] else "missing")
+    return int(result.get("failed", False) or not result.get("present", True))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

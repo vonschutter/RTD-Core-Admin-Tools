@@ -14,7 +14,7 @@
 #:: Examples:      rtd-oem-bundle-manager --catalog
 #::                rtd-oem-bundle-manager --remove-menu
 #::
-#:: Dependencies:  recipe_catalog.py reads metadata from core/_rtd_recipies.info.
+#:: Dependencies:  recipe_catalog.py reads the YAML-generated JSON and verifies the matching Bash file.
 #::                _rtd_library installs packages and their required dependencies.
 #::                The system package database, Flatpak and Snap report installed titles.
 #::                flock prevents two interactive changes from running at once.
@@ -166,11 +166,6 @@ bm::package_key() {
                 echo extension:615
             fi
             ;;
-        apt:native:netcat)       echo native:netcat-openbsd ;;
-        dnf:native:netcat)       echo native:nmap-ncat ;;
-        apt:native:qemu-kvm)     echo native:qemu-system-x86 ;;
-        dnf:native:virtualbox)   echo native:VirtualBox ;;
-        dnf:native:wireguard|suse:native:wireguard) echo native:wireguard-tools ;;
         *) echo "$key" ;;
     esac
 }
@@ -237,7 +232,8 @@ bm::load() {
     # Read the complete result before showing any rows or accepting a request.
     # A syntax error or an invalid declaration must not produce a partial menu.
     bash -n -- "$recipe_file" || return 1
-    catalog=$(python3 -I -B "$_SCRIPT_DIR/recipe_catalog.py" "$recipe_file") || return 1
+    bm_platform=$(bm::platform)
+    catalog=$(python3 -I -B "$_SCRIPT_DIR/recipe_catalog.py" "$recipe_file" "$bm_platform") || return 1
 
     bm_names=()
     bm_recipes=()
@@ -245,7 +241,6 @@ bm::load() {
     bm_state=()
     bm_packages=()
     bm_unreadable=()
-    bm_platform=$(bm::platform)
 
     for store in native flatpak snap; do
         if ! bm::inventory "$store" 2>/dev/null; then
@@ -293,6 +288,24 @@ bm::load() {
 #::::::::::::::                                              ::::::::::::::::::
 #::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
 
+bm::plan_bundle() {
+    # Map an exact OEM receipt ID to the applicable missing members. Ignore
+    # extras, and never broaden a software request into a one-way setup task.
+    local recipe=$1 key matched=0
+    [[ $recipe =~ ^[[:alnum:]_][[:alnum:]_.:+-]*$ ]] || return 2
+    bm::load plan || return 1
+    for key in "${bm_keys[@]}"; do
+        [[ " ${bm_recipes[$key]} " == *" $recipe "* ]] || continue
+        matched=1
+        case "${bm_state[$key]}" in
+            missing) echo "$key" ;;
+            action) echo "Review this action separately in OEM setup." >&2; return 2 ;;
+            unknown) echo "Cannot read inventory for $key." >&2; return 1 ;;
+        esac
+    done
+    if (( ! matched )); then echo "Unknown or inapplicable recipe: $recipe" >&2; return 2; fi
+}
+
 bm::run_recipe() {
     # Never interpret a command from a label or the UI. Only call a defined
     # recipe from the local library, using its validated recipe ID.
@@ -328,7 +341,7 @@ bm::install() {
             ;;
         native:*)
             case "$package" in
-                remmina-plugin-*) software::check_native_package_dependency remmina || return 1 ;;
+                remmina-plugin-*|remmina-plugins-*) software::check_native_package_dependency remmina || return 1 ;;
                 7zip-rar)         software::check_native_package_dependency 7zip || return 1 ;;
             esac
             if [[ $bm_platform == suse ]]; then
@@ -526,12 +539,54 @@ bm::change_one() {
     bm::verify "$key" "$expected"
 }
 
+bm::install_native_batch() {
+    # Only ordinary, validated, missing native titles can share a transaction.
+    # Do not combine irreversible setup, removals, store or vendor installers.
+    # bm::verify refreshes all native states in one query after the transaction.
+    local key package dependency
+    local -a keys=() packages=()
+    local -A seen=()
+    for key in "$@"; do
+        [[ $key == native:* && ${bm_state[$key]} == missing ]] || continue
+        keys+=("$key")
+        package=${key#native:}
+        dependency=""
+        case "$package" in
+            remmina-plugin-*|remmina-plugins-*) dependency=remmina ;;
+            7zip-rar) dependency=7zip ;;
+        esac
+        for package in "$dependency" "$package"; do
+            [[ -n $package && ! ${seen[$package]:-} ]] || continue
+            packages+=("$package")
+            seen[$package]=1
+        done
+    done
+    (( ${#keys[@]} > 1 )) || return 0
+    echo "RTD_BEGIN ${keys[0]}"
+    echo "Installing ${#keys[@]} native titles together"
+    # The catalog has already translated these names. Keep the system's
+    # package identity for verification, even if a name is also an alias.
+    if [[ $bm_platform == suse ]]; then
+        bm::zypper install -y "${packages[@]}" || :
+    else
+        local _rtd_concrete=1
+        software::add_native_package "${packages[@]}" || :
+    fi
+    bm::verify "${keys[0]}" installed || :
+    for key in "${keys[@]}"; do
+        if [[ ${bm_state[$key]} == installed ]]; then
+            verified[$key]=1
+        fi
+    done
+}
+
 bm::apply() {
     : "${completed_bundles_list:=/etc/rtd/completed-bundles.info}"
     local action=$1
     local key target lock
     local result=0 count=0 bm_applying=yes
     local -a changed=()
+    local -A verified=()
     shift
     (( $# > 0 )) || return 2
 
@@ -552,12 +607,13 @@ bm::apply() {
     bm::validate_selection "$action" "$@" || return 2
     export RTD_NONINTERACTIVE=1 DEBIAN_FRONTEND=noninteractive GIT_TERMINAL_PROMPT=0 TERMUITXT=nocolor
 
+    if [[ $action == install ]]; then bm::install_native_batch "$@"; fi
     for key in "$@"; do
         count=$((count + 1))
         echo "RTD_BEGIN $key"
         echo "[$count/$#] $action: ${bm_names[$key]}"
 
-        if bm::change_one "$action" "$key" "$target"; then
+        if [[ ${verified[$key]:-} ]] || bm::change_one "$action" "$key" "$target"; then
             bm_state[$key]=$target
             changed+=("$key")
             echo "RTD_OK $key"

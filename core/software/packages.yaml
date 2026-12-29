@@ -1,0 +1,199 @@
+# RTD native package translations. Edit here, then run python3 core/software/build.py.
+# Keys are stable capabilities. Map only genuine equivalents. Unlisted native
+# names stay literal, so a new package never requires a Core release.
+# providers: most specific ID@version/architecture, ID@version, ID/architecture,
+# ID, family/architecture, family, default. A list means ALL packages.
+# alternatives: ordered single-package alternatives, not extra dependencies.
+# aliases: old unambiguous requests accepted by the public Bash package API.
+# checks: all must succeed; omit to check native package state. A command
+# provider does not need to be the name of the executable. No shell snippets.
+version: 1
+capabilities:
+
+  # ---------- Archives · commands may be supplied by several package families
+  archive-reader:
+    aliases: [bsdtar, libarchive-tools]
+    providers: {apt: libarchive-tools, dnf: bsdtar, suse: bsdtar}
+    checks: [command:bsdtar]
+  seven-zip:
+    aliases: [7zip]
+    providers: {default: 7zip}
+    alternatives: {apt: [p7zip-full], dnf: [p7zip, p7zip-plugins], suse: [p7zip]}
+    checks: [command:7z]
+  rar-extractor:
+    providers: {apt: unrar, dnf: unar, suse: unar}
+    alternatives: {apt: [unrar-free, unar]}
+    checks: ['any-command:unrar,unar']
+
+  # ---------- GLib, GTK and language runtimes · development and runtime providers differ
+  glib-resource-compiler:
+    providers: {apt: libglib2.0-dev-bin, dnf: glib2-devel, suse: glib2-devel}
+    checks: [command:glib-compile-resources]
+  glib-schema-compiler:
+    providers: {apt: libglib2.0-bin, dnf: glib2, suse: glib2-tools}
+    checks: [command:glib-compile-schemas]
+  settings-client:
+    providers: {apt: libglib2.0-bin, dnf: glib2, suse: glib2-tools}
+    checks: [command:gsettings]
+  gtk3-python:
+    providers:
+      apt: [python3-gi, gir1.2-gtk-3.0]
+      dnf: [python3-gobject, gtk3]
+      suse: [python3-gobject-Gdk, typelib-1_0-Gtk-3_0]
+    checks: [gi:Gtk:3.0]
+  gtk4-python:
+    providers:
+      apt: [python3-gi, gir1.2-gtk-4.0, gir1.2-adw-1]
+      dnf: [python3-gobject, gtk4, libadwaita]
+      suse: [python3-gobject-Gdk, typelib-1_0-Gtk-4_0, typelib-1_0-Adw-1]
+    checks: [gi:Gtk:4.0, gi:Adw:1]
+  python-gobject:
+    aliases: [python3-gi, python3-gobject]
+    providers: {apt: python3-gi, dnf: python3-gobject, suse: python3-gobject}
+    checks: [python:gi]
+  python-yaml:
+    aliases: [python3-yaml, python3-PyYAML]
+    providers: {apt: python3-yaml, dnf: python3-pyyaml, suse: python3-PyYAML}
+    checks: [python:yaml]
+  python-libvirt:
+    aliases: [python3-libvirt, python3-libvirt-python]
+    providers: {apt: python3-libvirt, dnf: python3-libvirt, suse: python3-libvirt-python}
+    checks: [python:libvirt]
+  gtk3-library:
+    providers: {apt: libgtk-3-0, ubuntu@24.04: libgtk-3-0t64, ubuntu@26.04: libgtk-3-0t64, debian@13: libgtk-3-0t64, dnf: gtk3, suse: libgtk-3-0}
+    alternatives: {apt: [libgtk-3-0t64, libgtk-3-0]}
+    checks: [library:libgtk-3.so.0]
+  gtk3-development:
+    providers: {apt: libgtk-3-dev, dnf: gtk3-devel, suse: gtk3-devel}
+    checks: [pkgconfig:gtk+-3.0]
+
+  # ---------- Desktop applications, extensions, themes and fonts
+  extension-manager:
+    aliases: [gnome-shell-extension-manager]
+    providers: {apt: gnome-shell-extension-manager, dnf: gnome-shell-extension-manager, suse: extension-manager}
+    checks: [desktop:com.mattjakeman.ExtensionManager.desktop]
+    fallback: flatpak:com.mattjakeman.ExtensionManager
+    menu: {dnf: flatpak:com.mattjakeman.ExtensionManager}
+  gnome-extensions-app:
+    providers: {default: gnome-extensions-app, apt: gnome-shell-extension-prefs, opensuse-leap: gnome-extensions, sles: gnome-extensions}
+    alternatives: {suse: [gnome-extensions, gnome-extensions-app]}
+  appindicator:
+    aliases: [gnome-shell-extension-appindicator]
+    providers: {default: gnome-shell-extension-appindicator}
+    checks: [extension:appindicatorsupport@rgcjonas.gmail.com]
+    fallback: extension:615
+    menu: {ubuntu: extension:615}
+  arc-theme:
+    providers: {default: arc-theme, suse: gtk3-metatheme-arc}
+    checks: [theme:Arc]
+  gtk-murrine:
+    aliases: [gtk2-engines-murrine, gtk-murrine-engine, gtk2-engine-murrine]
+    providers: {apt: gtk2-engines-murrine, dnf: gtk-murrine-engine, suse: gtk2-engine-murrine}
+  gnome-user-themes:
+    providers: {apt: gnome-shell-extensions, dnf: gnome-shell-extension-user-theme, suse: gnome-shell-extension-user-theme}
+    checks: [extension:user-theme@gnome-shell-extensions.gcampax.github.com]
+  xml-tools:
+    providers: {apt: libxml2-utils, dnf: libxml2, suse: libxml2-tools}
+    checks: [command:xmllint]
+  font-tools:
+    providers: {default: fontconfig}
+    checks: [command:fc-list, command:fc-match]
+  monospace-font:
+    providers: {apt: fonts-dejavu-core, dnf: dejavu-sans-mono-fonts, suse: dejavu-fonts}
+    checks: ['font:DejaVu Sans Mono']
+  console-font:
+    aliases: [fonts-terminus, terminus-fonts-console, terminus-bitmap-fonts]
+    providers: {apt: fonts-terminus, dnf: terminus-fonts-console, suse: terminus-bitmap-fonts}
+
+  # ---------- Virtualization, remote access and guest integration
+  qemu-kvm:
+    providers: {apt: qemu-system-x86, dnf: qemu-kvm, suse: qemu-x86}
+  qemu-disk-tools:
+    aliases: [qemu-utils, qemu-img, qemu-tools]
+    providers: {apt: qemu-utils, dnf: qemu-img, suse: qemu-tools}
+    checks: [command:qemu-img]
+  libvirt-client:
+    aliases: [virsh, libvirt-clients]
+    providers: {apt: libvirt-clients, dnf: libvirt-client, suse: libvirt-client}
+    checks: [command:virsh]
+  virt-install:
+    providers: {apt: virtinst, dnf: virt-install, suse: virt-install}
+    checks: [command:virt-install]
+  uefi-firmware:
+    providers: {apt/x86_64: ovmf, dnf/x86_64: edk2-ovmf, suse/x86_64: qemu-ovmf-x86_64}
+  virtualbox:
+    providers: {default: virtualbox, dnf: VirtualBox}
+  spice-guest-integration:
+    providers: {default: [spice-vdagent, qemu-guest-agent]}
+    checks: [command:spice-vdagent, service:qemu-guest-agent.service]
+  gtk-vnc:
+    providers: {apt: gir1.2-gtk-vnc-2.0, dnf: gtk-vnc2, suse: typelib-1_0-GtkVnc-2_0}
+    checks: [gi:GtkVnc:2.0]
+  spice-gtk:
+    providers: {apt: gir1.2-spiceclientgtk-3.0, dnf: spice-gtk3, suse: typelib-1_0-SpiceClientGtk-3_0}
+    checks: [gi:SpiceClientGtk:3.0]
+  vte-terminal:
+    providers: {apt: gir1.2-vte-2.91, dnf: vte291, suse: typelib-1_0-Vte-2_91}
+    checks: [gi:Vte:2.91]
+  timezone-data:
+    aliases: [tzdata]
+    providers: {default: tzdata, suse: timezone}
+  remote-desktop:
+    providers: {apt: [remmina, remmina-plugin-rdp], dnf: [remmina, remmina-plugins-rdp], suse: [remmina, remmina-plugin-rdp]}
+    checks: [command:remmina, plugin:remmina-plugin-rdp.so]
+  remmina-plugin-rdp:
+    providers: {default: remmina-plugin-rdp, dnf: remmina-plugins-rdp}
+  remmina-plugin-vnc:
+    providers: {default: remmina-plugin-vnc, dnf: remmina-plugins-vnc}
+  remmina-plugin-spice:
+    providers: {default: remmina-plugin-spice, dnf: remmina-plugins-spice}
+  remmina-plugin-secret:
+    providers: {default: remmina-plugin-secret, dnf: remmina-plugins-secret}
+  ssh-client:
+    aliases: [openssh-clients, openssh-client]
+    providers: {apt: openssh-client, dnf: openssh-clients, suse: openssh-clients}
+    checks: [command:ssh]
+  ssh-server:
+    providers: {default: openssh-server}
+    checks: [command:sshd]
+
+  # ---------- Networking, system tools and builds
+  iperf3:
+    providers: {default: iperf3, suse: iperf}
+    checks: [command:iperf3]
+  ffmpeg:
+    providers: {default: ffmpeg, dnf: ffmpeg-free, opensuse-leap: ffmpeg-7}
+    checks: [command:ffmpeg]
+  netcat:
+    providers: {apt: netcat-openbsd, dnf: nmap-ncat, suse: netcat-openbsd}
+    alternatives: {apt: [netcat-traditional], suse: [netcat]}
+    checks: [command:nc]
+  wireguard:
+    providers: {apt: wireguard, dnf: wireguard-tools, suse: wireguard-tools}
+    checks: [command:wg]
+  sshfs:
+    providers: {apt: sshfs, dnf: fuse-sshfs, suse: sshfs}
+    checks: [command:sshfs]
+  sensors:
+    aliases: [lm-sensors, lm_sensors]
+    providers: {apt: lm-sensors, dnf: lm_sensors, suse: sensors}
+    checks: [command:sensors]
+  image-tools:
+    aliases: [imagemagick, ImageMagick]
+    providers: {apt: imagemagick, dnf: ImageMagick, suse: ImageMagick}
+    checks: ['any-command:magick,convert']
+  iso-builder:
+    providers: {apt: genisoimage, dnf: genisoimage, suse: mkisofs}
+    checks: ['any-command:genisoimage,mkisofs']
+  x-server:
+    aliases: [xorg-x11-server, xserver-xorg]
+    providers: {apt: xserver-xorg, dnf: xorg-x11-server-Xorg, suse: xorg-x11-server}
+  build-tools:
+    providers: {apt: build-essential, dnf: [gcc, gcc-c++, make], suse: [gcc, gcc-c++, make]}
+    checks: [command:gcc, command:g++, command:make]
+  package-config:
+    providers: {apt: pkg-config, dnf: pkgconf-pkg-config, suse: pkgconf-pkg-config}
+    checks: [command:pkg-config]
+  ssh-transfer:
+    providers: {default: rsync}
+    checks: [command:rsync]

@@ -21,7 +21,7 @@
 #::
 #::	Dependencies:
 #::	  _rtd_functions -- contain usefull admin functions for scripts, such as "how to install software" on different systems.
-#::	  _rtd_recipies  -- contain software installation and configuration "recipies".
+#::	  _rtd_recipies.info -- compiled YAML providers, OEM defaults and handlers.
 #::
 #::
 #::
@@ -190,7 +190,6 @@ oem_linux_config ()
 			oem::setup_choices_server
 		else
 			if ! hash zenity &>/dev/null ; then  software::check_native_package_dependency zenity || exit 1 ; fi
-			if ! hash yad &>/dev/null  ; then software::check_native_package_dependency yad || write_warning "YAD is not installed. Some features will not be available." ; fi
 			ubuntu::enable_plymouth_theme
 			
 			if [[ -e ${_THEME_DIR}/plus-themes.sh ]] ; then
@@ -250,9 +249,7 @@ oem_first_login_bundle_manager() {
 		write_information "🛠 Restoring virtualization guest integration after OEM configuration..."
 		system::rtd_oem_reseal::_install_guest_additions "${SUDO_USER:-}"
 	fi
-	if ! hash zenity &>/dev/null ; then software::check_native_package_dependency zenity || exit 1 ; fi
-	if ! hash yad &>/dev/null  ; then software::check_native_package_dependency yad || write_warning "YAD is not installed. Some features will not be available." ; fi
-
+	# The GTK launcher verifies its own runtime; no legacy YAD/Zenity picker.
 	bash "${_MODS_DIR}/oem-bundle-manager.mod/rtd-oem-bundle-manager"
 }
 

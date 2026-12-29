@@ -1,0 +1,2279 @@
+{
+  "version": 1,
+  "defaults": {
+    "Internet_Browsing_Private": true,
+    "Internet_Browsing_Corporate": false,
+    "SEC:_Secure_Communication_Options": true,
+    "Office:_Collaboration_and_Communicaiton": false,
+    "Office:_Standard_Apps": true,
+    "Office:_AI_Tools": false,
+    "ADM:_Compression_Tools": true,
+    "CLOUD:_Dropbox_Cloud_Storage": false,
+    "CLOUD:_MEGA_Cloud_Storage": false,
+    "Office:_3D_Printing": false,
+    "Office:_CAD_Software_Options": false,
+    "Media:_Digital_Art_and_Imaging": false,
+    "Media:_Streaming_Apps": false,
+    "Media:_Streaming_Servers": false,
+    "Media:_Players": false,
+    "Media:_Audio_Editing_Options": false,
+    "Media:_Video_Editing": false,
+    "Top_Curated_Games_for_Linux": false,
+    "Office:_Developer_Software": false,
+    "CLOUD:_Management_Options": false,
+    "Virtualization:_Desktop_Software": false,
+    "Virtualization:_VirtualBox": false,
+    "ADM:_Linux_Subsystem_for_Windows": false,
+    "ADM:_Software_Stores": true,
+    "ADM:_System_Admin_Tools": true,
+    "ADM:_Advanced_Terminals": false,
+    "RDP:_RustDesk_Remote_Desktop": true,
+    "RDP:_Anydesk_Remote_Desktop": false,
+    "RDP:_Chrome_Remote_Desktop": false,
+    "RDP:_Team_Viewer_Remote_Desktop": false,
+    "RDP:_Citrix_App": false,
+    "RDP:_Remmina_Remote_Desktop": false,
+    "SEC:_Password_Management": true,
+    "SEC:_Secure_Storage": false,
+    "SEC:_network_security": false,
+    "SEC:_Proton_Suite_of_Ecrypted_Services": false,
+    "SEC:_VPN_Software": false,
+    "OEM:_Themes_and_Tweaks": true,
+    "OEM:_Restricted_Fonts": false,
+    "OEM:_Remove_non_western_latin_fonts": false
+  },
+  "capabilities": {
+    "archive-reader": {
+      "aliases": [
+        "bsdtar",
+        "libarchive-tools"
+      ],
+      "providers": {
+        "apt": "libarchive-tools",
+        "dnf": "bsdtar",
+        "suse": "bsdtar"
+      },
+      "checks": [
+        "command:bsdtar"
+      ]
+    },
+    "seven-zip": {
+      "aliases": [
+        "7zip"
+      ],
+      "providers": {
+        "default": "7zip"
+      },
+      "alternatives": {
+        "apt": [
+          "p7zip-full"
+        ],
+        "dnf": [
+          "p7zip",
+          "p7zip-plugins"
+        ],
+        "suse": [
+          "p7zip"
+        ]
+      },
+      "checks": [
+        "command:7z"
+      ]
+    },
+    "rar-extractor": {
+      "providers": {
+        "apt": "unrar",
+        "dnf": "unar",
+        "suse": "unar"
+      },
+      "alternatives": {
+        "apt": [
+          "unrar-free",
+          "unar"
+        ]
+      },
+      "checks": [
+        "any-command:unrar,unar"
+      ]
+    },
+    "glib-resource-compiler": {
+      "providers": {
+        "apt": "libglib2.0-dev-bin",
+        "dnf": "glib2-devel",
+        "suse": "glib2-devel"
+      },
+      "checks": [
+        "command:glib-compile-resources"
+      ]
+    },
+    "glib-schema-compiler": {
+      "providers": {
+        "apt": "libglib2.0-bin",
+        "dnf": "glib2",
+        "suse": "glib2-tools"
+      },
+      "checks": [
+        "command:glib-compile-schemas"
+      ]
+    },
+    "settings-client": {
+      "providers": {
+        "apt": "libglib2.0-bin",
+        "dnf": "glib2",
+        "suse": "glib2-tools"
+      },
+      "checks": [
+        "command:gsettings"
+      ]
+    },
+    "gtk3-python": {
+      "providers": {
+        "apt": [
+          "python3-gi",
+          "gir1.2-gtk-3.0"
+        ],
+        "dnf": [
+          "python3-gobject",
+          "gtk3"
+        ],
+        "suse": [
+          "python3-gobject-Gdk",
+          "typelib-1_0-Gtk-3_0"
+        ]
+      },
+      "checks": [
+        "gi:Gtk:3.0"
+      ]
+    },
+    "gtk4-python": {
+      "providers": {
+        "apt": [
+          "python3-gi",
+          "gir1.2-gtk-4.0",
+          "gir1.2-adw-1"
+        ],
+        "dnf": [
+          "python3-gobject",
+          "gtk4",
+          "libadwaita"
+        ],
+        "suse": [
+          "python3-gobject-Gdk",
+          "typelib-1_0-Gtk-4_0",
+          "typelib-1_0-Adw-1"
+        ]
+      },
+      "checks": [
+        "gi:Gtk:4.0",
+        "gi:Adw:1"
+      ]
+    },
+    "python-gobject": {
+      "aliases": [
+        "python3-gi",
+        "python3-gobject"
+      ],
+      "providers": {
+        "apt": "python3-gi",
+        "dnf": "python3-gobject",
+        "suse": "python3-gobject"
+      },
+      "checks": [
+        "python:gi"
+      ]
+    },
+    "python-yaml": {
+      "aliases": [
+        "python3-yaml",
+        "python3-PyYAML"
+      ],
+      "providers": {
+        "apt": "python3-yaml",
+        "dnf": "python3-pyyaml",
+        "suse": "python3-PyYAML"
+      },
+      "checks": [
+        "python:yaml"
+      ]
+    },
+    "python-libvirt": {
+      "aliases": [
+        "python3-libvirt",
+        "python3-libvirt-python"
+      ],
+      "providers": {
+        "apt": "python3-libvirt",
+        "dnf": "python3-libvirt",
+        "suse": "python3-libvirt-python"
+      },
+      "checks": [
+        "python:libvirt"
+      ]
+    },
+    "gtk3-library": {
+      "providers": {
+        "apt": "libgtk-3-0",
+        "ubuntu@24.04": "libgtk-3-0t64",
+        "ubuntu@26.04": "libgtk-3-0t64",
+        "debian@13": "libgtk-3-0t64",
+        "dnf": "gtk3",
+        "suse": "libgtk-3-0"
+      },
+      "alternatives": {
+        "apt": [
+          "libgtk-3-0t64",
+          "libgtk-3-0"
+        ]
+      },
+      "checks": [
+        "library:libgtk-3.so.0"
+      ]
+    },
+    "gtk3-development": {
+      "providers": {
+        "apt": "libgtk-3-dev",
+        "dnf": "gtk3-devel",
+        "suse": "gtk3-devel"
+      },
+      "checks": [
+        "pkgconfig:gtk+-3.0"
+      ]
+    },
+    "extension-manager": {
+      "aliases": [
+        "gnome-shell-extension-manager"
+      ],
+      "providers": {
+        "apt": "gnome-shell-extension-manager",
+        "dnf": "gnome-shell-extension-manager",
+        "suse": "extension-manager"
+      },
+      "checks": [
+        "desktop:com.mattjakeman.ExtensionManager.desktop"
+      ],
+      "fallback": "flatpak:com.mattjakeman.ExtensionManager",
+      "menu": {
+        "dnf": "flatpak:com.mattjakeman.ExtensionManager"
+      }
+    },
+    "gnome-extensions-app": {
+      "providers": {
+        "default": "gnome-extensions-app",
+        "apt": "gnome-shell-extension-prefs",
+        "opensuse-leap": "gnome-extensions",
+        "sles": "gnome-extensions"
+      },
+      "alternatives": {
+        "suse": [
+          "gnome-extensions",
+          "gnome-extensions-app"
+        ]
+      }
+    },
+    "appindicator": {
+      "aliases": [
+        "gnome-shell-extension-appindicator"
+      ],
+      "providers": {
+        "default": "gnome-shell-extension-appindicator"
+      },
+      "checks": [
+        "extension:appindicatorsupport@rgcjonas.gmail.com"
+      ],
+      "fallback": "extension:615",
+      "menu": {
+        "ubuntu": "extension:615"
+      }
+    },
+    "arc-theme": {
+      "providers": {
+        "default": "arc-theme",
+        "suse": "gtk3-metatheme-arc"
+      },
+      "checks": [
+        "theme:Arc"
+      ]
+    },
+    "gtk-murrine": {
+      "aliases": [
+        "gtk2-engines-murrine",
+        "gtk-murrine-engine",
+        "gtk2-engine-murrine"
+      ],
+      "providers": {
+        "apt": "gtk2-engines-murrine",
+        "dnf": "gtk-murrine-engine",
+        "suse": "gtk2-engine-murrine"
+      }
+    },
+    "gnome-user-themes": {
+      "providers": {
+        "apt": "gnome-shell-extensions",
+        "dnf": "gnome-shell-extension-user-theme",
+        "suse": "gnome-shell-extension-user-theme"
+      },
+      "checks": [
+        "extension:user-theme@gnome-shell-extensions.gcampax.github.com"
+      ]
+    },
+    "xml-tools": {
+      "providers": {
+        "apt": "libxml2-utils",
+        "dnf": "libxml2",
+        "suse": "libxml2-tools"
+      },
+      "checks": [
+        "command:xmllint"
+      ]
+    },
+    "font-tools": {
+      "providers": {
+        "default": "fontconfig"
+      },
+      "checks": [
+        "command:fc-list",
+        "command:fc-match"
+      ]
+    },
+    "monospace-font": {
+      "providers": {
+        "apt": "fonts-dejavu-core",
+        "dnf": "dejavu-sans-mono-fonts",
+        "suse": "dejavu-fonts"
+      },
+      "checks": [
+        "font:DejaVu Sans Mono"
+      ]
+    },
+    "console-font": {
+      "aliases": [
+        "fonts-terminus",
+        "terminus-fonts-console",
+        "terminus-bitmap-fonts"
+      ],
+      "providers": {
+        "apt": "fonts-terminus",
+        "dnf": "terminus-fonts-console",
+        "suse": "terminus-bitmap-fonts"
+      }
+    },
+    "qemu-kvm": {
+      "providers": {
+        "apt": "qemu-system-x86",
+        "dnf": "qemu-kvm",
+        "suse": "qemu-x86"
+      }
+    },
+    "qemu-disk-tools": {
+      "aliases": [
+        "qemu-utils",
+        "qemu-img",
+        "qemu-tools"
+      ],
+      "providers": {
+        "apt": "qemu-utils",
+        "dnf": "qemu-img",
+        "suse": "qemu-tools"
+      },
+      "checks": [
+        "command:qemu-img"
+      ]
+    },
+    "libvirt-client": {
+      "aliases": [
+        "virsh",
+        "libvirt-clients"
+      ],
+      "providers": {
+        "apt": "libvirt-clients",
+        "dnf": "libvirt-client",
+        "suse": "libvirt-client"
+      },
+      "checks": [
+        "command:virsh"
+      ]
+    },
+    "virt-install": {
+      "providers": {
+        "apt": "virtinst",
+        "dnf": "virt-install",
+        "suse": "virt-install"
+      },
+      "checks": [
+        "command:virt-install"
+      ]
+    },
+    "uefi-firmware": {
+      "providers": {
+        "apt/x86_64": "ovmf",
+        "dnf/x86_64": "edk2-ovmf",
+        "suse/x86_64": "qemu-ovmf-x86_64"
+      }
+    },
+    "virtualbox": {
+      "providers": {
+        "default": "virtualbox",
+        "dnf": "VirtualBox"
+      }
+    },
+    "spice-guest-integration": {
+      "providers": {
+        "default": [
+          "spice-vdagent",
+          "qemu-guest-agent"
+        ]
+      },
+      "checks": [
+        "command:spice-vdagent",
+        "service:qemu-guest-agent.service"
+      ]
+    },
+    "gtk-vnc": {
+      "providers": {
+        "apt": "gir1.2-gtk-vnc-2.0",
+        "dnf": "gtk-vnc2",
+        "suse": "typelib-1_0-GtkVnc-2_0"
+      },
+      "checks": [
+        "gi:GtkVnc:2.0"
+      ]
+    },
+    "spice-gtk": {
+      "providers": {
+        "apt": "gir1.2-spiceclientgtk-3.0",
+        "dnf": "spice-gtk3",
+        "suse": "typelib-1_0-SpiceClientGtk-3_0"
+      },
+      "checks": [
+        "gi:SpiceClientGtk:3.0"
+      ]
+    },
+    "vte-terminal": {
+      "providers": {
+        "apt": "gir1.2-vte-2.91",
+        "dnf": "vte291",
+        "suse": "typelib-1_0-Vte-2_91"
+      },
+      "checks": [
+        "gi:Vte:2.91"
+      ]
+    },
+    "timezone-data": {
+      "aliases": [
+        "tzdata"
+      ],
+      "providers": {
+        "default": "tzdata",
+        "suse": "timezone"
+      }
+    },
+    "remote-desktop": {
+      "providers": {
+        "apt": [
+          "remmina",
+          "remmina-plugin-rdp"
+        ],
+        "dnf": [
+          "remmina",
+          "remmina-plugins-rdp"
+        ],
+        "suse": [
+          "remmina",
+          "remmina-plugin-rdp"
+        ]
+      },
+      "checks": [
+        "command:remmina",
+        "plugin:remmina-plugin-rdp.so"
+      ]
+    },
+    "remmina-plugin-rdp": {
+      "providers": {
+        "default": "remmina-plugin-rdp",
+        "dnf": "remmina-plugins-rdp"
+      }
+    },
+    "remmina-plugin-vnc": {
+      "providers": {
+        "default": "remmina-plugin-vnc",
+        "dnf": "remmina-plugins-vnc"
+      }
+    },
+    "remmina-plugin-spice": {
+      "providers": {
+        "default": "remmina-plugin-spice",
+        "dnf": "remmina-plugins-spice"
+      }
+    },
+    "remmina-plugin-secret": {
+      "providers": {
+        "default": "remmina-plugin-secret",
+        "dnf": "remmina-plugins-secret"
+      }
+    },
+    "ssh-client": {
+      "aliases": [
+        "openssh-clients",
+        "openssh-client"
+      ],
+      "providers": {
+        "apt": "openssh-client",
+        "dnf": "openssh-clients",
+        "suse": "openssh-clients"
+      },
+      "checks": [
+        "command:ssh"
+      ]
+    },
+    "ssh-server": {
+      "providers": {
+        "default": "openssh-server"
+      },
+      "checks": [
+        "command:sshd"
+      ]
+    },
+    "iperf3": {
+      "providers": {
+        "default": "iperf3",
+        "suse": "iperf"
+      },
+      "checks": [
+        "command:iperf3"
+      ]
+    },
+    "ffmpeg": {
+      "providers": {
+        "default": "ffmpeg",
+        "dnf": "ffmpeg-free",
+        "opensuse-leap": "ffmpeg-7"
+      },
+      "checks": [
+        "command:ffmpeg"
+      ]
+    },
+    "netcat": {
+      "providers": {
+        "apt": "netcat-openbsd",
+        "dnf": "nmap-ncat",
+        "suse": "netcat-openbsd"
+      },
+      "alternatives": {
+        "apt": [
+          "netcat-traditional"
+        ],
+        "suse": [
+          "netcat"
+        ]
+      },
+      "checks": [
+        "command:nc"
+      ]
+    },
+    "wireguard": {
+      "providers": {
+        "apt": "wireguard",
+        "dnf": "wireguard-tools",
+        "suse": "wireguard-tools"
+      },
+      "checks": [
+        "command:wg"
+      ]
+    },
+    "sshfs": {
+      "providers": {
+        "apt": "sshfs",
+        "dnf": "fuse-sshfs",
+        "suse": "sshfs"
+      },
+      "checks": [
+        "command:sshfs"
+      ]
+    },
+    "sensors": {
+      "aliases": [
+        "lm-sensors",
+        "lm_sensors"
+      ],
+      "providers": {
+        "apt": "lm-sensors",
+        "dnf": "lm_sensors",
+        "suse": "sensors"
+      },
+      "checks": [
+        "command:sensors"
+      ]
+    },
+    "image-tools": {
+      "aliases": [
+        "imagemagick",
+        "ImageMagick"
+      ],
+      "providers": {
+        "apt": "imagemagick",
+        "dnf": "ImageMagick",
+        "suse": "ImageMagick"
+      },
+      "checks": [
+        "any-command:magick,convert"
+      ]
+    },
+    "iso-builder": {
+      "providers": {
+        "apt": "genisoimage",
+        "dnf": "genisoimage",
+        "suse": "mkisofs"
+      },
+      "checks": [
+        "any-command:genisoimage,mkisofs"
+      ]
+    },
+    "x-server": {
+      "aliases": [
+        "xorg-x11-server",
+        "xserver-xorg"
+      ],
+      "providers": {
+        "apt": "xserver-xorg",
+        "dnf": "xorg-x11-server-Xorg",
+        "suse": "xorg-x11-server"
+      }
+    },
+    "build-tools": {
+      "providers": {
+        "apt": "build-essential",
+        "dnf": [
+          "gcc",
+          "gcc-c++",
+          "make"
+        ],
+        "suse": [
+          "gcc",
+          "gcc-c++",
+          "make"
+        ]
+      },
+      "checks": [
+        "command:gcc",
+        "command:g++",
+        "command:make"
+      ]
+    },
+    "package-config": {
+      "providers": {
+        "apt": "pkg-config",
+        "dnf": "pkgconf-pkg-config",
+        "suse": "pkgconf-pkg-config"
+      },
+      "checks": [
+        "command:pkg-config"
+      ]
+    },
+    "ssh-transfer": {
+      "providers": {
+        "default": "rsync"
+      },
+      "checks": [
+        "command:rsync"
+      ]
+    }
+  },
+  "groups": [
+    {
+      "title": "Private browsing",
+      "apps": {
+        "flatpak:com.brave.Browser": [
+          "Brave",
+          "",
+          [
+            "Internet_Browsing_Private"
+          ]
+        ],
+        "snap:firefox": [
+          "Firefox",
+          "",
+          [
+            "Internet_Browsing_Private"
+          ]
+        ],
+        "flatpak:io.github.ungoogled_software.ungoogled_chromium": [
+          "Ungoogled Chromium",
+          "",
+          [
+            "Internet_Browsing_Private"
+          ]
+        ],
+        "flatpak:org.torproject.torbrowser-launcher": [
+          "Tor Browser Launcher",
+          "",
+          [
+            "Internet_Browsing_Private"
+          ]
+        ],
+        "flatpak:net.mullvad.MullvadBrowser": [
+          "Mullvad Browser",
+          "",
+          [
+            "Internet_Browsing_Private"
+          ]
+        ]
+      },
+      "category": "Web & communication",
+      "icon": "web-browser",
+      "description": "Browse with tracking protection and privacy tools.",
+      "action": false
+    },
+    {
+      "title": "Web compatibility",
+      "apps": {
+        "flatpak:com.google.Chrome": [
+          "Google Chrome",
+          "",
+          [
+            "Internet_Browsing_Corporate"
+          ]
+        ],
+        "flatpak:com.microsoft.Edge": [
+          "Microsoft Edge",
+          "",
+          [
+            "Internet_Browsing_Corporate"
+          ]
+        ],
+        "flatpak:com.opera.Opera": [
+          "Opera",
+          "",
+          [
+            "Internet_Browsing_Corporate"
+          ]
+        ],
+        "flatpak:com.vivaldi.Vivaldi": [
+          "Vivaldi",
+          "",
+          [
+            "Internet_Browsing_Corporate"
+          ]
+        ]
+      },
+      "category": "Web & communication",
+      "icon": "web-browser",
+      "description": "Use websites and business apps across different browsers.",
+      "action": false
+    },
+    {
+      "title": "Private messaging",
+      "apps": {
+        "snap:signal-desktop": [
+          "Signal",
+          "",
+          [
+            "SEC:_Secure_Communication_Options"
+          ]
+        ],
+        "flatpak:org.telegram.desktop": [
+          "Telegram",
+          "",
+          [
+            "SEC:_Secure_Communication_Options"
+          ]
+        ]
+      },
+      "category": "Web & communication",
+      "icon": "mail-message-new",
+      "description": "Exchange messages and calls with Signal and Telegram.",
+      "action": false
+    },
+    {
+      "title": "Team chat & sharing",
+      "apps": {
+        "flatpak:org.discordapp.Discord": [
+          "Discord",
+          "",
+          [
+            "Office:_Collaboration_and_Communicaiton"
+          ]
+        ],
+        "flatpak:com.viber.Viber": [
+          "Viber",
+          "",
+          [
+            "Office:_Collaboration_and_Communicaiton"
+          ]
+        ],
+        "flatpak:org.gnome.Fractal": [
+          "Fractal",
+          "",
+          [
+            "Office:_Collaboration_and_Communicaiton"
+          ]
+        ],
+        "flatpak:org.x.Warpinator": [
+          "Warpinator",
+          "",
+          [
+            "Office:_Collaboration_and_Communicaiton"
+          ]
+        ],
+        "flatpak:com.github.IsmaelMartinez.teams_for_linux": [
+          "Teams for Linux",
+          "",
+          [
+            "Office:_Standard_Apps"
+          ]
+        ]
+      },
+      "category": "Web & communication",
+      "icon": "system-users",
+      "description": "Work together in chat rooms and share files nearby.",
+      "action": false
+    },
+    {
+      "title": "Documents & notes",
+      "apps": {
+        "flatpak:org.onlyoffice.desktopeditors": [
+          "ONLYOFFICE Desktop Editors",
+          "",
+          [
+            "Office:_Standard_Apps"
+          ]
+        ],
+        "flatpak:net.cozic.joplin_desktop": [
+          "Joplin",
+          "",
+          [
+            "Office:_Standard_Apps"
+          ]
+        ],
+        "flatpak:com.jgraph.drawio.desktop": [
+          "draw.io",
+          "",
+          [
+            "Office:_Standard_Apps"
+          ]
+        ],
+        "flatpak:com.vixalien.sticky": [
+          "Sticky Notes",
+          "",
+          [
+            "Office:_Standard_Apps"
+          ]
+        ]
+      },
+      "category": "Productivity",
+      "icon": "x-office-document",
+      "description": "Write documents, organize notes and draw diagrams.",
+      "action": false
+    },
+    {
+      "title": "AI assistants & image generation",
+      "apps": {
+        "flatpak:com.github.rafaelmardojai.ChatGPT": [
+          "ChatGPT desktop client",
+          "",
+          [
+            "Office:_AI_Tools"
+          ]
+        ],
+        "flatpak:com.jeffser.Alpaca": [
+          "Alpaca",
+          "",
+          [
+            "Office:_AI_Tools"
+          ]
+        ],
+        "snap:pygpt": [
+          "PyGPT",
+          "",
+          [
+            "Office:_AI_Tools"
+          ]
+        ],
+        "flatpak:com.nvidia.stable-diffusion-webui": [
+          "Stable Diffusion WebUI",
+          "",
+          [
+            "Office:_AI_Tools"
+          ]
+        ]
+      },
+      "category": "Productivity",
+      "icon": "applications-science",
+      "description": "Chat with models and generate images.",
+      "action": false
+    },
+    {
+      "title": "Archives & compression",
+      "apps": {
+        "flatpak:io.github.peazip.PeaZip": [
+          "PeaZip",
+          "",
+          [
+            "ADM:_Compression_Tools"
+          ]
+        ],
+        "native:zip": [
+          "ZIP",
+          "",
+          [
+            "ADM:_Compression_Tools"
+          ]
+        ],
+        "native:7zip": [
+          "7-Zip",
+          "",
+          [
+            "ADM:_Compression_Tools"
+          ]
+        ],
+        "native:rar": [
+          "RAR",
+          "apt",
+          [
+            "ADM:_Compression_Tools"
+          ]
+        ],
+        "native:unar": [
+          "RAR extraction (Unarchiver)",
+          "suse",
+          [
+            "ADM:_Compression_Tools"
+          ]
+        ],
+        "native:7zip-rar": [
+          "7-Zip RAR support",
+          "apt",
+          [
+            "ADM:_Compression_Tools"
+          ]
+        ]
+      },
+      "category": "Productivity",
+      "icon": "package-x-generic",
+      "description": "Create and extract compressed files.",
+      "action": false
+    },
+    {
+      "title": "Cloud file sync",
+      "apps": {
+        "vendor:nautilus-dropbox": [
+          "Dropbox",
+          "apt,dnf",
+          [
+            "CLOUD:_Dropbox_Cloud_Storage"
+          ]
+        ],
+        "vendor:megasync": [
+          "MEGA Desktop",
+          "",
+          [
+            "CLOUD:_MEGA_Cloud_Storage"
+          ]
+        ],
+        "vendor:megacmd": [
+          "MEGAcmd",
+          "",
+          [
+            "CLOUD:_MEGA_Cloud_Storage"
+          ]
+        ],
+        "vendor:nautilus-megasync": [
+          "MEGA for Nautilus",
+          "has:nautilus",
+          [
+            "CLOUD:_MEGA_Cloud_Storage"
+          ]
+        ],
+        "vendor:nemo-megasync": [
+          "MEGA for Nemo",
+          "has:nemo",
+          [
+            "CLOUD:_MEGA_Cloud_Storage"
+          ]
+        ],
+        "vendor:dolphin-megasync": [
+          "MEGA for Dolphin",
+          "has:dolphin",
+          [
+            "CLOUD:_MEGA_Cloud_Storage"
+          ]
+        ],
+        "vendor:thunar-megasync": [
+          "MEGA for Thunar",
+          "has:thunar",
+          [
+            "CLOUD:_MEGA_Cloud_Storage"
+          ]
+        ]
+      },
+      "category": "Productivity",
+      "icon": "folder-remote",
+      "description": "Synchronize folders with Dropbox and MEGA.",
+      "action": false
+    },
+    {
+      "title": "3D printing",
+      "apps": {
+        "flatpak:com.ultimaker.cura": [
+          "UltiMaker Cura",
+          "",
+          [
+            "Office:_3D_Printing"
+          ]
+        ],
+        "flatpak:com.prusa3d.PrusaSlicer": [
+          "PrusaSlicer",
+          "",
+          [
+            "Office:_3D_Printing"
+          ]
+        ],
+        "flatpak:net.meshlab.MeshLab": [
+          "MeshLab",
+          "",
+          [
+            "Office:_3D_Printing"
+          ]
+        ]
+      },
+      "category": "Design & engineering",
+      "icon": "printer",
+      "description": "Inspect meshes, slice models and prepare printer jobs.",
+      "action": false
+    },
+    {
+      "title": "CAD & 3D modeling",
+      "apps": {
+        "flatpak:org.blender.Blender": [
+          "Blender",
+          "",
+          [
+            "Office:_CAD_Software_Options",
+            "Media:_Video_Editing"
+          ]
+        ],
+        "flatpak:org.freecadweb.FreeCAD": [
+          "FreeCAD",
+          "",
+          [
+            "Office:_CAD_Software_Options"
+          ]
+        ],
+        "flatpak:org.openscad.OpenSCAD": [
+          "OpenSCAD",
+          "",
+          [
+            "Office:_CAD_Software_Options"
+          ]
+        ],
+        "flatpak:org.leocad.LeoCAD": [
+          "LeoCAD",
+          "",
+          [
+            "Office:_CAD_Software_Options"
+          ]
+        ],
+        "flatpak:com.sweethome3d.Sweethome3d": [
+          "Sweet Home 3D",
+          "",
+          [
+            "Office:_CAD_Software_Options"
+          ]
+        ]
+      },
+      "category": "Design & engineering",
+      "icon": "applications-engineering",
+      "description": "Design parts, buildings, models and animations.",
+      "action": false
+    },
+    {
+      "title": "Digital art & photography",
+      "apps": {
+        "flatpak:org.kde.krita": [
+          "Krita",
+          "",
+          [
+            "Media:_Digital_Art_and_Imaging"
+          ]
+        ],
+        "flatpak:org.gimp.GIMP": [
+          "GIMP",
+          "",
+          [
+            "Media:_Digital_Art_and_Imaging"
+          ]
+        ],
+        "flatpak:org.inkscape.Inkscape": [
+          "Inkscape",
+          "",
+          [
+            "Media:_Digital_Art_and_Imaging"
+          ]
+        ],
+        "snap:photoscape": [
+          "PhotoScape",
+          "",
+          [
+            "Media:_Digital_Art_and_Imaging"
+          ]
+        ],
+        "snap:upscayl": [
+          "Upscayl",
+          "",
+          [
+            "Media:_Digital_Art_and_Imaging"
+          ]
+        ]
+      },
+      "category": "Design & engineering",
+      "icon": "applications-graphics",
+      "description": "Paint, edit photos and create vector graphics.",
+      "action": false
+    },
+    {
+      "title": "Music & video streaming",
+      "apps": {
+        "flatpak:com.spotify.Client": [
+          "Spotify",
+          "",
+          [
+            "Media:_Streaming_Apps"
+          ]
+        ],
+        "flatpak:com.stremio.Stremio": [
+          "Stremio",
+          "",
+          [
+            "Media:_Streaming_Apps"
+          ]
+        ],
+        "flatpak:com.github.needleandthread.vocal": [
+          "Vocal",
+          "",
+          [
+            "Media:_Streaming_Apps"
+          ]
+        ],
+        "snap:red-app": [
+          "Red YouTube player",
+          "",
+          [
+            "Media:_Streaming_Apps"
+          ]
+        ]
+      },
+      "category": "Media & games",
+      "icon": "audio-x-generic",
+      "description": "Watch online video, play music and follow podcasts.",
+      "action": false
+    },
+    {
+      "title": "Plex home media",
+      "apps": {
+        "flatpak:com.plexamp.Plexamp": [
+          "Plexamp",
+          "",
+          [
+            "Media:_Streaming_Apps"
+          ]
+        ],
+        "flatpak:tv.plex.PlexDesktop": [
+          "Plex Desktop",
+          "",
+          [
+            "Media:_Streaming_Apps"
+          ]
+        ],
+        "snap:plexmediaserver": [
+          "Plex Media Server",
+          "",
+          [
+            "Media:_Streaming_Servers"
+          ]
+        ]
+      },
+      "category": "Media & games",
+      "icon": "network-server",
+      "description": "Host a media library and stream it to your desktop.",
+      "action": false
+    },
+    {
+      "title": "Local playback",
+      "apps": {
+        "flatpak:org.videolan.VLC": [
+          "VLC",
+          "",
+          [
+            "Media:_Players"
+          ]
+        ],
+        "flatpak:io.github.celluloid_player.Celluloid": [
+          "Celluloid",
+          "",
+          [
+            "Media:_Players"
+          ]
+        ],
+        "flatpak:com.github.taiko2k.tauonmb": [
+          "Tauon Music Box",
+          "",
+          [
+            "Media:_Players"
+          ]
+        ],
+        "flatpak:com.github.geigi.cozy": [
+          "Cozy audiobooks",
+          "",
+          [
+            "Media:_Players"
+          ]
+        ]
+      },
+      "category": "Media & games",
+      "icon": "media-playback-start",
+      "description": "Play videos, music and audiobooks stored on this computer.",
+      "action": false
+    },
+    {
+      "title": "Audio & music production",
+      "apps": {
+        "flatpak:org.audacityteam.Audacity": [
+          "Audacity",
+          "",
+          [
+            "Media:_Audio_Editing_Options"
+          ]
+        ],
+        "flatpak:org.musescore.MuseScore": [
+          "MuseScore",
+          "",
+          [
+            "Media:_Audio_Editing_Options"
+          ]
+        ],
+        "flatpak:org.musicbrainz.Picard": [
+          "MusicBrainz Picard",
+          "",
+          [
+            "Media:_Audio_Editing_Options"
+          ]
+        ]
+      },
+      "category": "Media & games",
+      "icon": "audio-input-microphone",
+      "description": "Record audio, write scores and tag music collections.",
+      "action": false
+    },
+    {
+      "title": "Video production",
+      "apps": {
+        "flatpak:com.obsproject.Studio": [
+          "OBS Studio",
+          "",
+          [
+            "Media:_Video_Editing"
+          ]
+        ],
+        "flatpak:org.kde.kdenlive": [
+          "Kdenlive",
+          "",
+          [
+            "Media:_Video_Editing"
+          ]
+        ],
+        "flatpak:org.shotcut.Shotcut": [
+          "Shotcut",
+          "",
+          [
+            "Media:_Video_Editing"
+          ]
+        ],
+        "flatpak:org.openshot.OpenShot": [
+          "OpenShot",
+          "",
+          [
+            "Media:_Video_Editing"
+          ]
+        ],
+        "flatpak:io.github.jliljebl.Flowblade": [
+          "Flowblade",
+          "",
+          [
+            "Media:_Video_Editing"
+          ]
+        ],
+        "flatpak:com.ozmartians.VidCutter": [
+          "VidCutter",
+          "",
+          [
+            "Media:_Video_Editing"
+          ]
+        ],
+        "flatpak:org.kde.subtitlecomposer": [
+          "Subtitle Composer",
+          "",
+          [
+            "Media:_Video_Editing"
+          ]
+        ]
+      },
+      "category": "Media & games",
+      "icon": "camera-video",
+      "description": "Record the screen, edit footage and add subtitles.",
+      "action": false
+    },
+    {
+      "title": "Video conversion & discs",
+      "apps": {
+        "flatpak:fr.handbrake.ghb": [
+          "HandBrake",
+          "",
+          [
+            "Media:_Video_Editing"
+          ]
+        ],
+        "flatpak:org.bunkus.mkvtoolnix-gui": [
+          "MKVToolNix",
+          "",
+          [
+            "Media:_Video_Editing"
+          ]
+        ],
+        "flatpak:com.makemkv.MakeMKV": [
+          "MakeMKV",
+          "",
+          [
+            "Media:_Video_Editing"
+          ]
+        ],
+        "snap:k3b": [
+          "K3b",
+          "",
+          [
+            "Media:_Video_Editing"
+          ]
+        ],
+        "capability:ffmpeg": [
+          "FFmpeg",
+          "",
+          [
+            "Media:_Video_Editing"
+          ]
+        ]
+      },
+      "category": "Media & games",
+      "icon": "media-optical",
+      "description": "Transcode video, manage MKV tracks and author discs.",
+      "action": false
+    },
+    {
+      "title": "PC gaming",
+      "apps": {
+        "vendor:steam": [
+          "Steam",
+          "",
+          [
+            "Top_Curated_Games_for_Linux"
+          ]
+        ],
+        "flatpak:com.mojang.Minecraft": [
+          "Minecraft Launcher",
+          "",
+          [
+            "Top_Curated_Games_for_Linux"
+          ]
+        ],
+        "flatpak:com.play0ad.zeroad": [
+          "0 A.D.",
+          "",
+          [
+            "Top_Curated_Games_for_Linux"
+          ]
+        ],
+        "flatpak:net.supertuxkart.SuperTuxKart": [
+          "SuperTuxKart",
+          "",
+          [
+            "Top_Curated_Games_for_Linux"
+          ]
+        ],
+        "flatpak:com.github.fabiocolacio.marsshooter": [
+          "M.A.R.S.",
+          "",
+          [
+            "Top_Curated_Games_for_Linux"
+          ]
+        ],
+        "flatpak:com.moddb.TotalChaos": [
+          "Total Chaos",
+          "",
+          [
+            "Top_Curated_Games_for_Linux"
+          ]
+        ],
+        "flatpak:com.viewizard.AstroMenace": [
+          "AstroMenace",
+          "",
+          [
+            "Top_Curated_Games_for_Linux"
+          ]
+        ],
+        "flatpak:io.github.EndlessSky.endless-sky": [
+          "Endless Sky",
+          "",
+          [
+            "Top_Curated_Games_for_Linux"
+          ]
+        ],
+        "flatpak:com.albiononline.AlbionOnline": [
+          "Albion Online",
+          "",
+          [
+            "Top_Curated_Games_for_Linux"
+          ]
+        ],
+        "flatpak:com.endlessnetwork.aqueducts": [
+          "Aqueducts",
+          "",
+          [
+            "Top_Curated_Games_for_Linux"
+          ]
+        ],
+        "flatpak:de.billardgl.Billardgl": [
+          "BillardGL",
+          "",
+          [
+            "Top_Curated_Games_for_Linux"
+          ]
+        ],
+        "flatpak:ws.openarena.OpenArena": [
+          "OpenArena",
+          "",
+          [
+            "Top_Curated_Games_for_Linux"
+          ]
+        ]
+      },
+      "category": "Media & games",
+      "icon": "applications-games",
+      "description": "Install game launchers and play desktop games.",
+      "action": false
+    },
+    {
+      "title": "Software development",
+      "apps": {
+        "flatpak:com.visualstudio.code": [
+          "Visual Studio Code",
+          "",
+          [
+            "Office:_Developer_Software"
+          ]
+        ],
+        "native:git": [
+          "Git",
+          "",
+          [
+            "Office:_Developer_Software"
+          ]
+        ],
+        "snap:gitkraken": [
+          "GitKraken",
+          "",
+          [
+            "Office:_Developer_Software"
+          ]
+        ],
+        "snap:nvim": [
+          "Neovim",
+          "",
+          [
+            "Office:_Developer_Software"
+          ]
+        ],
+        "native:build-essential": [
+          "Build Essential",
+          "apt",
+          [
+            "Office:_Developer_Software"
+          ]
+        ],
+        "native:gcc": [
+          "GCC",
+          "dnf,suse",
+          [
+            "Office:_Developer_Software"
+          ]
+        ],
+        "native:make": [
+          "Make",
+          "dnf,suse",
+          [
+            "Office:_Developer_Software"
+          ]
+        ]
+      },
+      "category": "Development & cloud",
+      "icon": "applications-development",
+      "description": "Write code, compile software and manage source control.",
+      "action": false
+    },
+    {
+      "title": "Cloud administration",
+      "apps": {
+        "snap:powershell": [
+          "PowerShell",
+          "",
+          [
+            "CLOUD:_Management_Options"
+          ]
+        ],
+        "snap:azure-cli": [
+          "Azure CLI",
+          "",
+          [
+            "CLOUD:_Management_Options"
+          ]
+        ],
+        "snap:storage-explorer": [
+          "Azure Storage Explorer",
+          "",
+          [
+            "CLOUD:_Management_Options"
+          ]
+        ],
+        "snap:google-cloud-sdk": [
+          "Google Cloud SDK",
+          "",
+          [
+            "CLOUD:_Management_Options"
+          ]
+        ],
+        "snap:aws-cli": [
+          "AWS CLI",
+          "",
+          [
+            "CLOUD:_Management_Options"
+          ]
+        ],
+        "snap:aws-iot-greengrass": [
+          "AWS IoT Greengrass",
+          "",
+          [
+            "CLOUD:_Management_Options"
+          ]
+        ],
+        "snap:amazon-ssm-agent": [
+          "Amazon SSM Agent",
+          "",
+          [
+            "CLOUD:_Management_Options"
+          ]
+        ]
+      },
+      "category": "Development & cloud",
+      "icon": "network-server",
+      "description": "Manage Azure, Google Cloud and Amazon Web Services.",
+      "action": false
+    },
+    {
+      "title": "Cloud image building",
+      "apps": {
+        "snap:ubuntu-cloud-image": [
+          "Ubuntu Cloud Image",
+          "",
+          [
+            "CLOUD:_Management_Options"
+          ]
+        ],
+        "snap:ubuntu-image": [
+          "Ubuntu Image",
+          "",
+          [
+            "CLOUD:_Management_Options"
+          ]
+        ],
+        "snap:juju": [
+          "Juju",
+          "",
+          [
+            "CLOUD:_Management_Options"
+          ]
+        ]
+      },
+      "category": "Development & cloud",
+      "icon": "drive-harddisk",
+      "description": "Build Ubuntu images and orchestrate workloads.",
+      "action": false
+    },
+    {
+      "title": "KVM virtual machines",
+      "apps": {
+        "native:virt-manager": [
+          "Virtual Machine Manager",
+          "",
+          [
+            "Virtualization:_Desktop_Software"
+          ]
+        ],
+        "capability:qemu-kvm": [
+          "QEMU / KVM",
+          "",
+          [
+            "Virtualization:_Desktop_Software"
+          ]
+        ]
+      },
+      "category": "Development & cloud",
+      "icon": "computer",
+      "description": "Create and operate virtual machines with QEMU and KVM.",
+      "action": false
+    },
+    {
+      "title": "VirtualBox machines",
+      "apps": {
+        "capability:virtualbox": [
+          "VirtualBox",
+          "",
+          [
+            "Virtualization:_VirtualBox"
+          ]
+        ],
+        "native:virtualbox-qt": [
+          "VirtualBox graphical console",
+          "apt,suse",
+          [
+            "Virtualization:_VirtualBox"
+          ]
+        ],
+        "native:virtualbox-guest-additions-iso": [
+          "VirtualBox Guest Additions image",
+          "apt,suse",
+          [
+            "Virtualization:_VirtualBox"
+          ]
+        ]
+      },
+      "category": "Development & cloud",
+      "icon": "computer",
+      "description": "Run VirtualBox guests and connect them to the host desktop.",
+      "action": false
+    },
+    {
+      "title": "Windows & DOS compatibility",
+      "apps": {
+        "native:wine": [
+          "Wine",
+          "",
+          [
+            "ADM:_Linux_Subsystem_for_Windows"
+          ]
+        ],
+        "native:winetricks": [
+          "Winetricks",
+          "",
+          [
+            "ADM:_Linux_Subsystem_for_Windows"
+          ]
+        ],
+        "snap:dosbox-x": [
+          "DOSBox-X",
+          "",
+          [
+            "ADM:_Linux_Subsystem_for_Windows"
+          ]
+        ],
+        "snap:acrordrdc": [
+          "Adobe Acrobat Reader",
+          "",
+          [
+            "ADM:_Linux_Subsystem_for_Windows"
+          ]
+        ],
+        "snap:notepad-plus-plus": [
+          "Notepad++",
+          "",
+          [
+            "ADM:_Linux_Subsystem_for_Windows"
+          ]
+        ],
+        "snap:resourcehacker": [
+          "Resource Hacker",
+          "",
+          [
+            "ADM:_Linux_Subsystem_for_Windows"
+          ]
+        ],
+        "snap:multicommander": [
+          "Multi Commander",
+          "",
+          [
+            "ADM:_Linux_Subsystem_for_Windows"
+          ]
+        ]
+      },
+      "category": "Development & cloud",
+      "icon": "computer",
+      "description": "Run Windows and DOS applications on Linux.",
+      "action": false
+    },
+    {
+      "title": "Software stores",
+      "apps": {
+        "flatpak:io.github.kolunmi.Bazaar": [
+          "Bazaar",
+          "",
+          [
+            "ADM:_Software_Stores"
+          ]
+        ],
+        "native:gnome-software": [
+          "GNOME Software",
+          "",
+          [
+            "ADM:_Software_Stores"
+          ]
+        ],
+        "flatpak:com.github.tchx84.Flatseal": [
+          "Flatseal · Flatpak permissions",
+          "",
+          [
+            "-"
+          ]
+        ],
+        "snap:snap-store": [
+          "Snap Store",
+          "",
+          [
+            "ADM:_Software_Stores"
+          ]
+        ],
+        "flatpak:net.codelogistics.webapps": [
+          "Web Apps",
+          "",
+          [
+            "ADM:_Software_Stores"
+          ]
+        ]
+      },
+      "category": "Administration",
+      "icon": "system-software-install",
+      "description": "Find and manage native, Flatpak, Snap and web applications.",
+      "action": false
+    },
+    {
+      "title": "System monitoring",
+      "apps": {
+        "flatpak:io.missioncenter.MissionCenter": [
+          "Mission Center",
+          "",
+          [
+            "ADM:_System_Admin_Tools"
+          ]
+        ],
+        "native:htop": [
+          "htop",
+          "",
+          [
+            "ADM:_System_Admin_Tools"
+          ]
+        ],
+        "native:btop": [
+          "btop",
+          "",
+          [
+            "ADM:_System_Admin_Tools"
+          ]
+        ],
+        "native:glances": [
+          "Glances",
+          "",
+          [
+            "ADM:_System_Admin_Tools"
+          ]
+        ]
+      },
+      "category": "Administration",
+      "icon": "utilities-system-monitor",
+      "description": "Inspect system load, processes and resource use.",
+      "action": false
+    },
+    {
+      "title": "Disks, backup & cleanup",
+      "apps": {
+        "flatpak:org.gnome.baobab": [
+          "Disk Usage Analyzer",
+          "",
+          [
+            "ADM:_System_Admin_Tools"
+          ]
+        ],
+        "flatpak:org.gnome.World.PikaBackup": [
+          "Pika Backup",
+          "",
+          [
+            "ADM:_System_Admin_Tools"
+          ]
+        ],
+        "flatpak:io.github.giantpinkrobots.flatsweep": [
+          "Flatsweep",
+          "",
+          [
+            "ADM:_System_Admin_Tools"
+          ]
+        ],
+        "native:bleachbit": [
+          "BleachBit",
+          "",
+          [
+            "ADM:_System_Admin_Tools"
+          ]
+        ],
+        "native:gparted": [
+          "GParted",
+          "",
+          [
+            "ADM:_System_Admin_Tools"
+          ]
+        ]
+      },
+      "category": "Administration",
+      "icon": "drive-harddisk",
+      "description": "Analyze storage, back up files and clean up unused data.",
+      "action": false
+    },
+    {
+      "title": "File transfer",
+      "apps": {
+        "native:filezilla": [
+          "FileZilla",
+          "",
+          [
+            "ADM:_System_Admin_Tools"
+          ]
+        ],
+        "capability:sshfs": [
+          "SSHFS",
+          "",
+          [
+            "ADM:_System_Admin_Tools"
+          ]
+        ]
+      },
+      "category": "Administration",
+      "icon": "folder-remote",
+      "description": "Transfer files and mount remote folders.",
+      "action": false
+    },
+    {
+      "title": "Terminal workspaces",
+      "apps": {
+        "native:dialog": [
+          "Dialog",
+          "",
+          [
+            "ADM:_System_Admin_Tools"
+          ]
+        ],
+        "native:byobu": [
+          "Byobu",
+          "",
+          [
+            "ADM:_System_Admin_Tools"
+          ]
+        ],
+        "native:tilix": [
+          "Tilix",
+          "",
+          [
+            "ADM:_Advanced_Terminals"
+          ]
+        ],
+        "snap:waveterm": [
+          "Wave Terminal",
+          "",
+          [
+            "ADM:_Advanced_Terminals"
+          ]
+        ]
+      },
+      "category": "Administration",
+      "icon": "utilities-terminal",
+      "description": "Manage shells, terminal menus and reconnectable sessions.",
+      "action": false
+    },
+    {
+      "title": "Remote support",
+      "apps": {
+        "flatpak:com.rustdesk.RustDesk": [
+          "RustDesk",
+          "",
+          [
+            "RDP:_RustDesk_Remote_Desktop"
+          ]
+        ],
+        "flatpak:com.anydesk.Anydesk": [
+          "AnyDesk",
+          "",
+          [
+            "RDP:_Anydesk_Remote_Desktop"
+          ]
+        ],
+        "flatpak:com.google.ChromeRemoteDesktop": [
+          "Chrome Remote Desktop",
+          "",
+          [
+            "RDP:_Chrome_Remote_Desktop"
+          ]
+        ],
+        "vendor:teamviewer": [
+          "TeamViewer",
+          "",
+          [
+            "RDP:_Team_Viewer_Remote_Desktop"
+          ]
+        ],
+        "vendor:icaclient": [
+          "Citrix Workspace",
+          "",
+          [
+            "RDP:_Citrix_App"
+          ]
+        ]
+      },
+      "category": "Administration",
+      "icon": "preferences-desktop-remote-desktop",
+      "description": "Connect to other desktops or receive assistance.",
+      "action": false
+    },
+    {
+      "title": "Remote desktop protocols",
+      "apps": {
+        "native:remmina": [
+          "Remmina",
+          "",
+          [
+            "RDP:_Remmina_Remote_Desktop"
+          ]
+        ],
+        "capability:remmina-plugin-rdp": [
+          "Remmina · RDP",
+          "",
+          [
+            "RDP:_Remmina_Remote_Desktop"
+          ]
+        ],
+        "capability:remmina-plugin-vnc": [
+          "Remmina · VNC",
+          "",
+          [
+            "RDP:_Remmina_Remote_Desktop"
+          ]
+        ],
+        "capability:remmina-plugin-secret": [
+          "Remmina · Secrets",
+          "",
+          [
+            "RDP:_Remmina_Remote_Desktop"
+          ]
+        ],
+        "capability:remmina-plugin-spice": [
+          "Remmina · SPICE",
+          "",
+          [
+            "RDP:_Remmina_Remote_Desktop"
+          ]
+        ],
+        "native:remmina-plugin-telepathy": [
+          "Remmina · Telepathy",
+          "",
+          [
+            "RDP:_Remmina_Remote_Desktop"
+          ]
+        ]
+      },
+      "category": "Administration",
+      "icon": "preferences-desktop-remote-desktop",
+      "description": "Use Remmina with the protocols and integrations you need.",
+      "action": false
+    },
+    {
+      "title": "Network diagnostics",
+      "apps": {
+        "native:nmap": [
+          "Nmap",
+          "",
+          [
+            "ADM:_System_Admin_Tools",
+            "SEC:_network_security"
+          ]
+        ],
+        "native:iftop": [
+          "iftop",
+          "",
+          [
+            "ADM:_System_Admin_Tools"
+          ]
+        ],
+        "native:nethogs": [
+          "NetHogs",
+          "",
+          [
+            "ADM:_System_Admin_Tools"
+          ]
+        ],
+        "native:bmon": [
+          "bmon",
+          "",
+          [
+            "ADM:_System_Admin_Tools"
+          ]
+        ],
+        "native:wireshark": [
+          "Wireshark",
+          "",
+          [
+            "SEC:_network_security"
+          ]
+        ],
+        "native:tcpdump": [
+          "tcpdump",
+          "",
+          [
+            "SEC:_network_security"
+          ]
+        ],
+        "capability:iperf3": [
+          "iPerf3",
+          "",
+          [
+            "SEC:_network_security"
+          ]
+        ],
+        "capability:netcat": [
+          "Netcat",
+          "",
+          [
+            "SEC:_network_security"
+          ]
+        ],
+        "native:aircrack-ng": [
+          "Aircrack-ng",
+          "",
+          [
+            "SEC:_network_security"
+          ]
+        ]
+      },
+      "category": "Privacy & security",
+      "icon": "network-wired",
+      "description": "Inspect network traffic and measure bandwidth.",
+      "action": false
+    },
+    {
+      "title": "Password management",
+      "apps": {
+        "flatpak:org.keepassxc.KeePassXC": [
+          "KeePassXC",
+          "",
+          [
+            "SEC:_Password_Management"
+          ]
+        ]
+      },
+      "category": "Privacy & security",
+      "icon": "dialog-password",
+      "description": "Store credentials in an offline password vault.",
+      "action": false
+    },
+    {
+      "title": "Encrypted storage",
+      "apps": {
+        "flatpak:org.cryptomator.Cryptomator": [
+          "Cryptomator",
+          "",
+          [
+            "SEC:_Secure_Storage"
+          ]
+        ],
+        "flatpak:com.veracrypt.VeraCrypt": [
+          "VeraCrypt",
+          "",
+          [
+            "SEC:_Secure_Storage"
+          ]
+        ]
+      },
+      "category": "Privacy & security",
+      "icon": "changes-prevent",
+      "description": "Protect files locally and in cloud folders.",
+      "action": false
+    },
+    {
+      "title": "Proton mail & identity",
+      "apps": {
+        "snap:proton-mail": [
+          "Proton Mail",
+          "",
+          [
+            "SEC:_Proton_Suite_of_Ecrypted_Services"
+          ]
+        ],
+        "snap:proton-pass": [
+          "Proton Pass",
+          "",
+          [
+            "SEC:_Proton_Suite_of_Ecrypted_Services"
+          ]
+        ],
+        "snap:protonmail-bridge": [
+          "Proton Mail Bridge",
+          "",
+          [
+            "SEC:_Proton_Suite_of_Ecrypted_Services"
+          ]
+        ],
+        "vendor:proton-authenticator": [
+          "Proton Authenticator",
+          "apt,dnf",
+          [
+            "SEC:_Proton_Suite_of_Ecrypted_Services"
+          ]
+        ]
+      },
+      "category": "Privacy & security",
+      "icon": "mail-unread",
+      "description": "Use encrypted mail, a password manager and two-factor authentication.",
+      "action": false
+    },
+    {
+      "title": "VPN connections",
+      "apps": {
+        "vendor:proton-vpn-gnome-desktop": [
+          "Proton VPN",
+          "apt,dnf",
+          [
+            "SEC:_Proton_Suite_of_Ecrypted_Services"
+          ]
+        ],
+        "vendor:proton-vpn-cli": [
+          "Proton VPN CLI",
+          "apt,dnf",
+          [
+            "SEC:_Proton_Suite_of_Ecrypted_Services"
+          ]
+        ],
+        "capability:wireguard": [
+          "WireGuard",
+          "",
+          [
+            "SEC:_VPN_Software"
+          ]
+        ],
+        "native:openvpn": [
+          "OpenVPN",
+          "",
+          [
+            "SEC:_VPN_Software"
+          ]
+        ],
+        "vendor:mullvad-vpn": [
+          "Mullvad VPN",
+          "apt,dnf",
+          [
+            "SEC:_VPN_Software"
+          ]
+        ]
+      },
+      "category": "Privacy & security",
+      "icon": "network-vpn",
+      "description": "Connect through a virtual private network.",
+      "action": false
+    },
+    {
+      "title": "OEM configuration",
+      "apps": {
+        "setup:OEM:_Themes_and_Tweaks": [
+          "Apply OEM desktop, firewall, power and new-user settings",
+          "",
+          [
+            "OEM:_Themes_and_Tweaks"
+          ]
+        ],
+        "setup:OEM:_Restricted_Fonts": [
+          "Install additional fonts and compression tools",
+          "",
+          [
+            "OEM:_Restricted_Fonts"
+          ]
+        ],
+        "setup:OEM:_Remove_non_western_latin_fonts": [
+          "Remove non-Western fonts from the system",
+          "",
+          [
+            "OEM:_Remove_non_western_latin_fonts"
+          ]
+        ]
+      },
+      "category": "System setup",
+      "icon": "preferences-system",
+      "description": "One-way actions, not removable apps. Review the effects before applying.",
+      "action": true
+    },
+    {
+      "title": "Desktop customization",
+      "apps": {
+        "native:gnome-tweaks": [
+          "GNOME Tweaks",
+          "",
+          [
+            "-"
+          ]
+        ],
+        "capability:extension-manager": [
+          "Extension Manager",
+          "",
+          [
+            "-"
+          ]
+        ],
+        "capability:gnome-extensions-app": [
+          "GNOME Extensions",
+          "",
+          [
+            "-"
+          ]
+        ],
+        "capability:appindicator": [
+          "AppIndicator extension",
+          "",
+          [
+            "-"
+          ]
+        ],
+        "capability:arc-theme": [
+          "Arc GTK theme (optional)",
+          "",
+          [
+            "-"
+          ]
+        ],
+        "snap:gtk-theme-breeze": [
+          "Breeze GTK theme",
+          "",
+          [
+            "-"
+          ]
+        ]
+      },
+      "category": "Desktop",
+      "icon": "preferences-desktop",
+      "description": "Change desktop appearance and manage extensions.",
+      "action": false
+    }
+  ],
+  "inputs": {
+    "recipes.yaml": "605fa90c376308c3c7168235c72325b31466f58edcfd270e303b43d2860888de",
+    "packages.yaml": "0634e63cd22f4367dcba413037993edfa5813f7dfd2b2e60d2bc5f3936d26037",
+    "handlers.sh": "86e83ca21080ddbfd38780efac475ae0e8baeeb8bf5884d2791d802011132f1a"
+  },
+  "bash": "852c80fceb17047c51bddeb6f4772b6b7ded156415b199cb3a08799d64ae2727"
+}

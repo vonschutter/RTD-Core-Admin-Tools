@@ -27,6 +27,11 @@ def values(schema, key):
 def append_values(schema, key, additions):
     items = values(schema, key)
     updated = list(dict.fromkeys([*items, *additions]))
+    # Only retire our old ID in the managed folder. A rollback restores
+    # the launcher and the previous login helper can re-add it normally.
+    retired = "rtd-oem-bundle-manager-legacy.desktop"
+    if schema == FOLDER and key == "apps" and retired in updated and retired not in additions:
+        updated.remove(retired)
     if updated != items:
         setting("set", schema, key, repr(updated))
 

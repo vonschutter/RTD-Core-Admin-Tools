@@ -1,0 +1,637 @@
+# RTD software recipes — edit here, then run python3 core/software/build.py.
+# Keys below recipes are stable OEM receipt IDs, not translated display text.
+# Each group is a page in the picker. Matching titles merge; extra items do
+# not count toward the OEM receipt. "when" restricts distribution families
+# or requires a host app. A handler lives in handlers.sh, never inline YAML.
+# capability: IDs are looked up in packages.yaml. native: is a native request.
+# See README.md for examples and the offline validation command.
+version: 1
+recipes:
+
+  # ---------- Web and communications · share applications without duplicating installations
+  Internet_Browsing_Private:
+    default: true
+    handler: true
+    groups:
+    - title: Private browsing
+      category: Web & communication
+      icon: web-browser
+      description: Browse with tracking protection and privacy tools.
+      apps:
+        flatpak:com.brave.Browser: Brave
+        snap:firefox: Firefox
+        flatpak:io.github.ungoogled_software.ungoogled_chromium: Ungoogled Chromium
+        flatpak:org.torproject.torbrowser-launcher: Tor Browser Launcher
+        flatpak:net.mullvad.MullvadBrowser: Mullvad Browser
+
+  Internet_Browsing_Corporate:
+    default: false
+    groups:
+    - title: Web compatibility
+      category: Web & communication
+      icon: web-browser
+      description: Use websites and business apps across different browsers.
+      apps:
+        flatpak:com.google.Chrome: Google Chrome
+        flatpak:com.microsoft.Edge: Microsoft Edge
+        flatpak:com.opera.Opera: Opera
+        flatpak:com.vivaldi.Vivaldi: Vivaldi
+
+  SEC:_Secure_Communication_Options:
+    default: true
+    handler: true
+    groups:
+    - title: Private messaging
+      category: Web & communication
+      icon: mail-message-new
+      description: Exchange messages and calls with Signal and Telegram.
+      apps:
+        snap:signal-desktop: Signal
+        flatpak:org.telegram.desktop: Telegram
+
+  Office:_Collaboration_and_Communicaiton:
+    default: false
+    groups:
+    - title: Team chat & sharing
+      category: Web & communication
+      icon: system-users
+      description: Work together in chat rooms and share files nearby.
+      apps:
+        flatpak:org.discordapp.Discord: Discord
+        flatpak:com.viber.Viber: Viber
+        flatpak:org.gnome.Fractal: Fractal
+        flatpak:org.x.Warpinator: Warpinator
+
+  # ---------- Office and productivity · app labels are editable; receipt IDs are not
+  Office:_Standard_Apps:
+    default: true
+    groups:
+    - title: Documents & notes
+      category: Productivity
+      icon: x-office-document
+      description: Write documents, organize notes and draw diagrams.
+      apps:
+        flatpak:org.onlyoffice.desktopeditors: ONLYOFFICE Desktop Editors
+        flatpak:net.cozic.joplin_desktop: Joplin
+        flatpak:com.jgraph.drawio.desktop: draw.io
+        flatpak:com.vixalien.sticky: Sticky Notes
+    - title: Team chat & sharing
+      apps:
+        flatpak:com.github.IsmaelMartinez.teams_for_linux: Teams for Linux
+
+  Office:_AI_Tools:
+    default: false
+    groups:
+    - title: AI assistants & image generation
+      category: Productivity
+      icon: applications-science
+      description: Chat with models and generate images.
+      apps:
+        flatpak:com.github.rafaelmardojai.ChatGPT: ChatGPT desktop client
+        flatpak:com.jeffser.Alpaca: Alpaca
+        snap:pygpt: PyGPT
+        flatpak:com.nvidia.stable-diffusion-webui: Stable Diffusion WebUI
+
+  # ---------- Archives and cloud sync · conditional packages use when: and preserve their owner
+  ADM:_Compression_Tools:
+    default: true
+    handler: true
+    groups:
+    - title: Archives & compression
+      category: Productivity
+      icon: package-x-generic
+      description: Create and extract compressed files.
+      apps:
+        flatpak:io.github.peazip.PeaZip: PeaZip
+        native:zip: ZIP
+        native:7zip: 7-Zip
+        native:rar:
+          name: RAR
+          when: apt
+        native:unar:
+          name: RAR extraction (Unarchiver)
+          when: suse
+        native:7zip-rar:
+          name: 7-Zip RAR support
+          when: apt
+
+  CLOUD:_Dropbox_Cloud_Storage:
+    default: false
+    handler: true
+    groups:
+    - title: Cloud file sync
+      category: Productivity
+      icon: folder-remote
+      description: Synchronize folders with Dropbox and MEGA.
+      apps:
+        vendor:nautilus-dropbox:
+          name: Dropbox
+          when: apt,dnf
+
+  CLOUD:_MEGA_Cloud_Storage:
+    default: false
+    handler: true
+    groups:
+    - title: Cloud file sync
+      apps:
+        vendor:megasync: MEGA Desktop
+        vendor:megacmd: MEGAcmd
+        vendor:nautilus-megasync:
+          name: MEGA for Nautilus
+          when: has:nautilus
+        vendor:nemo-megasync:
+          name: MEGA for Nemo
+          when: has:nemo
+        vendor:dolphin-megasync:
+          name: MEGA for Dolphin
+          when: has:dolphin
+        vendor:thunar-megasync:
+          name: MEGA for Thunar
+          when: has:thunar
+
+  # ---------- Design and media · identical group titles intentionally merge
+  Office:_3D_Printing:
+    default: false
+    groups:
+    - title: 3D printing
+      category: Design & engineering
+      icon: printer
+      description: Inspect meshes, slice models and prepare printer jobs.
+      apps:
+        flatpak:com.ultimaker.cura: UltiMaker Cura
+        flatpak:com.prusa3d.PrusaSlicer: PrusaSlicer
+        flatpak:net.meshlab.MeshLab: MeshLab
+
+  Office:_CAD_Software_Options:
+    default: false
+    groups:
+    - title: CAD & 3D modeling
+      category: Design & engineering
+      icon: applications-engineering
+      description: Design parts, buildings, models and animations.
+      apps:
+        flatpak:org.blender.Blender: Blender
+        flatpak:org.freecadweb.FreeCAD: FreeCAD
+        flatpak:org.openscad.OpenSCAD: OpenSCAD
+        flatpak:org.leocad.LeoCAD: LeoCAD
+        flatpak:com.sweethome3d.Sweethome3d: Sweet Home 3D
+
+  Media:_Digital_Art_and_Imaging:
+    default: false
+    groups:
+    - title: Digital art & photography
+      category: Design & engineering
+      icon: applications-graphics
+      description: Paint, edit photos and create vector graphics.
+      apps:
+        flatpak:org.kde.krita: Krita
+        flatpak:org.gimp.GIMP: GIMP
+        flatpak:org.inkscape.Inkscape: Inkscape
+        snap:photoscape: PhotoScape
+        snap:upscayl: Upscayl
+
+  Media:_Streaming_Apps:
+    default: false
+    groups:
+    - title: Music & video streaming
+      category: Media & games
+      icon: audio-x-generic
+      description: Watch online video, play music and follow podcasts.
+      apps:
+        flatpak:com.spotify.Client: Spotify
+        flatpak:com.stremio.Stremio: Stremio
+        flatpak:com.github.needleandthread.vocal: Vocal
+        snap:red-app: Red YouTube player
+    - title: Plex home media
+      category: Media & games
+      icon: network-server
+      description: Host a media library and stream it to your desktop.
+      apps:
+        flatpak:com.plexamp.Plexamp: Plexamp
+        flatpak:tv.plex.PlexDesktop: Plex Desktop
+
+  Media:_Streaming_Servers:
+    default: false
+    groups:
+    - title: Plex home media
+      apps:
+        snap:plexmediaserver: Plex Media Server
+
+  Media:_Players:
+    default: false
+    groups:
+    - title: Local playback
+      category: Media & games
+      icon: media-playback-start
+      description: Play videos, music and audiobooks stored on this computer.
+      apps:
+        flatpak:org.videolan.VLC: VLC
+        flatpak:io.github.celluloid_player.Celluloid: Celluloid
+        flatpak:com.github.taiko2k.tauonmb: Tauon Music Box
+        flatpak:com.github.geigi.cozy: Cozy audiobooks
+
+  Media:_Audio_Editing_Options:
+    default: false
+    groups:
+    - title: Audio & music production
+      category: Media & games
+      icon: audio-input-microphone
+      description: Record audio, write scores and tag music collections.
+      apps:
+        flatpak:org.audacityteam.Audacity: Audacity
+        flatpak:org.musescore.MuseScore: MuseScore
+        flatpak:org.musicbrainz.Picard: MusicBrainz Picard
+
+  Media:_Video_Editing:
+    default: false
+    handler: true
+    groups:
+    - title: Video production
+      category: Media & games
+      icon: camera-video
+      description: Record the screen, edit footage and add subtitles.
+      apps:
+        flatpak:com.obsproject.Studio: OBS Studio
+        flatpak:org.kde.kdenlive: Kdenlive
+        flatpak:org.shotcut.Shotcut: Shotcut
+        flatpak:org.openshot.OpenShot: OpenShot
+        flatpak:io.github.jliljebl.Flowblade: Flowblade
+        flatpak:com.ozmartians.VidCutter: VidCutter
+        flatpak:org.kde.subtitlecomposer: Subtitle Composer
+    - title: CAD & 3D modeling
+      apps:
+        flatpak:org.blender.Blender: Blender
+    - title: Video conversion & discs
+      category: Media & games
+      icon: media-optical
+      description: Transcode video, manage MKV tracks and author discs.
+      apps:
+        flatpak:fr.handbrake.ghb: HandBrake
+        flatpak:org.bunkus.mkvtoolnix-gui: MKVToolNix
+        flatpak:com.makemkv.MakeMKV: MakeMKV
+        snap:k3b: K3b
+        capability:ffmpeg: FFmpeg
+
+  # ---------- Games · vendor installers only run via their named handler
+  Top_Curated_Games_for_Linux:
+    default: false
+    handler: true
+    groups:
+    - title: PC gaming
+      category: Media & games
+      icon: applications-games
+      description: Install game launchers and play desktop games.
+      apps:
+        vendor:steam: Steam
+        flatpak:com.mojang.Minecraft: Minecraft Launcher
+        flatpak:com.play0ad.zeroad: 0 A.D.
+        flatpak:net.supertuxkart.SuperTuxKart: SuperTuxKart
+        flatpak:com.github.fabiocolacio.marsshooter: M.A.R.S.
+        flatpak:com.moddb.TotalChaos: Total Chaos
+        flatpak:com.viewizard.AstroMenace: AstroMenace
+        flatpak:io.github.EndlessSky.endless-sky: Endless Sky
+        flatpak:com.albiononline.AlbionOnline: Albion Online
+        flatpak:com.endlessnetwork.aqueducts: Aqueducts
+        flatpak:de.billardgl.Billardgl: BillardGL
+        flatpak:ws.openarena.OpenArena: OpenArena
+
+  # ---------- Development and virtualization · the target translates capability: requests
+  Office:_Developer_Software:
+    default: false
+    handler: true
+    groups:
+    - title: Software development
+      category: Development & cloud
+      icon: applications-development
+      description: Write code, compile software and manage source control.
+      apps:
+        flatpak:com.visualstudio.code: Visual Studio Code
+        native:git: Git
+        snap:gitkraken: GitKraken
+        snap:nvim: Neovim
+        native:build-essential:
+          name: Build Essential
+          when: apt
+        native:gcc:
+          name: GCC
+          when: dnf,suse
+        native:make:
+          name: Make
+          when: dnf,suse
+
+  CLOUD:_Management_Options:
+    default: false
+    groups:
+    - title: Cloud administration
+      category: Development & cloud
+      icon: network-server
+      description: Manage Azure, Google Cloud and Amazon Web Services.
+      apps:
+        snap:powershell: PowerShell
+        snap:azure-cli: Azure CLI
+        snap:storage-explorer: Azure Storage Explorer
+        snap:google-cloud-sdk: Google Cloud SDK
+        snap:aws-cli: AWS CLI
+        snap:aws-iot-greengrass: AWS IoT Greengrass
+        snap:amazon-ssm-agent: Amazon SSM Agent
+    - title: Cloud image building
+      category: Development & cloud
+      icon: drive-harddisk
+      description: Build Ubuntu images and orchestrate workloads.
+      apps:
+        snap:ubuntu-cloud-image: Ubuntu Cloud Image
+        snap:ubuntu-image: Ubuntu Image
+        snap:juju: Juju
+
+  Virtualization:_Desktop_Software:
+    default: false
+    groups:
+    - title: KVM virtual machines
+      category: Development & cloud
+      icon: computer
+      description: Create and operate virtual machines with QEMU and KVM.
+      apps:
+        native:virt-manager: Virtual Machine Manager
+        capability:qemu-kvm: QEMU / KVM
+
+  Virtualization:_VirtualBox:
+    default: false
+    handler: true
+    groups:
+    - title: VirtualBox machines
+      category: Development & cloud
+      icon: computer
+      description: Run VirtualBox guests and connect them to the host desktop.
+      apps:
+        capability:virtualbox: VirtualBox
+        native:virtualbox-qt:
+          name: VirtualBox graphical console
+          when: apt,suse
+        native:virtualbox-guest-additions-iso:
+          name: VirtualBox Guest Additions image
+          when: apt,suse
+
+  ADM:_Linux_Subsystem_for_Windows:
+    default: false
+    handler: true
+    groups:
+    - title: Windows & DOS compatibility
+      category: Development & cloud
+      icon: computer
+      description: Run Windows and DOS applications on Linux.
+      apps:
+        native:wine: Wine
+        native:winetricks: Winetricks
+        snap:dosbox-x: DOSBox-X
+        snap:acrordrdc: Adobe Acrobat Reader
+        snap:notepad-plus-plus: Notepad++
+        snap:resourcehacker: Resource Hacker
+        snap:multicommander: Multi Commander
+
+  # ---------- Administration · extra: true excludes an optional choice from OEM completion
+  ADM:_Software_Stores:
+    default: true
+    groups:
+    - title: Software stores
+      category: Administration
+      icon: system-software-install
+      description: Find and manage native, Flatpak, Snap and web applications.
+      apps:
+        flatpak:io.github.kolunmi.Bazaar: Bazaar
+        native:gnome-software: GNOME Software
+        flatpak:com.github.tchx84.Flatseal:
+          name: Flatseal · Flatpak permissions
+          extra: true
+        snap:snap-store: Snap Store
+        flatpak:net.codelogistics.webapps: Web Apps
+
+  ADM:_System_Admin_Tools:
+    default: true
+    groups:
+    - title: System monitoring
+      category: Administration
+      icon: utilities-system-monitor
+      description: Inspect system load, processes and resource use.
+      apps:
+        flatpak:io.missioncenter.MissionCenter: Mission Center
+        native:htop: htop
+        native:btop: btop
+        native:glances: Glances
+    - title: Disks, backup & cleanup
+      category: Administration
+      icon: drive-harddisk
+      description: Analyze storage, back up files and clean up unused data.
+      apps:
+        flatpak:org.gnome.baobab: Disk Usage Analyzer
+        flatpak:org.gnome.World.PikaBackup: Pika Backup
+        flatpak:io.github.giantpinkrobots.flatsweep: Flatsweep
+        native:bleachbit: BleachBit
+        native:gparted: GParted
+    - title: File transfer
+      category: Administration
+      icon: folder-remote
+      description: Transfer files and mount remote folders.
+      apps:
+        native:filezilla: FileZilla
+        capability:sshfs: SSHFS
+    - title: Terminal workspaces
+      category: Administration
+      icon: utilities-terminal
+      description: Manage shells, terminal menus and reconnectable sessions.
+      apps:
+        native:dialog: Dialog
+        native:byobu: Byobu
+    - title: Network diagnostics
+      category: Privacy & security
+      icon: network-wired
+      description: Inspect network traffic and measure bandwidth.
+      apps:
+        native:nmap: Nmap
+        native:iftop: iftop
+        native:nethogs: NetHogs
+        native:bmon: bmon
+
+  ADM:_Advanced_Terminals:
+    default: false
+    groups:
+    - title: Terminal workspaces
+      apps:
+        native:tilix: Tilix
+        snap:waveterm: Wave Terminal
+
+  # ---------- Remote desktop tools · keep protocol plug-ins separately selectable
+  RDP:_RustDesk_Remote_Desktop:
+    default: true
+    groups:
+    - title: Remote support
+      category: Administration
+      icon: preferences-desktop-remote-desktop
+      description: Connect to other desktops or receive assistance.
+      apps:
+        flatpak:com.rustdesk.RustDesk: RustDesk
+
+  RDP:_Anydesk_Remote_Desktop:
+    default: false
+    groups:
+    - title: Remote support
+      apps:
+        flatpak:com.anydesk.Anydesk: AnyDesk
+
+  RDP:_Chrome_Remote_Desktop:
+    default: false
+    groups:
+    - title: Remote support
+      apps:
+        flatpak:com.google.ChromeRemoteDesktop: Chrome Remote Desktop
+
+  RDP:_Team_Viewer_Remote_Desktop:
+    default: false
+    handler: true
+    groups:
+    - title: Remote support
+      apps:
+        vendor:teamviewer: TeamViewer
+
+  RDP:_Citrix_App:
+    default: false
+    handler: true
+    groups:
+    - title: Remote support
+      apps:
+        vendor:icaclient: Citrix Workspace
+
+  RDP:_Remmina_Remote_Desktop:
+    default: false
+    groups:
+    - title: Remote desktop protocols
+      category: Administration
+      icon: preferences-desktop-remote-desktop
+      description: Use Remmina with the protocols and integrations you need.
+      apps:
+        native:remmina: Remmina
+        capability:remmina-plugin-rdp: Remmina · RDP
+        capability:remmina-plugin-vnc: Remmina · VNC
+        capability:remmina-plugin-secret: Remmina · Secrets
+        capability:remmina-plugin-spice: Remmina · SPICE
+        native:remmina-plugin-telepathy: Remmina · Telepathy
+
+  # ---------- Privacy, security and networking
+  SEC:_Password_Management:
+    default: true
+    groups:
+    - title: Password management
+      category: Privacy & security
+      icon: dialog-password
+      description: Store credentials in an offline password vault.
+      apps:
+        flatpak:org.keepassxc.KeePassXC: KeePassXC
+
+  SEC:_Secure_Storage:
+    default: false
+    groups:
+    - title: Encrypted storage
+      category: Privacy & security
+      icon: changes-prevent
+      description: Protect files locally and in cloud folders.
+      apps:
+        flatpak:org.cryptomator.Cryptomator: Cryptomator
+        flatpak:com.veracrypt.VeraCrypt: VeraCrypt
+
+  SEC:_network_security:
+    default: false
+    groups:
+    - title: Network diagnostics
+      apps:
+        native:wireshark: Wireshark
+        native:nmap: Nmap
+        native:tcpdump: tcpdump
+        capability:iperf3: iPerf3
+        capability:netcat: Netcat
+        native:aircrack-ng: Aircrack-ng
+
+  SEC:_Proton_Suite_of_Ecrypted_Services:
+    default: false
+    handler: true
+    groups:
+    - title: Proton mail & identity
+      category: Privacy & security
+      icon: mail-unread
+      description: Use encrypted mail, a password manager and two-factor authentication.
+      apps:
+        snap:proton-mail: Proton Mail
+        snap:proton-pass: Proton Pass
+        snap:protonmail-bridge: Proton Mail Bridge
+        vendor:proton-authenticator:
+          name: Proton Authenticator
+          when: apt,dnf
+    - title: VPN connections
+      category: Privacy & security
+      icon: network-vpn
+      description: Connect through a virtual private network.
+      apps:
+        vendor:proton-vpn-gnome-desktop:
+          name: Proton VPN
+          when: apt,dnf
+        vendor:proton-vpn-cli:
+          name: Proton VPN CLI
+          when: apt,dnf
+
+  SEC:_VPN_Software:
+    default: false
+    handler: true
+    groups:
+    - title: VPN connections
+      apps:
+        capability:wireguard: WireGuard
+        native:openvpn: OpenVPN
+        vendor:mullvad-vpn:
+          name: Mullvad VPN
+          when: apt,dnf
+
+  # ---------- One-way setup · actions require individual review, not a bulk application install
+  OEM:_Themes_and_Tweaks:
+    default: true
+    handler: true
+    groups:
+    - title: OEM configuration
+      category: System setup
+      icon: preferences-system
+      description: One-way actions, not removable apps. Review the effects before applying.
+      action: Apply OEM desktop, firewall, power and new-user settings
+    - title: Desktop customization
+      category: Desktop
+      icon: preferences-desktop
+      description: Change desktop appearance and manage extensions.
+      apps:
+        native:gnome-tweaks:
+          name: GNOME Tweaks
+          extra: true
+        capability:extension-manager:
+          name: Extension Manager
+          extra: true
+        capability:gnome-extensions-app:
+          name: GNOME Extensions
+          extra: true
+        capability:appindicator:
+          name: AppIndicator extension
+          extra: true
+        capability:arc-theme:
+          name: Arc GTK theme (optional)
+          extra: true
+        snap:gtk-theme-breeze:
+          name: Breeze GTK theme
+          extra: true
+
+  OEM:_Restricted_Fonts:
+    default: false
+    handler: true
+    groups:
+    - title: OEM configuration
+      action: Install additional fonts and compression tools
+
+  OEM:_Remove_non_western_latin_fonts:
+    default: false
+    handler: true
+    groups:
+    - title: OEM configuration
+      action: Remove non-Western fonts from the system

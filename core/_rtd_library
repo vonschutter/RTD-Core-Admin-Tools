@@ -39,6 +39,16 @@
 ---  To see useful documentation on each function in this library in a Terminal or remote ssh: "bash _rtd_library --devhelp"
 ---  To see useful documentation on each function in this library in GTK (local desktop): "bash _rtd_library --devhelp-gtk"
 
+Software catalog (Bash API; see core/software/README.md):
+    Edit core/software/recipes.yaml for bundle membership and packages.yaml
+    for package translations. Run python3 core/software/build.py in the Core
+    checkout. Never edit the generated _rtd_recipies.info by hand.
+    resolve_package and plan_install print names, one per line. check_capability
+    tests actual functionality. ensure_capability requests missing providers.
+    Native add is best effort; check_native_package_dependency is strict.
+    Existing recipe IDs, positional arguments and receipt paths stay stable.
+    Keep new release logic out of unrelated library and application functions.
+
 Use Google Coding standards:
 In general any function that is not both obvious and short must be commented. Any function in a library must be commented regardless of
 length or complexity. It should be possible for someone else to learn how to use your program or to use a function in your library
@@ -335,7 +345,7 @@ security:
 
 software:
 206  software::add_gnome_extensions                              ;           Description:
-207  software::add_native_package                                ;           Installs one or more native packages individually using the system's package manager.
+207  software::add_native_package                                ;           Resolve native providers and install compatible requests in batches.
 208  software::add_software_task                                 ;           Display executed task and echo ON/NOK based on success
 209  software::check_native_package_dependency                   ;           Ensures that all provided native software package dependencies are installed.
 210  software::determine_package_name_from_cmd                   ;           Function to determine the package name from the command line.
@@ -353,6 +363,10 @@ software:
 219  software::from_snapcraft.io                                 ;           Function to ensure that snap is installed.
 220  software::is_native_package_available                       ;           Function to check if a package is available in whatever repository, and
 221  software::is_native_package_installed                       ;           Function to check if a piece of software is installed. This function will first check
+221a software::resolve_package                                   ;           Translate a package or capability into native names, offline.
+221b software::check_capability                                  ;           Test actual executable, library, desktop or other functionality.
+221c software::plan_install                                      ;           List missing native providers without changing the system.
+221d software::ensure_capability                                 ;           Install providers and verify the requested functionality.
 222  software::list_bundles                                      ;           Function to list all software bundles defined in _rtd_recipes that are either installable or removable.
 223  software::native_management_availability_check              ;           Detects the native package manager and checks if it's currently locked or in use.
 224  software::offer_reboot_if_required                         ;           Checks supported package-manager reboot indicators and interactively offers to reboot when required.
@@ -2190,7 +2204,7 @@ term::configure_tty_console_font() {
 	#   emulators such as GNOME Terminal, Konsole, xterm, or SSH sessions.
 	#
 	# Arguments:
-	#   --font <name|path>       Console font name or .psf/.psf.gz path. Default: ter-v24n.
+	#   --font <name|path>       Console font name or .psf/.psfu path (optionally gzipped). Default: ter-v24n.
 	#   --size <size>            Debian console-setup size. Default: 12x24.
 	#   --keymap <keymap>        Keyboard map for persistent vconsole config. Default: current or us.
 	#   --apply-now              Apply to the current console immediately. Default.
@@ -2239,7 +2253,7 @@ term::configure_tty_console_font() {
 		  term::configure_tty_console_font [options]
 
 		Options:
-		  --font <name|path>       Console font name or .psf/.psf.gz path. Default: ter-v24n.
+		  --font <name|path>       Console font name or .psf/.psfu path (optionally gzipped). Default: ter-v24n.
 		  --size <size>            Debian console-setup size. Default: 12x24.
 		  --keymap <keymap>        Persistent keymap. Default: current config or us.
 		  --apply-now              Apply to the current console immediately. Default.
@@ -2294,7 +2308,7 @@ term::configure_tty_console_font() {
 	)
 
 	if [[ $list_fonts -eq 1 ]]; then
-		find "${font_dirs[@]}" -maxdepth 1 -type f \( -name '*.psf' -o -name '*.psf.gz' \) 2>/dev/null | sort
+		find "${font_dirs[@]}" -maxdepth 1 -type f \( -name '*.psf' -o -name '*.psf.gz' -o -name '*.psfu' -o -name '*.psfu.gz' \) 2>/dev/null | sort
 		return 0
 	fi
 
@@ -2317,7 +2331,9 @@ term::configure_tty_console_font() {
 			for candidate in \
 				"${dir}/${requested}" \
 				"${dir}/${requested}.psf" \
-				"${dir}/${requested}.psf.gz"; do
+				"${dir}/${requested}.psf.gz" \
+				"${dir}/${requested}.psfu" \
+				"${dir}/${requested}.psfu.gz"; do
 				[[ -r "$candidate" ]] || continue
 				printf '%s\n' "$candidate"
 				return 0
@@ -2348,19 +2364,12 @@ term::configure_tty_console_font() {
 
 	if [[ -z "$font_file" && $dry_run -eq 0 ]]; then
 		write_information "Terminus console font not found. Attempting to install console font packages..."
+		# The native translation table chooses the console font provider;
+		# SUSE ships Unicode .psfu files rather than Debian's .psf.gz.
 		case "$distro" in
-			debian|ubuntu)
-				software::check_native_package_dependency kbd console-setup fonts-terminus || true
-				;;
-			fedora|redhat)
-				software::check_native_package_dependency kbd terminus-fonts-console || true
-				;;
-			suse)
-				software::check_native_package_dependency kbd terminus-bitmap-fonts || true
-				;;
-			*)
-				software::check_native_package_dependency kbd || true
-				;;
+			debian|ubuntu) software::check_native_package_dependency kbd console-setup console-font || true ;;
+			fedora|redhat|suse) software::check_native_package_dependency kbd console-font || true ;;
+			*) software::check_native_package_dependency kbd || true ;;
 		esac
 		if ! font_file="$(term::configure_tty_console_font::find_font "$font")"; then
 			for font in "${font_candidates[@]}"; do
@@ -2377,6 +2386,7 @@ term::configure_tty_console_font() {
 
 	font_id="$(basename "$font_file")"
 	font_id="${font_id%.gz}"
+	font_id="${font_id%.psfu}"
 	font_id="${font_id%.psf}"
 
 	case "$font_id" in
@@ -3365,6 +3375,15 @@ system::package_candidates_for_command() {
 	local distro
 
 	[[ -n "$cmd" ]] || return 1
+	if [[ $cmd =~ ^[[:alnum:]][[:alnum:]_.+-]*$ ]] && declare -p __RTD_COMMAND &>/dev/null &&
+		[[ -n ${__RTD_COMMAND[$cmd]:-} ]]; then
+		local _rtd_cap
+		local -a _rtd_selectors _rtd_names _rtd_alts
+		if software::_target && software::_provider "${__RTD_COMMAND[$cmd]}"; then
+			printf '%s\n' "${_rtd_names[@]}" "${_rtd_alts[@]}"
+			return 0
+		fi
+	fi
 	distro=$(system::distribution_type 2>/dev/null || printf '%s' unknown)
 
 	case "$distro:$cmd" in
@@ -20119,6 +20138,14 @@ software::list_bundles() {
 		done < "$recipe_file"
 	fi
 
+	# Streamed bootstraps clean up the downloaded .info after sourcing it.
+	# Its compiled defaults remain available for headless installations.
+	if [[ ! -r $recipe_file ]] && declare -p __RTD_DEFAULT &>/dev/null; then
+		for name in "${!__RTD_DEFAULT[@]}"; do
+			defaults[$name]=${__RTD_DEFAULT[$name]}
+		done
+	fi
+
 	# Reading the menu must not create or rewrite the completion file.
 	if [[ -r $receipt ]]; then
 		while read -r recipe || [[ -n $recipe ]]; do
@@ -21704,6 +21731,308 @@ software::vendor_download_and_install() {
 
 
 
+#::::::::::::::::::::: Capability and native package resolution :::::::::::::::::
+# Public API: resolve and plan are read-only; ensure performs the requested work.
+# The build embeds lookup tables in the existing recipe dependency so a fresh
+# rescue shell can still install Python, YAML bindings, or the desktop itself.
+# Resolve once per batch. Only literal provider tokens reach the native backend.
+# No eval, package discovery, privilege prompt or network I/O at source time.
+
+software::_target() {
+	# Description: Populate the caller's local selector list from this machine.
+	# Arguments: none. Explicit distribution/version beats the package family.
+	# Globals: reads os-release and uname. Sets caller-local _rtd_selectors.
+	# Returns: 0 with ordered selectors, 1 if detection failed.
+	# End of documentation
+	local distro id="" version="" arch family key value
+	distro=$(system::distribution_type) || return 1
+	case "$distro" in
+		debian|ubuntu|pop|linuxmint) family=apt ;;
+		fedora|redhat|rhel|centos) family=dnf ;;
+		suse|opensuse|sles|opensuse-*) family=suse ;;
+		*) family=unknown ;;
+	esac
+	# Read only the two needed fields; do not source an additional env file.
+	local file=/etc/os-release
+	[[ -r $file ]] || file=/usr/lib/os-release
+	if [[ -r $file ]]; then
+		while IFS='=' read -r key value; do
+			value=${value//\"/}
+			value=${value//\'/}
+			case "$key" in ID) id=${value,,} ;; VERSION_ID) version=${value,,} ;; esac
+		done < "$file"
+	fi
+	arch=$(uname -m) || return 1
+	_rtd_selectors=()
+	if [[ $id =~ ^[a-z0-9_-]+$ ]]; then
+		if [[ $version =~ ^[a-z0-9_.-]+$ ]]; then
+			_rtd_selectors+=("$id@$version/$arch" "$id@$version")
+		fi
+		_rtd_selectors+=("$id/$arch" "$id")
+	fi
+	_rtd_selectors+=("$family/$arch" "$family" default)
+}
+
+software::_provider() {
+	# Description: Resolve one alias into the caller's provider and alternative arrays.
+	# Unmapped native requests, groups and patterns retain their exact spelling.
+	# Arguments: capability, alias or literal name.
+	# Globals: reads __RTD_* tables and _rtd_selectors. Sets caller-local
+	# _rtd_names, _rtd_alts and _rtd_cap. Returns: 1 if unsupported.
+	# End of documentation
+	local input=$1 selector key
+	_rtd_names=()
+	_rtd_alts=()
+	_rtd_cap=""
+	if [[ $input =~ ^[[:alnum:]][[:alnum:]_.+-]*$ ]] && declare -p __RTD_ALIAS &>/dev/null; then
+		_rtd_cap=${__RTD_ALIAS[$input]:-}
+	fi
+	if [[ -z $_rtd_cap ]]; then
+		[[ $input =~ ^(@|pattern:)?[[:alnum:]][[:alnum:]_.:+/@()=-]*$ ]] || return 1
+		_rtd_names=("$input")
+		return 0
+	fi
+	for selector in "${_rtd_selectors[@]}"; do
+		key=$_rtd_cap:$selector
+		if (( ! ${#_rtd_names[@]} )) && [[ -n ${__RTD_PROVIDER[$key]:-} ]]; then
+			read -ra _rtd_names <<< "${__RTD_PROVIDER[$key]}"
+		fi
+		if (( ! ${#_rtd_alts[@]} )) && [[ -n ${__RTD_ALTERNATIVE[$key]:-} ]]; then
+			read -ra _rtd_alts <<< "${__RTD_ALTERNATIVE[$key]}"
+		fi
+	done
+	(( ${#_rtd_names[@]} > 0 ))
+}
+
+software::resolve_package() {
+	# Description: Print unique native providers, without querying repositories.
+	# Usage: software::resolve_package archive-reader gtk3-python curl
+	# Returns: nonzero on invalid input or an unsupported platform.
+	# Arguments: one or more stable IDs, aliases, literal names, groups or patterns.
+	# Globals: reads generated __RTD_* tables. Does not install software.
+	# End of documentation
+	local request name _rtd_cap
+	local -a _rtd_selectors _rtd_names _rtd_alts
+	local -A seen=()
+	(( $# )) && software::_target || return 1
+	for request in "$@"; do
+		software::_provider "$request" || { echo "No provider for $request" >&2; return 1; }
+		for name in "${_rtd_names[@]}"; do
+			if [[ -z ${seen[$name]:-} ]]; then
+				printf '%s\n' "$name"
+				seen[$name]=1
+			fi
+		done
+	done
+}
+
+software::_probe() {
+	# Description: Test a fixed kind of functionality without installing anything.
+	# Service checks test unit availability, not whether policy starts the service.
+	# Arguments: one validated kind:value entry from packages.yaml.
+	# Globals: reads PATH and XDG data directories. Returns: 0 if usable.
+	# End of documentation
+	local kind=${1%%:*} value=${1#*:} cmd dir
+	local -a commands paths
+	case "$kind" in
+		command) type -P "$value" >/dev/null ;;
+		any-command)
+			IFS=, read -ra commands <<< "$value"
+			for cmd in "${commands[@]}"; do type -P "$cmd" >/dev/null && return 0; done
+			return 1 ;;
+		desktop|theme|extension)
+			case "$kind" in
+				desktop) value="applications/$value" ;;
+				theme) value="themes/$value/gtk-3.0/gtk.css" ;;
+				extension) value="gnome-shell/extensions/$value/metadata.json" ;;
+			esac
+			IFS=: read -ra paths <<< "${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+			for dir in "${XDG_DATA_HOME:-$HOME/.local/share}" "${paths[@]}" /usr/share /usr/local/share; do
+				[[ -s $dir/$value ]] && return 0
+			done
+			return 1 ;;
+		plugin)
+			for dir in /usr/{,local/}lib{,64,/*}/remmina/plugins; do
+				[[ -s $dir/$value ]] && return 0
+			done
+			return 1 ;;
+		library) ldconfig -p 2>/dev/null | awk -v lib="$value" '$1==lib {found=1} END{exit !found}' ;;
+		pkgconfig) pkg-config --exists "$value" ;;
+		python) python3 -I -B -c 'import importlib,sys; importlib.import_module(sys.argv[1])' "$value" 2>/dev/null ;;
+		gi) python3 -I -B -c 'import gi,sys,importlib; gi.require_version(*sys.argv[1:]); importlib.import_module("gi.repository."+sys.argv[1])' "${value%:*}" "${value##*:}" 2>/dev/null ;;
+		service) systemctl cat "$value" &>/dev/null ;;
+		font) fc-list -f '%{family}\n' | grep -Fix -- "$value" >/dev/null ;;
+		*) return 1 ;;
+	esac
+}
+
+software::_present() {
+	# Description: Verify all probes, or the actual installed packages if none apply.
+	# _rtd_concrete prevents a translated name from being translated twice.
+	# Globals: reads the current _rtd_cap and _rtd_names. No arguments.
+	# Returns: 0 only for a complete native, working or approved store provider.
+	# End of documentation
+	local _rtd_concrete=1 item checks="" store=""
+	local -a probes
+	if [[ -n $_rtd_cap ]]; then
+		checks=${__RTD_CHECK[$_rtd_cap]:-}
+		store=${__RTD_FALLBACK[$_rtd_cap]:-}
+	fi
+	case "$store" in
+		flatpak:*) flatpak info "${store#*:}" &>/dev/null && return 0 ;;
+		snap:*) snap list "${store#*:}" &>/dev/null && return 0 ;;
+	esac
+	if [[ -n $checks ]]; then
+		IFS='|' read -ra probes <<< "$checks"
+		for item in "${probes[@]}"; do software::_probe "$item" || return 1; done
+	else
+		for item in "${_rtd_names[@]}"; do software::is_native_package_installed "$item" || return 1; done
+	fi
+	return 0
+}
+
+software::check_capability() {
+	# Description: Return success only if every requested capability works now.
+	# Usage: software::check_capability archive-reader gtk3-python
+	# Arguments: one or more IDs or native names. Globals: generated tables.
+	# Returns: 0 when all work; 1 for missing, invalid or unsupported requests.
+	# End of documentation
+	local request _rtd_cap
+	local -a _rtd_selectors _rtd_names _rtd_alts
+	(( $# )) && software::_target || return 1
+	for request in "$@"; do
+		software::_provider "$request" && software::_present || return 1
+	done
+}
+
+software::plan_install() {
+	# Description: Print missing native packages once; no installation or elevation.
+	# An unverified capability may already have packages present but need repair.
+	# Arguments: capability IDs or literal packages. Globals: generated tables.
+	# Usage: software::plan_install gtk3-python curl
+	# Returns: 0 for a valid plan, including an empty one; 1 on invalid input.
+	# End of documentation
+	local request name _rtd_cap _rtd_concrete=1
+	local -a _rtd_selectors _rtd_names _rtd_alts
+	local -A seen=()
+	(( $# )) && software::_target || return 1
+	for request in "$@"; do
+		software::_provider "$request" || { echo "No provider for $request" >&2; return 1; }
+		software::_present && continue
+		for name in "${_rtd_names[@]}"; do
+			[[ -z ${seen[$name]:-} ]] || continue
+			seen[$name]=1
+			software::is_native_package_installed "$name" || printf '%s\n' "$name"
+		done
+	done
+	return 0
+}
+
+software::ensure_capability() {
+	# Description: Install missing providers together and verify the actual result.
+	# Usage: software::ensure_capability [--allow-store] gtk3-python archive-reader
+	# Alternative stores require explicit permission. Never switch a native-only
+	# request to another delivery channel. Continue after individual failures.
+	# Arguments: optional --allow-store followed by capability IDs or native names.
+	# Globals: reads generated tables and existing package-manager policy.
+	# Returns: 0 only after verification. A failure may leave partial progress.
+	# End of documentation
+	local allow=0 failed=0 request package store plan _rtd_cap _rtd_concrete=1
+	local -a _rtd_selectors _rtd_names _rtd_alts pending
+	if [[ ${1:-} == --allow-store ]]; then allow=1; shift; fi
+	plan=$(software::plan_install "$@") || return 1
+	if [[ -n $plan ]]; then
+		mapfile -t pending <<< "$plan"
+		software::add_native_package "${pending[@]}" || return 1
+	fi
+	software::_target || return 1
+	for request in "$@"; do
+		software::_provider "$request" || return 1
+		software::_present && continue
+		for package in "${_rtd_alts[@]}"; do
+			[[ " ${_rtd_names[*]} " != *" $package "* ]] || continue
+			software::add_native_package "$package" || continue
+			software::_present && continue 2
+		done
+		if (( allow )) && [[ -n $_rtd_cap ]]; then
+			store=${__RTD_FALLBACK[$_rtd_cap]:-}
+			case "$store" in
+				flatpak:*) RTD_FLATPAK_ADD_FLATSEAL=0 software::from_flathub.org "${store#*:}" --system || : ;;
+				snap:*) software::from_snapcraft.io "${store#*:}" || : ;;
+				extension:615) software::add_gnome_extensions 615 || : ;;
+			esac
+			software::_present && continue
+		fi
+		write_error "Could not verify $request after checking its providers."
+		failed=1
+	done
+	return "$failed"
+}
+
+
+software::_native_test() {
+	# Description: Redirect installed/available checks without changing the
+	# meaning of native packages. Checks never trigger a store fallback.
+	# Arguments: internal check function and request. Globals: generated tables.
+	# Returns: success only if all concrete names pass the same check.
+	# End of documentation
+	local test=$1 name _rtd_concrete=1 _rtd_cap
+	local -a _rtd_selectors _rtd_names _rtd_alts
+	software::_target && software::_provider "$2" || return 1
+	for name in "${_rtd_names[@]}"; do
+		"$test" "$name" || return 1
+	done
+	return 0
+}
+
+software::_native_batch() {
+	# Description: Install already-filtered names in one transaction. Explicit
+	# patterns, groups, and nonstandard package managers keep their own path.
+	# Arguments: detected package manager plus filtered package names.
+	# Returns: manager status. Uses existing sudo policy, never a shell string.
+	# End of documentation
+	local manager=$1 rc attempt
+	shift
+	case "$manager" in
+		APT) sudo apt-get -y install "$@" ;;
+		DNF) sudo dnf -y install "$@" ;;
+		YUM) sudo yum -y install "$@" ;;
+		ZYPPER)
+			for ((attempt=1; attempt<=10; attempt++)); do
+				sudo zypper --non-interactive install -y "$@" && return 0
+				rc=$?
+				(( rc == 7 && attempt < 10 )) || return "$rc"
+				write_status "Waiting for the SUSE package manager..."
+				sleep 2
+			done ;;
+		*) return 3 ;;
+	esac
+}
+
+software::_required_native() {
+	# Description: Resolve a batch, perform one best-effort installation,
+	# and enforce the strict native contract with a fresh package check.
+	# Arguments: native requests. Globals: generated aliases and providers.
+	# Returns: failure on a missing or unverified package.
+	# End of documentation
+	local name resolved _rtd_concrete=1 failed=0
+	local -a missing=()
+	resolved=$(software::resolve_package "$@") || return 1
+	while IFS= read -r name; do
+		software::is_native_package_installed "$name" || missing+=("$name")
+	done <<< "$resolved"
+	(( ${#missing[@]} )) || return 0
+	software::add_native_package "${missing[@]}" || return 1
+	for name in "${missing[@]}"; do
+		if ! software::is_native_package_installed "$name"; then
+			write_error "Required native package unavailable after installation: $name"
+			failed=1
+		fi
+	done
+	return "$failed"
+}
+
+
 software::is_native_package_available() {
 	# Description: Function to check if a package is available in whatever repository, and
 	# if there return a "0" and if not return a "1" or a "3" if there is no recognizable
@@ -21723,6 +22052,11 @@ software::is_native_package_available() {
 
 	[[ -n "$request" ]] || return 1
 
+	if [[ -z ${_rtd_concrete:-} && $request =~ ^[[:alnum:]][[:alnum:]_.+-]*$ ]] &&
+		declare -p __RTD_ALIAS &>/dev/null && [[ -n ${__RTD_ALIAS[$request]:-} ]]; then
+		software::_native_test "${FUNCNAME[0]}" "$request"
+		return
+	fi
 	case "$request" in
 		@*)
 			request_type="group"
@@ -21775,7 +22109,8 @@ software::is_native_package_available() {
 		if [[ "$request_type" == "pattern" ]] || zypper --non-interactive search --type pattern --match-exact "$name" 2>/dev/null | grep -Eq "(^|[[:space:]|])${name}([[:space:]|]|$)"; then
 			zypper --non-interactive search --type pattern --match-exact "$name" 2>/dev/null | grep -Eq "(^|[[:space:]|])${name}([[:space:]|]|$)"
 		else
-			zypper --non-interactive search --type package --match-exact "$name" 2>/dev/null | grep -Eq "(^|[[:space:]|])${name}([[:space:]|]|$)"
+			zypper --non-interactive search --type package --match-exact "$name" 2>/dev/null | grep -Eq "(^|[[:space:]|])${name}([[:space:]|]|$)" ||
+				zypper --non-interactive search --type package --provides --match-exact "$name" &>/dev/null
 		fi
 		[[ $? -eq 0 ]] && return 0
 		return 1
@@ -21869,14 +22204,12 @@ software::determine_package_name_from_dnf_command() {
 }
 
 software::determine_package_name_from_cmd() {
-	# Description: Function to determine the package name from the command line.
-	# This function is used to determine the package name from the command line
-	# and is used in the software::add_native_package function.
-	# Globals:
-	# Arguments: None
-	# Outputs:
-	# Returns:
-	# Usage: software::determine_package_name_from_cmd
+	# Description: Resolve a command using the catalog first, then the native
+	# command-not-found or DNF lookup. Only the legacy fallback can install
+	# discovery tools. Use resolve_package for read-only planning.
+	# Arguments: one executable name. Globals: generated __RTD_COMMAND table.
+	# Outputs: first provider on stdout. Returns: nonzero on discovery failure.
+	# Usage: software::determine_package_name_from_cmd glib-compile-resources
 	# End of documentation
 	local cmd="$1"
 	local pkg_name distro logfile install_info cnf_package
@@ -21884,6 +22217,17 @@ software::determine_package_name_from_cmd() {
 	if [[ -z "$cmd" ]]; then
 		write_error "No command provided to determine package name."
 		return 1
+	fi
+
+	# Known commands resolve offline. Retain the distro-specific discovery
+	# mechanism below for commands not described by the catalog.
+	if [[ $cmd =~ ^[[:alnum:]][[:alnum:]_.+-]*$ ]] && declare -p __RTD_COMMAND &>/dev/null &&
+		[[ -n ${__RTD_COMMAND[$cmd]:-} ]]; then
+		local providers
+		if providers=$(software::resolve_package "${__RTD_COMMAND[$cmd]}"); then
+			printf '%s\n' "${providers%%$'\n'*}"
+			return 0
+		fi
 	fi
 
 	distro=$(system::distribution_type)
@@ -21938,7 +22282,7 @@ software::determine_package_name_from_cmd() {
 
 software::add_native_package() {
 	# Description:
-	# Installs one or more native packages individually using the system's package manager.
+	# Resolve native providers and install compatible requests in batches.
 	# Supports apt, dnf, zypper, and pkcon. Warns about unavailable packages and installation failures while continuing.
 	# This is a global install command for portability and convenience. This function
 	# allows for scripts to add software across many systems.
@@ -21976,6 +22320,13 @@ software::add_native_package() {
 	local pkg name request_type
 
 	mapfile -t raw_packages < <(printf '%s\n' "$@" | xargs -n1 | grep -Ev '^\s*$')
+	# A concrete provider is never recursively treated as another capability.
+	local _rtd_concrete="${_rtd_concrete:-}" resolved
+	if [[ -z $_rtd_concrete ]] && declare -p __RTD_ALIAS &>/dev/null && (( ${#raw_packages[@]} )); then
+		resolved=$(software::resolve_package "${raw_packages[@]}") || return 1
+		mapfile -t raw_packages <<< "$resolved"
+	fi
+	_rtd_concrete=1
 	system::log_item "Called by ${FUNCNAME[0]} with arguments: ${raw_packages[*]}"
 	system::log_item "Filtering already installed native package(s): ${raw_packages[*]}"
 
@@ -22039,6 +22390,32 @@ software::add_native_package() {
 	if [[ ${#filtered_packages[@]} -eq 0 ]]; then
 		write_information "All packages already installed. Nothing to do."
 		return 0
+	fi
+
+	# Keep single and special requests on the original code path. Ordinary
+	# batches amortize manager startup and dependency solving. A failed
+	# transaction falls back only to providers that are still missing.
+	if (( ${#filtered_packages[@]} > 1 )) && declare -F software::_native_batch >/dev/null &&
+		[[ $pkgmgr != PKCON && " ${filtered_packages[*]}" != *" @"* && " ${filtered_packages[*]}" != *" pattern:"* ]]; then
+		local -a batch=()
+		for pkg in "${filtered_packages[@]}"; do
+			if ! software::is_native_package_available "$pkg"; then
+				write_warning "Package '$pkg' is not available in the repositories; skipping."
+				failed_packages+=("$pkg")
+			else
+				batch+=("$pkg")
+			fi
+		done
+		(( ${#batch[@]} )) || return 0
+		write_status "Installing with $pkgmgr: ${batch[*]}"
+		if software::_native_batch "$pkgmgr" "${batch[@]}"; then
+			return 0
+		fi
+		write_warning "Batch incomplete. Checking remaining packages individually."
+		filtered_packages=()
+		for pkg in "${batch[@]}"; do
+			software::is_native_package_installed "$pkg" || filtered_packages+=("$pkg")
+		done
 	fi
 
 	for pkg in "${filtered_packages[@]}"; do
@@ -22426,6 +22803,11 @@ software::is_native_package_installed() {
 	local request_type="package" distro manager=""
 
 	[[ -n "$request" ]] || return 1
+	if [[ -z ${_rtd_concrete:-} && $request =~ ^[[:alnum:]][[:alnum:]_.+-]*$ ]] &&
+		declare -p __RTD_ALIAS &>/dev/null && [[ -n ${__RTD_ALIAS[$request]:-} ]]; then
+		software::_native_test "${FUNCNAME[0]}" "$request"
+		return
+	fi
 	case "$request" in
 		@*) request_type="group"; name="${request#@}" ;;
 		pattern:*) request_type="pattern"; name="${request#pattern:}" ;;
@@ -22474,7 +22856,7 @@ software::is_native_package_installed() {
 		if [[ "$request_type" == "pattern" ]] || zypper --non-interactive search --type pattern --match-exact "$name" 2>/dev/null | grep -Eq "(^|[[:space:]|])${name}([[:space:]|]|$)"; then
 			zypper --non-interactive search --installed-only --type pattern --match-exact "$name" 2>/dev/null | grep -Eq "(^|[[:space:]|])${name}([[:space:]|]|$)"
 		else
-			rpm -q "$name" &>/dev/null
+			rpm -q "$name" &>/dev/null || rpm -q --whatprovides "$name" &>/dev/null
 		fi
 		[[ $? -eq 0 ]] && return 0
 		return 1
@@ -22689,6 +23071,12 @@ software::check_native_package_dependency() {
 	if [[ -z "${*//[[:space:]]/}" ]]; then
 		write_error "No package dependencies specified."
 		return 1
+	fi
+
+	if [[ -z ${_rtd_concrete:-} ]] && declare -p __RTD_ALIAS &>/dev/null &&
+		{ (( $# > 1 )) || { [[ $1 =~ ^[[:alnum:]][[:alnum:]_.+-]*$ ]] && [[ -n ${__RTD_ALIAS[$1]:-} ]]; }; }; then
+		software::_required_native "$@"
+		return
 	fi
 
 	local all_installed=true

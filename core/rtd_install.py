@@ -13,7 +13,7 @@ import tempfile
 
 RECEIPT = ".rtd-install.json"
 PROFILES = ("headless", "desktop", "vdi")
-LEGACY = {"rtd", "rtd-user-bakup", "rtd-minercraft-server", "rtd-software-bundle-manager",
+LEGACY = {"rtd", "rtd-user-bakup", "rtd-minercraft-server", "rtd-software-bundle-manager", "rtd-oem-bundle-manager-legacy",
           "rtd-hardware-information", "rtd-app-runner", "rtd-steam-world-of-tanks-utility",
           "rtd-steam-world-of-warships-utility", "rtd-theme-studio", "rtd-macos-kvm-gui", "rtd-oem-tweaks"}
 
@@ -165,7 +165,8 @@ def changes(root, live, desired, old):
     for name in LEGACY:
         rel = f"usr/share/applications/{name}.desktop"
         path = root / rel
-        if path.is_file() and not path.is_symlink() and f"Exec={live}/modules/" in path.read_text():
+        if path.is_file() and not path.is_symlink() and (
+                f"Exec={live}/modules/" in path.read_text() or "X-RTD-Managed=true" in path.read_text()):
             desired.setdefault(rel, None)
     for path in (root / "usr/local/bin").glob("rtd-*"):
         if path.is_symlink() and os.readlink(path).startswith(f"{live}/modules/"):
@@ -236,6 +237,15 @@ def assemble(stage, candidate, installer, revisions, previous, repair):
     for name in ("_rtd_library", "_branding.info", "_locations.info", "_rtd_recipies.info",
                  "rtd-oem-enable-config.sh", "rtd-oem-linux-config.sh"):
         require("core/" + name in managed, f"Missing Core file {name}")
+    # Verify both generated consumers before activating or backing up anything.
+    # No PyYAML or compiler is required on a minimal target. This checks for a
+    # mixed build, not publisher identity (that is the checkout's responsibility).
+    catalog = json.loads((candidate / "core/software/catalog.json").read_text())
+    require(catalog.get("version") == 1 and catalog.get("bash") == hashes["core/_rtd_recipies.info"],
+            "Mismatched RTD recipe artifacts. Rebuild core/software/build.py in the source checkout.")
+    for name in ("packages.yaml", "recipes.yaml", "handlers.sh"):
+        require(catalog.get("inputs", {}).get(name) == hashes["core/software/" + name],
+                f"Stale software catalog: {name}. Run python3 core/software/build.py in the source checkout.")
     if "desktop" in revisions:
         require("modules/rtd-oem-tweaks.mod/rtd-oem-tweaks" in managed, "Incomplete Desktop checkout")
         require("modules/rtd-oem-tweaks.mod/tools.json" in managed, "Missing Desktop registry")

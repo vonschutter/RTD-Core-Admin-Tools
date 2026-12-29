@@ -17,7 +17,7 @@ OUTPUT_REL = OUTPUT.relative_to(ROOT).as_posix()
 
 CORE_PURPOSES = {
     "core/_rtd_library": "Shared Bash API: platform, package, desktop, security, media, and VM functions.",
-    "core/_rtd_recipies.info": "Software bundle recipes consumed by the bundle managers.",
+    "core/_rtd_recipies.info": "Generated compatibility API for standalone and OEM Bash callers.",
     "core/_locations.info": "Locations and upstream defaults.",
     "core/_branding.info": "Shared product names, paths, URLs, and presentation defaults.",
     "core/rtd-login-setup.sh": "Install and repair RTD login greetings and local-only X11 startup.",
@@ -212,7 +212,7 @@ def main() -> None:
         "",
         "1. Search the Symbol Index for an existing function before adding a helper.",
         "2. Put cross-module Bash behavior in `core/_rtd_library`; keep UI and command orchestration in modules.",
-        "3. Define bundles and selectable applications in `core/_rtd_recipies.info`. See [the recipe guide](../modules/oem-bundle-manager.mod/README.md#add-a-bundle-by-editing-one-file). Register commands in each module’s `*tools.json`.",
+        "3. Edit `core/software/recipes.yaml` and `packages.yaml`, then run `python3 core/software/build.py`. See [the catalog guide](../core/software/README.md). Register commands in each module’s `*tools.json`.",
         "4. Reuse `_branding.info`, shared media, and existing GTK/TUI launch patterns instead of copying constants or assets.",
         "5. Check sibling modules and their README before introducing another frontend or dependency wrapper.",
         "",

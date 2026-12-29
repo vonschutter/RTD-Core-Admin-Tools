@@ -5,9 +5,5 @@
     "args": [],
     "icon": "system-software-install"
   },
-  "rtd-oem-bundle-manager-legacy": {
-    "name": "RTD Software Bundles (Legacy)",
-    "args": [],
-    "icon": "applications-system"
-  }
+  "rtd-software": {}
 }

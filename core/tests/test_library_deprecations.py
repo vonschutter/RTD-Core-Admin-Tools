@@ -79,11 +79,11 @@ write_warning() {{ echo UNEXPECTED-WARNING; }}
         for path in (CORE / '_rtd_recipies.info', CORE.parent / 'modules/simple-support-tool.mod/rtd-simple-support-tool'):
             code = '\n'.join(line for line in path.read_text().splitlines() if not line.lstrip().startswith('#'))
             self.assertNotIn('InstallSoftwareFromRepo', code)
-        # The legacy helper chain still exists, and the active legacy bundle manager stays registered/shipped.
+        # Keep callable adapters for external scripts, not the retired manager.
         for name in ('display_software_installation_choices_gtk', 'software::add_software_task',
                      'software::display_bundle_install_choices_gtk', 'software::display_bundle_removal_choices_gtk'):
             self.assertTrue(library_function(name))
-        self.assertTrue((CORE.parent / 'modules/oem-bundle-manager.mod/rtd-oem-bundle-manager-legacy').is_file())
+        self.assertFalse((CORE.parent / 'modules/oem-bundle-manager.mod/rtd-oem-bundle-manager-legacy').exists())
 
     def test_migrated_dropbox_recipe_is_idempotent_and_reports_vendor_or_required_package_failure(self):
         recipe = shell_function(CORE / '_rtd_recipies.info', 'recipe:_CLOUD:_Dropbox_Cloud_Storage')

@@ -350,6 +350,25 @@ recipe:_Tools:_Example () {
         self.apply("remove", "native:remmina-plugin-rdp")
         self.assertEqual(self.state.read_text(), "native:remmina\n")
 
+    def test_two_native_titles_share_one_verified_transaction(self):
+        self.prelude += """
+software::add_native_package() {
+    echo "batch:$*" >> "$EVENTS"
+    for package in "$@"; do echo "native:$package" >> "$STATE"; done
+}
+"""
+        result = self.apply("install", "native:htop", "native:btop")
+        self.assertIn("RTD_OK native:htop", result)
+        self.assertIn("RTD_OK native:btop", result)
+        self.assertEqual(self.events.read_text().splitlines(), ["batch:htop btop"])
+
+    def test_bundle_plan_uses_stable_id_and_ignores_already_installed(self):
+        self.state.write_text("flatpak:org.cryptomator.Cryptomator\n")
+        result = subprocess.run(["bash", "-c", self.prelude + "\nbm::plan_bundle SEC:_Secure_Storage"],
+                                text=True, capture_output=True, check=True, env=self.env)
+        self.assertEqual(result.stdout.strip(), "flatpak:com.veracrypt.VeraCrypt")
+        self.assertEqual(self.events.read_text(), "")
+
     def test_selecting_a_flatpak_does_not_add_unselected_flatseal(self):
         self.prelude += "\n" + library_function("software::ensure_flatpak_package_managment")
         self.prelude += library_function("software::from_flathub.org")
