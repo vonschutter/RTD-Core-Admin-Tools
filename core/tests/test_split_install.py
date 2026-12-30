@@ -1,4 +1,4 @@
-"""Exercise RTD upgrades, XDG template links, registration integrity and rollback.
+"""Exercise RTD upgrades, packaged theme sounds, XDG links, registration integrity and rollback.
 
 Run python3 -B -m unittest discover -s core/tests -p test_split_install.py
 from Core with Setup, Desktop and Themes as siblings. Requires Git, Bash,
@@ -251,6 +251,11 @@ class SplitInstallTests(unittest.TestCase):
                     pictures.mkdir()
                     (pictures / "Red & gold.jpg").write_bytes(b"fixture")
                     (pictures / "New night.png").write_bytes(b"fixture")
+                    # Carry the actual compact sound payload, not the author's loose clips.
+                    for name in json.loads((repo / "install.json").read_text())["required"]:
+                        if name.startswith("sound/"):
+                            (repo / name).parent.mkdir(parents=True, exist_ok=True)
+                            shutil.copyfile(source / name, repo / name)
                     module = repo / "modules/Theme-Studio"
                     icon = repo / "icon/Sample.7z"
                     icon.parent.mkdir()
@@ -376,10 +381,27 @@ class SplitInstallTests(unittest.TestCase):
         self.install("--components", "themes")
         receipt = self.live / ".rtd-install.json"
         previous = json.loads(receipt.read_text())
+        # Reproduce an older overlay from before packaged sounds existed.
+        assets = self.live / "theme-assets"
+        metadata = assets / "receipt.json"
+        legacy = json.loads(metadata.read_text())
+        if legacy.pop("sounds", None):
+            shutil.rmtree(assets / "sounds")
+            metadata.write_text(json.dumps(legacy))
         previous.pop("trees")
         previous.pop("registrations")
         receipt.write_text(json.dumps(previous))
         self.install("--update")
+        sound_receipt = json.loads(metadata.read_text()).get("sounds")
+        if sound_receipt:
+            clips = list((assets / "sounds").rglob("*.ogg"))
+            self.assertEqual(len(clips), sound_receipt["clips"])
+            self.assertTrue(clips)
+            data = clips[0].read_bytes()
+            clips[0].write_bytes(b"personal sound")
+            self.install("--update", success=False)
+            self.assertEqual(clips[0].read_bytes(), b"personal sound")
+            clips[0].write_bytes(data)
         icon = self.live / "theme-assets/icons/Example/index.theme"
         icon.write_text("custom")
         self.install("--update", success=False)
