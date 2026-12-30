@@ -598,6 +598,18 @@ class SplitInstallTests(unittest.TestCase):
         self.install("--templates", success=False)
         self.assertEqual(previous, (self.live / ".rtd-install.json").read_bytes())
 
+    def test_tweaks_registration_tracks_selection_and_rollback(self):
+        login = self.root / "etc/xdg/autostart/rtd-oem-tweaks.desktop"
+        self.install("--components", "tweaks")
+        self.assertIn("--oem-tweaks", login.read_text())
+        self.assertEqual((self.live / ".rtd-components").read_text().strip(), "core,desktop,tweaks")
+        self.install("--update")
+        self.assertTrue(login.exists())
+        self.install("--components", "desktop")
+        self.assertFalse(login.exists())
+        self.install("--rollback")
+        self.assertTrue(login.exists())
+
     def test_partial_desktops_survive_update_repair_and_rollback(self):
         studio = self.bin / "rtd-theme-studio"
         tweaks = self.bin / "rtd-oem-tweaks"

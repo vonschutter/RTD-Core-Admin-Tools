@@ -2,24 +2,20 @@
 
 ![Ventoy Flow](Media_files/ScrRTDVtGui.png)
 
-This is a tool that adds convenience to managing you USB thumb drive with multiple bootable ISO files on it. It uses the Ventoy tool in the background, and can easily grab the latest version, saving some manual work. It also has a more pleasant theme for the boot menus. One could say that it is an interactive helper that wraps the Ventoy functions in `core/_rtd_library` to build a branded, multi-ISO USB stick in just a few steps.
+Use Ventoy to keep several bootable ISO images on one removable drive. RTD organizes the images and provides a boot menu. Start with **Add or refresh ISOs** for an existing Ventoy drive, **Update Ventoy** to change the bootloader only, or **Create USB** for a blank drive you can erase.
 
-For usage manual and boot menu screenshots, see the [Ventoy USB usage guide](USAGE.md).
+1. Connect the drive, click **Refresh** and select it explicitly. Verify its model, path and capacity.
+2. Choose a task. Only settings for that task are enabled. Add ISO folders or leave them empty for standard discovery.
+3. Review the command and confirm. Only **Create USB** erases the entire device. Type the exact device path to authorize this step.
+4. Keep the drive connected until the activity log reports completion. If a device changes, refresh and review it again.
 
-## What It Does
+See the [usage guide and boot menu screenshots](USAGE.md).
 
-- 🚀 Downloads the latest (or requested) Ventoy release to a cache directory.
-- 🔌 Prompts for the target removable USB drive (or honor `--device`).
-- 🧹 Installs Ventoy (destructive), formats the data partition as ext4.
-- 📁 Builds RTD folder layout and copies discovered ISO boot images grouped by type.
-- 💿 Adds or refreshes ISOs on an existing Ventoy USB without recreating it.
-- 🎨 Applies a RunTime Data Ventoy boot theme.
-
-## Quickstart
+## Quick start
 
 ### Installation (how to get the RTD Ventoy USB Tool)
 
-Please see "getting started" in the documentation section of this repository for details. For the impatient just run and the installer will add the RTD tools to you computer:
+Please see "getting started" in the documentation section of this repository for details. To download and run Setup:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/vonschutter/RTD-Setup/main/rtd-me.sh.cmd -o rtd-me.sh.cmd
@@ -47,7 +43,7 @@ rtd-ventoy-usb --device /dev/sdb --sync-isos --source ~/Downloads
 - `--update`          : Update Ventoy in place and refresh `/ventoy` files.
 - `--recreate`        : Wipe the USB and recreate the full Ventoy layout.
 - `--sync-isos`       : Copy ISOs to an existing Ventoy USB without wiping it.
-- `--overwrite`       : Replace ISOs that already exist on the stick.
+- `--overwrite`       : Recopy even identical files; changed copies are refreshed by default.
 - `--gui`             : Launch the graphical frontend when available.
 - `--no-gui`          : Force the terminal/dialog workflow.
 - `-h, --help`        : Show help.
@@ -73,8 +69,9 @@ rtd-ventoy-usb --device /dev/sdb --sync-isos --source ~/Downloads
 
 ## Safety
 
-- ⚠️ **ALL DATA ON THE SELECTED DEVICE WILL BE ERASED.**
+- **Create USB erases the drive.** RTD checks for system disks, swap, sources on the target and drive replacement before destructive writes.
 - `--sync-isos` is non-destructive and does not recreate or update Ventoy.
+- Use a private, root-owned cache (default `/var/lib/rtd/ventoy`). RTD rejects linked output paths and preserves unrelated plugins when updating valid Ventoy JSON.
 - Requires tools such as `dialog`, `curl`/`wget`, `tar`, `gzip`; these are checked/installed via the shared RTD library loader.
 
 ## File Map

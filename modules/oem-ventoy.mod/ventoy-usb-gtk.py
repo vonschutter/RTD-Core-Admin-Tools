@@ -8,13 +8,15 @@
 #:: Module:     oem-ventoy.mod
 #:: Script:     ventoy-usb-gtk.py
 #:: Author(s):  RTD Team
-#:: Version:    1.0
+#:: Version:    1.4
 #::
 #:: Purpose:    Provides a GTK frontend for the rtd-ventoy-usb backend. The UI
 #::             exposes the create, update, and ISO sync workflows, discovers
 #::             removable USB devices, streams backend output, and parses
 #::             RTD_PROGRESS records for live progress updates.
 #::
+#:: Value:      Review disk identity, risks and applicable settings before elevation.
+#:: Example:    rtd-ventoy-usb --gui (interactive; --auto only prepares requirements)
 #:: Usage:      Run rtd-ventoy-usb --gui as a desktop user and review the target.
 #:: Requires:   Python 3, PyGObject, GTK 3 and the RTD Ventoy backend.
 #:: Runtime:    This frontend does not perform privileged disk operations itself.
@@ -41,7 +43,8 @@ try:
 
     gi.require_version("Gtk", "3.0")
     gi.require_version("Gdk", "3.0")
-    from gi.repository import Gdk, GLib, Gtk, Pango
+    gi.require_version("GdkPixbuf", "2.0")
+    from gi.repository import Gdk, GdkPixbuf, GLib, Gtk, Pango
 except (ImportError, ValueError) as error:
     raise SystemExit(f"RTD Ventoy USB GUI requires GTK 3 Python bindings: {error}")
 
@@ -75,6 +78,23 @@ def human_size(value: object) -> str:
     return f"{size:.1f} {units[idx]}" if idx else f"{int(size)} {units[idx]}"
 
 
+def enabled(value):
+    return str(value).lower() in {"true", "1", "yes"}
+
+
+def disk_sequence(path):
+    try:
+        return (Path("/sys/class/block") / Path(path).name / "diskseq").read_text().strip()
+    except OSError:
+        return ""
+
+
+def has_system_mount(device):
+    protected = {"/", "/boot", "/boot/efi", "/home", "/usr", "/var", "/opt", "/etc", "/run", "[SWAP]"}
+    return device.get("mountpoint") in protected or any(
+        has_system_mount(child) for child in device.get("children", []))
+
+
 def removable_devices() -> List[Dict[str, str]]:
     try:
         result = subprocess.run(
@@ -83,15 +103,15 @@ def removable_devices() -> List[Dict[str, str]]:
                 "-J",
                 "-b",
                 "-o",
-                "NAME,PATH,SIZE,VENDOR,MODEL,TRAN,RM,HOTPLUG,TYPE,MOUNTPOINT,FSTYPE,LABEL",
+                "NAME,PATH,SIZE,VENDOR,MODEL,TRAN,RM,HOTPLUG,TYPE,MOUNTPOINT,FSTYPE,LABEL,PARTLABEL,RO,SERIAL",
             ],
-            check=True,
+            check=True, timeout=5,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
         )
         data = json.loads(result.stdout)
-    except (OSError, subprocess.CalledProcessError, json.JSONDecodeError):
+    except (OSError, subprocess.SubprocessError, json.JSONDecodeError):
         return []
 
     devices = []
@@ -99,17 +119,25 @@ def removable_devices() -> List[Dict[str, str]]:
         if item.get("type") != "disk":
             continue
         tran = str(item.get("tran") or "")
-        rm = str(item.get("rm") or "0")
-        hotplug = str(item.get("hotplug") or "0")
-        if tran != "usb" and rm != "1" and hotplug != "1":
+        rm = enabled(item.get("rm"))
+        if tran != "usb" and not rm and not enabled(item.get("hotplug")):
             continue
+        if enabled(item.get("ro")) or has_system_mount(item):
+            continue
+        path = item.get("path") or "/dev/" + item["name"]
+        labels = {str(child.get(key) or "").upper()
+                  for child in item.get("children", []) for key in ("label", "partlabel")}
         label = " ".join(str(item.get(k) or "").strip() for k in ("vendor", "model")).strip()
         devices.append(
             {
-                "path": str(item.get("path") or f"/dev/{item.get('name', '')}"),
+                "path": path,
+                "sequence": disk_sequence(path),
+                "serial": str(item.get("serial") or ""),
+                "ventoy": "VTOYEFI" in labels,
                 "label": label or "Unknown USB device",
                 "size": human_size(item.get("size")),
-                "transport": tran or ("removable" if rm == "1" else "hotplug"),
+                "bytes": int(item.get("size") or 0),
+                "transport": tran or ("removable" if rm else "hotplug"),
             }
         )
     return devices
@@ -119,10 +147,11 @@ class VentoyWindow(Gtk.Window):
     def __init__(self) -> None:
         GLib.set_prgname("rtd-ventoy-usb")
         super().__init__(title="RTD Ventoy USB Creator")
-        self.set_default_size(1120, 760)
+        self.set_default_size(1020, 730)
         Gtk.IconTheme.get_default().prepend_search_path(str(APP_DIR / "Media_files"))
         self.set_icon_name(GLib.get_prgname())
         self.set_position(Gtk.WindowPosition.CENTER)
+        self.connect("delete-event", self.on_delete)
         self.connect("destroy", self.on_destroy)
 
         self.process: Optional[subprocess.Popen[str]] = None
@@ -131,22 +160,30 @@ class VentoyWindow(Gtk.Window):
 
         self.build_css()
         self.add(self.build_window())
-        self.refresh_devices()
-        self.refresh_command_preview()
         self.show_all()
+        self.refresh_devices()
+        self.append_output("Select a drive, choose a task and review the plan.\nNothing is written until you confirm.\n")
 
     def build_css(self) -> None:
         provider = Gtk.CssProvider()
         provider.load_from_data(
             b"""
-            .title { font-size: 28px; font-weight: 700; color: #f8fafc; }
-            .subtitle { font-size: 13px; color: #cbd5e1; }
-            .header { background: #111827; border-bottom: 3px solid #0ea5e9; }
-            .section-title { font-size: 16px; font-weight: 700; }
-            .danger { color: #b91c1c; font-weight: 700; }
-            .muted { color: #64748b; }
-            .run-button { font-weight: 700; }
-            textview { font-family: monospace; font-size: 10pt; }
+            #ventoy { background: #edf3fa; color: #163151; }
+            .header { background: white; border-bottom: 3px solid #087bc3; padding: 8px 22px; }
+            .title { font-size: 22px; font-weight: 800; color: #11395c; }
+            .badge { background: #e8f4ff; color: #0668a6; font-weight: bold; border-radius: 12px; padding: 7px 12px; }
+            .panel { background: white; border: 1px solid #d5e0ec; border-radius: 12px; padding: 16px; }
+            .panel label { color: #153250; }
+            .panel label.section-title { font-size: 16px; font-weight: bold; color: #0067ac; }
+            .panel label.danger { color: #ab251b; font-weight: bold; }
+            .panel label.muted { color: #4a627a; }
+            .panel button label, .panel combobox label { color: inherit; }
+            .run-button { background: #076fba; font-weight: bold; padding: 8px 20px; border: 0; }
+            .run-button:disabled { background: #b6c8d9; }
+            .run-button.destructive-action { background: #b5322a; }
+            .panel .run-button label { color: white; }
+            textview, textview text { background: #122a40; color: #e9f4ff; font-family: monospace; font-size: 10pt; }
+            progressbar progress { background: #007cc5; }
             """
         )
         screen = Gdk.Screen.get_default()
@@ -157,38 +194,49 @@ class VentoyWindow(Gtk.Window):
 
     def build_window(self) -> Gtk.Widget:
         outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        outer.set_name("ventoy")
         outer.pack_start(self.build_header(), False, False, 0)
 
         body = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=18)
         body.set_border_width(18)
-        outer.pack_start(body, True, True, 0)
+        viewport = Gtk.ScrolledWindow()
+        viewport.add(body)
+        outer.pack_start(viewport, True, True, 0)
 
         left = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
-        left.set_size_request(390, -1)
+        left.set_size_request(355, -1)
+        left.get_style_context().add_class("panel")
+        self.controls = left
         body.pack_start(left, False, False, 0)
         left.pack_start(self.build_device_section(), False, False, 0)
         left.pack_start(self.build_workflow_section(), False, False, 0)
         left.pack_start(self.build_options_section(), False, False, 0)
 
         right = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        right.get_style_context().add_class("panel")
         body.pack_start(right, True, True, 0)
-        right.pack_start(self.build_sources_section(), False, False, 0)
+        self.source_panel = self.build_sources_section()
+        right.pack_start(self.source_panel, False, False, 0)
         right.pack_start(self.build_progress_section(), True, True, 0)
         right.pack_start(self.build_actions(), False, False, 0)
         return outer
 
     def build_header(self) -> Gtk.Widget:
-        header = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
-        header.set_border_width(22)
+        header = Gtk.Box(spacing=16)
         header.get_style_context().add_class("header")
-        title = Gtk.Label(label="RunTime Data Ventoy USB")
-        title.set_halign(Gtk.Align.START)
+        try:
+            path = APP_DIR.parent / "oem-bundle-manager.mod/image/runtime-data.png"
+            art = GdkPixbuf.Pixbuf.new_from_file_at_scale(str(path), 306, 204, True)
+            header.add(Gtk.Image.new_from_pixbuf(art.new_subpixbuf(28, 64, 226, 64)))
+        except (GLib.Error, TypeError):
+            header.add(Gtk.Label(label="RunTime Data"))
+        title = Gtk.Label(label="Ventoy USB Creator", xalign=0)
         title.get_style_context().add_class("title")
-        subtitle = Gtk.Label(label="Create, update, and refresh multi-ISO Ventoy media.")
-        subtitle.set_halign(Gtk.Align.START)
-        subtitle.get_style_context().add_class("subtitle")
-        header.pack_start(title, False, False, 0)
-        header.pack_start(subtitle, False, False, 0)
+        header.pack_start(title, True, True, 0)
+        badge = Gtk.Label(label="RTD  /  Boot media", valign=Gtk.Align.CENTER)
+        badge.get_style_context().add_class("badge")
+        header.add(badge)
+        header.add(Gtk.Image.new_from_icon_name("rtd-ventoy-usb", Gtk.IconSize.DIALOG))
         return header
 
     def section_title(self, text: str) -> Gtk.Label:
@@ -200,7 +248,7 @@ class VentoyWindow(Gtk.Window):
     def build_device_section(self) -> Gtk.Widget:
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         top = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-        top.pack_start(self.section_title("USB Device"), True, True, 0)
+        top.pack_start(self.section_title("1   Select a USB drive"), True, True, 0)
         refresh = Gtk.Button(label="Refresh")
         refresh.connect("clicked", lambda _button: self.refresh_devices())
         top.pack_start(refresh, False, False, 0)
@@ -210,7 +258,7 @@ class VentoyWindow(Gtk.Window):
         self.device_combo.connect("changed", lambda _combo: self.refresh_command_preview())
         box.pack_start(self.device_combo, False, False, 0)
 
-        self.device_details = Gtk.Label()
+        self.device_details = Gtk.Label(max_width_chars=39)
         self.device_details.set_halign(Gtk.Align.START)
         self.device_details.set_line_wrap(True)
         self.device_details.get_style_context().add_class("muted")
@@ -219,15 +267,15 @@ class VentoyWindow(Gtk.Window):
 
     def build_workflow_section(self) -> Gtk.Widget:
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
-        box.pack_start(self.section_title("Workflow"), False, False, 0)
+        box.pack_start(self.section_title("2   Choose an action"), False, False, 0)
         self.action_create = Gtk.RadioButton.new_with_label_from_widget(None, "Create USB")
         self.action_sync = Gtk.RadioButton.new_with_label_from_widget(self.action_create, "Add or refresh ISOs")
         self.action_update = Gtk.RadioButton.new_with_label_from_widget(self.action_create, "Update Ventoy")
         self.action_sync.set_active(True)
-        for button in (self.action_create, self.action_sync, self.action_update):
+        for button in (self.action_sync, self.action_update, self.action_create):
             button.connect("toggled", lambda _button: self.refresh_command_preview())
             box.pack_start(button, False, False, 0)
-        warning = Gtk.Label(label="Create USB erases the selected device.")
+        warning = self.warning = Gtk.Label(wrap=True, max_width_chars=38)
         warning.set_halign(Gtk.Align.START)
         warning.get_style_context().add_class("danger")
         box.pack_start(warning, False, False, 0)
@@ -235,7 +283,7 @@ class VentoyWindow(Gtk.Window):
 
     def build_options_section(self) -> Gtk.Widget:
         grid = Gtk.Grid(column_spacing=10, row_spacing=8)
-        grid.attach(self.section_title("Options"), 0, 0, 2, 1)
+        grid.attach(self.section_title("3   Options"), 0, 0, 2, 1)
 
         self.version_entry = Gtk.Entry()
         self.version_entry.set_text("latest")
@@ -258,7 +306,7 @@ class VentoyWindow(Gtk.Window):
         self.overwrite_switch = Gtk.Switch()
         self.overwrite_switch.set_halign(Gtk.Align.START)
         self.overwrite_switch.connect("notify::active", lambda *_args: self.refresh_command_preview())
-        self.add_row(grid, 4, "Overwrite ISOs", self.overwrite_switch)
+        self.add_row(grid, 4, "Recopy identical ISOs", self.overwrite_switch)
         return grid
 
     def add_row(self, grid: Gtk.Grid, row: int, label: str, control: Gtk.Widget) -> None:
@@ -270,7 +318,7 @@ class VentoyWindow(Gtk.Window):
     def build_sources_section(self) -> Gtk.Widget:
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         top = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-        top.pack_start(self.section_title("ISO Sources"), True, True, 0)
+        top.pack_start(self.section_title("4   ISO folders"), True, True, 0)
         add = Gtk.Button(label="Add Folder")
         add.connect("clicked", self.on_add_source)
         remove = Gtk.Button(label="Remove")
@@ -284,12 +332,13 @@ class VentoyWindow(Gtk.Window):
         renderer = Gtk.CellRendererText()
         column = Gtk.TreeViewColumn("Folder", renderer, text=0)
         self.source_view.append_column(column)
-        self.source_view.set_size_request(-1, 120)
+        self.source_view.set_size_request(-1, 92)
         scroller = Gtk.ScrolledWindow()
         scroller.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
+        scroller.set_min_content_height(110)
         scroller.add(self.source_view)
         box.pack_start(scroller, True, True, 0)
-        hint = Gtk.Label(label="Leave empty to use the backend's standard ISO discovery paths.")
+        hint = Gtk.Label(label="No folders selected? RTD scans libvirt and Virtual-DVDs.")
         hint.set_halign(Gtk.Align.START)
         hint.get_style_context().add_class("muted")
         box.pack_start(hint, False, False, 0)
@@ -297,7 +346,8 @@ class VentoyWindow(Gtk.Window):
 
     def build_progress_section(self) -> Gtk.Widget:
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
-        self.status_label = Gtk.Label(label="Ready")
+        self.status_label = Gtk.Label(label="Activity", xalign=0, ellipsize=Pango.EllipsizeMode.MIDDLE, max_width_chars=58)
+        self.status_label.get_style_context().add_class("section-title")
         self.status_label.set_halign(Gtk.Align.START)
         box.pack_start(self.status_label, False, False, 0)
         self.progress = Gtk.ProgressBar()
@@ -307,13 +357,16 @@ class VentoyWindow(Gtk.Window):
         self.output.set_editable(False)
         self.output.set_cursor_visible(False)
         self.output.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
-        self.output.modify_font(Pango.FontDescription("monospace 10"))
+        self.output.set_monospace(True)
+        self.output.set_left_margin(10)
+        self.output.set_top_margin(10)
         scroller = Gtk.ScrolledWindow()
         scroller.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
         scroller.add(self.output)
         box.pack_start(scroller, True, True, 0)
 
-        self.command_preview = Gtk.Label()
+        self.command_preview = Gtk.Label(max_width_chars=54, xalign=0)
+        self.command_preview.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
         self.command_preview.set_halign(Gtk.Align.START)
         self.command_preview.set_line_wrap(True)
         self.command_preview.get_style_context().add_class("muted")
@@ -333,12 +386,15 @@ class VentoyWindow(Gtk.Window):
         return box
 
     def refresh_devices(self) -> None:
+        previous = self.selected_device()
         self.devices = removable_devices()
         self.device_combo.remove_all()
         for device in self.devices:
             self.device_combo.append(device["path"], f"{device['path']}  {device['label']}  {device['size']}")
-        if self.devices:
-            self.device_combo.set_active(0)
+        if previous and previous in self.devices:
+            self.device_combo.set_active_id(previous["path"])
+        else:
+            self.device_combo.set_active(-1)
         self.update_device_details()
         self.refresh_command_preview()
 
@@ -352,11 +408,10 @@ class VentoyWindow(Gtk.Window):
     def update_device_details(self) -> None:
         device = self.selected_device()
         if not device:
-            self.device_details.set_text("No removable USB devices detected.")
+            self.device_details.set_text("Choose a drive above." if self.devices else "Connect a writable USB drive and click Refresh.")
             return
-        self.device_details.set_text(
-            f"{device['label']}\nCapacity: {device['size']}\nTransport: {device['transport']}"
-        )
+        layout = "Ventoy detected" if device["ventoy"] else "Ventoy not detected"
+        self.device_details.set_text(f"{device['label']}  ·  {device['size']}  ·  {layout}")
 
     def current_action(self) -> str:
         if self.action_create.get_active():
@@ -373,7 +428,8 @@ class VentoyWindow(Gtk.Window):
         action = self.current_action()
         args.append(f"--{action}")
         version = self.version_entry.get_text().strip() or "latest"
-        args.extend(["--version", version])
+        if action != "sync-isos":
+            args.extend(["--version", version])
         if action == "recreate":
             args.append(f"--{self.partition_combo.get_active_id() or 'mbr'}")
             reserve = int(self.reserve_spin.get_value())
@@ -390,23 +446,47 @@ class VentoyWindow(Gtk.Window):
         args = self.backend_args()
         if not args:
             return []
-        if os.geteuid() == 0:
-            return ["env", "RTD_VENTOY_CONFIRMED=1", *args]
-        if shutil.which("pkexec"):
-            return ["pkexec", "env", "RTD_VENTOY_CONFIRMED=1", *args]
-        if shutil.which("sudo"):
-            return ["sudo", "env", "RTD_VENTOY_CONFIRMED=1", *args]
-        return ["env", "RTD_VENTOY_CONFIRMED=1", *args]
+        sequence = self.selected_device()["sequence"]
+        command = ["env", "RTD_VENTOY_CONFIRMED=1", "RTD_VENTOY_GUI=1", f"RTD_VENTOY_DISKSEQ={sequence}", *args]
+        if os.geteuid() != 0:
+            command.insert(0, "pkexec" if shutil.which("pkexec") else "sudo")
+        return command
 
     def refresh_command_preview(self) -> None:
         self.update_device_details()
+        device = self.selected_device()
+        action = self.current_action()
+        create = action == "recreate"
+        sync = action == "sync-isos"
+        self.partition_combo.set_sensitive(create)
+        self.reserve_spin.set_sensitive(create)
+        self.version_entry.set_sensitive(not sync)
+        self.overwrite_switch.set_sensitive(action != "update")
+        self.source_panel.set_sensitive(action != "update" and self.process is None)
+        self.run_button.set_label({"recreate": "Review erase and create", "update": "Review update",
+                                   "sync-isos": "Review ISO sync"}[action])
+        style = self.run_button.get_style_context()
+        (style.add_class if create else style.remove_class)("destructive-action")
+        self.warning.set_text("Create USB erases every partition on this drive." if create else
+                              "Existing ISO files stay in place." if not sync else
+                              "Matching ISO names are refreshed if their contents differ.")
+        self.warning.get_style_context().remove_class("muted" if create else "danger")
+        self.warning.get_style_context().add_class("danger" if create else "muted")
+        reason = ""
+        if not device:
+            reason = "Select a removable USB drive to continue."
+        elif not sync and not re.fullmatch(r"latest|v?[0-9]+\.[0-9]+\.[0-9]+", self.version_entry.get_text().strip() or "latest"):
+            reason = "Enter latest or a release number such as 1.1.05."
+        elif create and int(self.reserve_spin.get_value()) * 1048576 >= device["bytes"]:
+            reason = "Reserved space must be smaller than the drive."
+        elif action != "update" and any(not Path(path).is_dir() for path in self.sources):
+            reason = "An ISO folder is unavailable. Reconnect it or remove it."
+        elif device and not create and not device["ventoy"]:
+            reason = "No VTOYEFI partition detected. Check the drive or select Create USB for a blank drive."
         args = self.backend_args()
-        if args:
-            self.command_preview.set_text("Command: " + " ".join(shlex.quote(part) for part in args))
-            self.run_button.set_sensitive(self.process is None)
-        else:
-            self.command_preview.set_text("Select a removable USB device to continue.")
-            self.run_button.set_sensitive(False)
+        self.command_preview.set_text(reason or "Command: " + shlex.join([BACKEND.name, *args[1:]]))
+        self.command_preview.set_tooltip_text(shlex.join(args) if args else None)
+        self.run_button.set_sensitive(not reason and self.process is None)
 
     def on_add_source(self, _button: Gtk.Button) -> None:
         dialog = Gtk.FileChooserDialog(
@@ -441,6 +521,9 @@ class VentoyWindow(Gtk.Window):
         buffer.insert(end, text)
         mark = buffer.create_mark(None, buffer.get_end_iter(), False)
         self.output.scroll_mark_onscreen(mark)
+        buffer.delete_mark(mark)
+        if buffer.get_line_count() > 2000:
+            buffer.delete(buffer.get_start_iter(), buffer.get_iter_at_line(500))
 
     def handle_progress(self, line: str) -> bool:
         if not line.startswith("RTD_PROGRESS "):
@@ -473,6 +556,10 @@ class VentoyWindow(Gtk.Window):
                 return
         elif not self.confirm_operation(action):
             return
+        if self.selected_device() not in removable_devices():
+            self.refresh_devices()
+            self.status_label.set_text("Drive changed · review the target again")
+            return
         self.output.get_buffer().set_text("")
         self.append_output("$ " + " ".join(shlex.quote(part) for part in command) + "\n\n")
         self.progress.set_fraction(0.0)
@@ -485,7 +572,7 @@ class VentoyWindow(Gtk.Window):
                 command,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
-                text=True,
+                text=True, errors="replace",
                 bufsize=1,
             )
         except OSError as error:
@@ -495,6 +582,8 @@ class VentoyWindow(Gtk.Window):
             self.run_button.set_sensitive(True)
             self.cancel_button.set_sensitive(False)
             return
+        self.controls.set_sensitive(False)
+        self.source_panel.set_sensitive(False)
         threading.Thread(target=self.read_process_output, daemon=True).start()
 
     def confirm_destructive(self) -> bool:
@@ -507,12 +596,15 @@ class VentoyWindow(Gtk.Window):
             buttons=Gtk.ButtonsType.NONE,
             text="Create USB will erase the selected device.",
         )
-        dialog.format_secondary_text(f"Target: {device_path}\n\nType the device path to continue.")
+        dialog.format_secondary_text(f"Target: {device_path}  ·  {device['label']}  ·  {device['size']}\n\nType the device path to continue.")
         entry = Gtk.Entry()
         entry.set_placeholder_text(device_path)
         box = dialog.get_content_area()
         box.pack_end(entry, False, False, 0)
         dialog.add_buttons(Gtk.STOCK_CANCEL, Gtk.ResponseType.CANCEL, "Erase and Create", Gtk.ResponseType.OK)
+        dialog.set_response_sensitive(Gtk.ResponseType.OK, False)
+        entry.connect("changed", lambda field: dialog.set_response_sensitive(
+            Gtk.ResponseType.OK, field.get_text().strip() == device_path))
         dialog.show_all()
         response = dialog.run()
         typed = entry.get_text().strip()
@@ -527,7 +619,7 @@ class VentoyWindow(Gtk.Window):
             detail = "Existing ISO files are preserved. Ventoy boot files and RTD branding will be refreshed."
         else:
             title = "Add or refresh ISO files on the selected USB device?"
-            detail = "The Ventoy installation is preserved. ISO files may be copied or overwritten depending on your settings."
+            detail = "The boot installation stays intact. Changed files with matching names will be replaced; other ISO files stay in place."
         dialog = Gtk.MessageDialog(
             transient_for=self,
             flags=0,
@@ -535,7 +627,7 @@ class VentoyWindow(Gtk.Window):
             buttons=Gtk.ButtonsType.OK_CANCEL,
             text=title,
         )
-        dialog.format_secondary_text(f"Target: {device_path}\n\n{detail}")
+        dialog.format_secondary_text(f"Target: {device_path}  ·  {device['label']}  ·  {device['size']}\n\n{detail}")
         response = dialog.run()
         dialog.destroy()
         return response == Gtk.ResponseType.OK
@@ -564,19 +656,35 @@ class VentoyWindow(Gtk.Window):
             self.progress.set_fraction(1.0)
             self.progress.set_text("100%")
         self.process = None
+        self.controls.set_sensitive(True)
         self.run_button.set_sensitive(True)
         self.cancel_button.set_sensitive(False)
-        self.refresh_command_preview()
+        self.refresh_devices()
         return False
 
     def on_cancel(self, _button: Gtk.Button) -> None:
         if self.process and self.process.poll() is None:
-            self.process.terminate()
-            self.status_label.set_text("Cancel requested")
+            dialog = Gtk.MessageDialog(transient_for=self, modal=True, message_type=Gtk.MessageType.WARNING,
+                                       text="Stop the current operation?")
+            dialog.format_secondary_text("Stopping a bootloader write can leave this drive unbootable. "
+                                         "Keep the drive connected until the worker has exited.")
+            dialog.add_buttons("Continue working", Gtk.ResponseType.CANCEL, "Request stop", Gtk.ResponseType.OK)
+            answer = dialog.run()
+            dialog.destroy()
+            if answer == Gtk.ResponseType.OK and self.process and self.process.poll() is None:
+                try:
+                    self.process.terminate()
+                    self.status_label.set_text("Stop requested · keep the drive connected")
+                except PermissionError:
+                    self.status_label.set_text("Administrator operation in progress · keep the drive connected")
+
+    def on_delete(self, *_args) -> bool:
+        if self.process is not None:
+            self.status_label.set_text("Wait for completion or cancel before closing.")
+            return True
+        return False
 
     def on_destroy(self, *_args) -> None:
-        if self.process and self.process.poll() is None:
-            self.process.terminate()
         Gtk.main_quit()
 
 

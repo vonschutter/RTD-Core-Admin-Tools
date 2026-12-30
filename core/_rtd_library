@@ -10,8 +10,9 @@
 #:: Examples: source /opt/rtd/core/_rtd_library ""
 #::           bash /opt/rtd/core/_rtd_library --sync-templates (user, no sudo)
 #::           rtd_login::terminal_motd on  (per-user Bash or Zsh greeting)
-#::           oem::apply_terminal_theme  (GNOME OEM setup; as the user, no sudo)
-#::           OEM accounts use Theme Studio once at first GNOME login.
+#::           bash /opt/rtd/core/_rtd_library --oem-tweaks (once as the GNOME user)
+#::           --first-desktop gnome|kde consumes a new account's OEM login action.
+#::           Setup applies only selected preferences; no automatic terminal theme.
 #::           software::desktop_require "My application" yad
 #::           RTD_NONINTERACTIVE=1 software::desktop_require "My application" yad
 #:: Dependencies: Bash 4.4+, adjacent .info files, the host package manager.
@@ -1927,7 +1928,7 @@ dialog::copy_with_progress() {
 	trap 'rc=$?; trap - EXIT; if [[ -n "$gauge_pid" ]]; then kill "$gauge_pid" 2>/dev/null || true; wait "$gauge_pid" 2>/dev/null || true; fi; [[ -z "$stage" ]] || rm -f -- "$stage"; [[ -z "$work" ]] || rm -rf -- "$work"; exit "$rc"' EXIT
 	trap 'exit 130' INT
 	trap 'exit 143' TERM
-	if type -P dialog >/dev/null 2>&1 && hash pv 2>/dev/null; then
+	if [[ ${RTD_VENTOY_GUI:-0} != 1 ]] && type -P dialog >/dev/null 2>&1 && hash pv 2>/dev/null; then
 		size=$(stat -Lc '%s' -- "$iso_file") || return 1
 		work=$(mktemp -d "${TMPDIR:-/tmp}/rtd-copy.XXXXXX") || return 1
 		mkfifo -- "$work/progress" || return 1
@@ -11011,81 +11012,70 @@ util::validate_heredoc_tabs_only() {
 
 
 system::update_config() {
-	# Description: This function updates a configuration file with key-value pairs.
-	# The `system::update_config` function is designed to update a configuration file
-	# with key-value pairs. It takes as parameters the path to the configuration
-	# file and the key-value pairs to be updated or added to the configuration file.
-	# If the key already exists in the configuration file, the value is updated.
-	# If the key does not exist in the configuration file, the key-value pair is added.
-	# Globals:
-	# Arguments: config_file key-value pairs
-	# Outputs: The configuration file with the updated key-value pairs.
-	# Returns: None
-	# Usage: system::update_config /home/user/.config/myapp/config.conf key1 value1 key2 value2
-	#
-	# Parameters:
-	#   - config_file: The path to the configuration file.
-	#   - key-value pairs: The key-value pairs to be updated or added to the configuration file.
-	# Returns: None
-	#
-	# Example:
-	#
-	# system::update_config /home/user/.config/myapp/config.conf key1 value1 key2 value2
-	#
+	# Description: Update literal key=value records in one atomic pass.
+	# Usage: system::update_config "$file" FONT "$font" KEYMAP "$layout"
+	# Values may contain shell metacharacters. Never log or evaluate them.
+	# Existing ownership and permissions are preserved except for private secrets.
 	# End of documentation
+	(
+		local file=$1 key value line dir tmp private=0
+		local -A updates=()
+		local -a order=()
+		shift
+		(( $# && $# % 2 == 0 )) || return 2
+		[[ -n $file && ! -L $file && ( ! -e $file || -f $file ) ]] || return 1
+		while (( $# )); do
+			key=$1
+			value=$2
+			shift 2
+			[[ $key =~ ^[a-zA-Z_][a-zA-Z_0-9]*$ && $value != *$'\n'* && $value != *$'\r'* ]] || return 2
+			if [[ ! -v updates[$key] ]]; then order+=("$key"); fi
+			updates[$key]=$value
+			case ${key,,} in *password*|*secret*|*token*) private=1 ;; esac
+		done
 
-	local config_file=$1
-	shift # Shift past the first argument (the config file path)
-	system::log_item "📔 Updating configuration file with key-value pairs: $*"
-	mkdir -p ${config_file%/*}
-	touch $config_file || system::log_item "Failed to create config file: $config_file"
-
-	while (("$#")); do
-		local key=$1
-		local value=$2
-		shift 2 # Shift past the processed key-value pair
-
-		if grep -q "^$key=" "$config_file"; then
-			system::log_item "📔 Update existing entry $key=$value in $config_file"
-			sed -i "s|^$key=.*|$key=$value|" "$config_file"
-		else
-			system::log_item "📔 Add new entry $key=$value to $config_file"
-			echo "$key=$value" >>"$config_file"
+		dir=$(dirname -- "$file") || return 1
+		mkdir -p -- "$dir" || return 1
+		tmp=$(mktemp "$dir/.rtd-config.XXXXXXXX") || return 1
+		trap 'rm -f -- "$tmp"' EXIT
+		if [[ -f $file ]]; then
+			while IFS= read -r line || [[ -n $line ]]; do
+				key=${line%%=*}
+				if [[ $line == *=* && $key =~ ^[a-zA-Z_][a-zA-Z_0-9]*$ ]]; then
+					case ${key,,} in *password*|*secret*|*token*) private=1 ;; esac
+					if [[ -v updates[$key] ]]; then continue; fi
+				fi
+				printf '%s\n' "$line" || return 1
+			done < "$file" > "$tmp" || return 1
 		fi
-	done
+		for key in "${order[@]}"; do
+			printf '%s=%s\n' "$key" "${updates[$key]}" || return 1
+		done >> "$tmp"
+		if [[ -f $file ]]; then
+			if (( EUID == 0 )); then chown --reference="$file" "$tmp" || return 1; fi
+			if (( ! private )); then chmod --reference="$file" "$tmp" || return 1; fi
+		elif [[ $file == /etc/* ]] && (( ! private )); then
+			chmod 0644 "$tmp" || return 1
+		fi
+		mv -fT -- "$tmp" "$file" || return 1
+		system::log_item "Updated configuration: $file (${#order[@]} settings)"
+	)
 }
 
 system::read_config() {
-	# Description: This function reads a configuration file with key-value pairs.
-	# The configuration file should contain one key-value pair per line, with the
-	# key and value separated by an equals sign.
-	# Globals:
-	# Arguments: config_file (path to configuration file)
-	# Outputs:
-	# Returns: standard exit code
-	# Usage: system::read_config /home/user/.config/myapp/config.conf
-	#
-	# Parameters:
-	#   - config_file: The path to the configuration file.
-	#
-	# Returns: None
-	#
-	# Example:
-	#   system::read_config "/home/user/.config/myapp/config.conf"
-	#
+	# Description: Read literal records without treating keys as shell expressions.
+	# Usage: system::read_config "$file" Preference_ (optional name prefix).
 	# End of documentation
-	# Specify the path to your configuration file
-	local config_file=$1
-
-	system::log_item "📖 Reading configuration file: $config_file"
-	# Read each line in the configuration file
-	while IFS='=' read -r key value; do
-		if [[ $key && $value ]]; then
-			# Use declare to safely assign value to the variable named by 'key'
-			declare -g "$key=$value"
-			system::log_item "📖 Read key-value pair: $key=$value"
-		fi
-	done <"$config_file"
+	local file=$1 prefix=${2:-} line key value
+	[[ -f $file && -r $file ]] || return 1
+	system::log_item "Reading configuration: $file"
+	while IFS= read -r line || [[ -n $line ]]; do
+		[[ $line == *=* ]] || continue
+		key=${line%%=*}
+		value=${line#*=}
+		[[ $key =~ ^[a-zA-Z_][a-zA-Z_0-9]*$ && $key == "$prefix"* && -n $value ]] || continue
+		declare -g "$key=$value" || return 1
+	done < "$file"
 }
 
 system::generate_report_disk_space_used_by_directory() {
@@ -11718,7 +11708,9 @@ system::preserve_graphical_session_environment() {
 
 	if [[ -z "${XAUTHORITY:-}" ]]; then
 		local auth_file
-		auth_file=$(eval echo "~${invoking_user}/.Xauthority")
+		auth_file=$(getent passwd "$invoking_user" | cut -d: -f6)
+		[[ -n $auth_file ]] || return 1
+		auth_file+=/.Xauthority
 		[[ -f "$auth_file" ]] && export XAUTHORITY="$auth_file"
 	fi
 
@@ -13742,53 +13734,56 @@ oem::first_login_bundle_manager() {
 }
 
 
-oem::apply_terminal_theme() {
-	# Description: Apply and verify the OEM preset in the account that owns
-	#              the terminal. Never write another user's startup files.
-	# Usage: oem::apply_terminal_theme (in a GNOME desktop session).
+oem::desktop_defaults() {
+	# Description: Apply the reviewed bundle defaults without copying personal data.
+	# Usage: oem::desktop_defaults gnome|kde (the signed-in user, never root).
 	# End of documentation
-	local base=${_RTD_LIBRARY_SOURCE%/core/*}
-	local studio="$base/modules/Theme-Studio/rtd-theme-studio"
-	local status
-	if (( EUID == 0 )) || [[ ! -x $studio ]]; then
-		echo "The OEM terminal preset requires Theme Studio and a desktop user." >&2
-		return 1
-	fi
-
-	# Use Studio's own profile selection, font checks, shell hooks and Undo.
-	# Read back in a fresh process, not the writer's GSettings cache.
-	"$studio" --noninteractive oem-terminal on || return 1
-	status=$("$studio" oem-terminal status) || return 1
-	if [[ $status != on ]]; then
-		echo "The RTD terminal settings did not persist. Check the desktop session and retry." >&2
-		return 1
-	fi
-	echo "RTD terminal theme verified. Open a new terminal to load the prompt."
+	local desktop=$1 pictures="${_WALLPAPER_DIR:-/opt/rtd/wallpaper}"
+	local light="$pictures/${DEFAULT_WALLPAPER:-Wayland.jpg}"
+	local dark="$pictures/${DEFAULT_WALLPAPER_DARK:-Wayland-dark.jpg}"
+	(( EUID != 0 )) || return 1
+	case $desktop in
+		gnome)
+			gnome::set_ui_common_tweaks_for_user || return 1
+			if [[ -f $light ]]; then
+				gsettings set org.gnome.desktop.background picture-uri "file://$light" || return 1
+			fi
+			if [[ -f $dark ]] && gsettings list-keys org.gnome.desktop.background | grep -Fxq picture-uri-dark; then
+				gsettings set org.gnome.desktop.background picture-uri-dark "file://$dark" || return 1
+			fi
+			;;
+		kde)
+			kde::set_global_look_and_feel --package "${_KDE_DEFAULT_THEME:-org.kde.breezedark.desktop}" || return 1
+			if [[ -f $light ]]; then kde::set_wallpaper "$light" || return 1; fi
+			kde::set_icon_theme --theme "${_KDE_DEFAULT_ICON_THEME:-breeze-dark}" || return 1
+			kde::set_font_preferences --ui-only
+			;;
+		*) return 2 ;;
+	esac
 }
 
-oem::seed_terminal_theme() {
-	# Description: New users need their own shell paths and Ptyxis palette.
-	#              Seed one login action, never copy a user's shell or journal.
-	# Usage: oem::seed_terminal_theme during authorized GNOME OEM provisioning.
+oem::seed_desktop_defaults() {
+	# Description: Seed one desktop-specific action for new accounts, not
+	#              an administrator's dconf database, keyrings or private files.
+	# Usage: oem::seed_desktop_defaults gnome|kde (authorized OEM provisioning).
 	# End of documentation
-	local directory=/etc/skel/.config/autostart
-	local entry="$directory/rtd-oem-terminal.desktop" candidate
+	local desktop=$1 directory=/etc/skel/.config/autostart entry candidate
+	case $desktop in gnome|kde) ;; *) return 2 ;; esac
+	entry="$directory/rtd-initial-$desktop.desktop"
 	mkdir -p "$directory" || return 1
 	if [[ -L $entry ]] || { [[ -e $entry ]] && ! grep -Fxq 'X-RTD-Managed=true' "$entry"; }; then
-		echo "Not replacing an unmanaged login action: $entry" >&2
+		write_error "Not replacing an unmanaged login action: $entry"
 		return 1
 	fi
-	# Ubuntu's uutils install cannot replace an existing file from /dev/stdin.
-	# Write beside the destination so a retry never leaves a partial shortcut.
-	candidate=$(mktemp "$directory/.rtd-oem-terminal.XXXXXXXX") || return 1
-	if ! cat > "$candidate" <<'DESKTOP'
+	candidate=$(mktemp "$directory/.rtd-initial.XXXXXXXX") || return 1
+	if ! cat > "$candidate" <<DESKTOP
 [Desktop Entry]
 Type=Application
-Name=RTD initial terminal settings
-OnlyShowIn=GNOME;
+Name=RTD initial desktop settings
+OnlyShowIn=${desktop^^};
 NoDisplay=true
-TryExec=/opt/rtd/modules/Theme-Studio/rtd-theme-studio
-Exec=/usr/bin/bash /opt/rtd/core/_rtd_library --first-terminal
+TryExec=/usr/bin/bash
+Exec=/usr/bin/bash /opt/rtd/core/_rtd_library --first-desktop $desktop
 X-RTD-Managed=true
 DESKTOP
 	then
@@ -14246,6 +14241,81 @@ gnome::set_better_font_smoothing_for_user() {
 	gsettings set org.gnome.settings-daemon.plugins.xsettings rgba-order 'rgb'
 }
 
+gnome::dock_uuid() {
+	# Prefer Ubuntu's existing fork. Never install two competing docks.
+	local uuid
+	for uuid in ubuntu-dock@ubuntu.com dash-to-dock@micxgx.gmail.com; do
+		if software::_probe "extension:$uuid"; then
+			printf '%s\n' "$uuid"
+			return 0
+		fi
+	done
+	return 1
+}
+
+gnome::prepare_setup() {
+	# Description: Prepare system GNOME requirements before activating a live desktop.
+	# Usage: gnome::prepare_setup desktop|tweaks (administrator, no user settings).
+	# End of documentation
+	software::ensure_capability gnome-menu || return 1
+	[[ $1 == tweaks ]] || return 0
+	gnome::dock_uuid >/dev/null && return 0
+
+	local package=gnome-shell-extension-dash-to-dock
+	if software::is_native_package_available "$package"; then
+		software::add_native_package "$package"
+	fi
+	if ! gnome::dock_uuid >/dev/null; then
+		# Use the staged Desktop component, not an older installed worker.
+		bash "$_OEM_DIR/modules/gnome-shell-extension-installer.mod/rtd-gnome-shell-extension-installer" 307 --yes </dev/null || return 1
+	fi
+	gnome::dock_uuid >/dev/null || { write_error "Dash to Dock was not installed."; return 1; }
+}
+
+gnome::enable_selected_extensions() {
+	# Merge UUIDs as data: preserve the user's other enabled and disabled entries.
+	# Queue activation even when newly installed extensions need another login.
+	python3 -I -B - "$@" <<'GIO'
+import sys
+from gi.repository import Gio
+
+shell = Gio.Settings.new("org.gnome.shell")
+enabled = list(shell.get_strv("enabled-extensions"))
+disabled = list(shell.get_strv("disabled-extensions"))
+for uuid in sys.argv[1:]:
+    if uuid not in enabled:
+        enabled.append(uuid)
+    if uuid in disabled:
+        disabled.remove(uuid)
+for key, value in (("disabled-extensions", disabled), ("enabled-extensions", enabled)):
+    if value != list(shell.get_strv(key)) and not shell.set_strv(key, value):
+        sys.exit("Unable to update " + key)
+Gio.Settings.sync()
+GIO
+}
+
+gnome::apply_setup_tweaks() {
+	# Description: Apply optional GNOME controls, a dock and greeting once per user.
+	# Usage: bash /opt/rtd/core/_rtd_library --oem-tweaks (never as root).
+	# End of documentation
+	local state=${XDG_STATE_HOME:-$HOME/.local/state}/rtd/gnome-usability-v1
+	local session=${XDG_CURRENT_DESKTOP:-${DESKTOP_SESSION:-}} dock
+	(( EUID != 0 )) || return 1
+	case ${session,,} in *gnome*|ubuntu|ubuntu-wayland) ;; *) return 0 ;; esac
+	[[ ! -e $state ]] || return 0
+	dock=$(gnome::dock_uuid) || { echo "No supported GNOME dock found. Run Setup --repair." >&2; return 1; }
+	gnome::set_better_usability_for_user || return 1
+	# Do not activate two dock controllers or replace an existing panel.
+	local enabled
+	enabled=$(gsettings get org.gnome.shell enabled-extensions) || return 1
+	case $enabled in
+		*ubuntu-dock@ubuntu.com*|*dash-to-dock@micxgx.gmail.com*|*dash-to-panel@jderose9.github.com*) ;;
+		*) gnome::enable_selected_extensions "$dock" || return 1 ;;
+	esac
+	rtd_login::terminal_motd on || return 1
+	mkdir -p "${state%/*}" && (set -C; printf 'applied\n' > "$state")
+}
+
 gnome::set_better_usability_for_user() {
 	# Description: Apply general GNOME usability tweaks (mouse acceleration, volume,
 	#              calendar, window controls, workspace behavior).
@@ -14259,12 +14329,16 @@ gnome::set_better_usability_for_user() {
 	#   - 0 on success.
 	# Usage: gnome::set_better_usability_for_user
 	# End of documentation
-	gsettings set org.gnome.desktop.peripherals.mouse accel-profile 'adaptive'
-	gsettings set org.gnome.desktop.sound allow-volume-above-100-percent false
-	gsettings set org.gnome.desktop.calendar show-weekdate true
-	gsettings set org.gnome.desktop.wm.preferences resize-with-right-button true
-	gsettings set org.gnome.desktop.wm.preferences button-layout 'appmenu:minimize,maximize,close'
-	gsettings set org.gnome.shell.overrides workspaces-only-on-primary false
+	gsettings set org.gnome.desktop.peripherals.mouse accel-profile 'adaptive' || return 1
+	gsettings set org.gnome.desktop.sound allow-volume-above-100-percent false || return 1
+	gsettings set org.gnome.desktop.calendar show-weekdate true || return 1
+	gsettings set org.gnome.desktop.wm.preferences resize-with-right-button true || return 1
+	gsettings set org.gnome.desktop.wm.preferences button-layout 'appmenu:minimize,maximize,close' || return 1
+	local schema=org.gnome.mutter
+	if gsettings list-keys org.gnome.shell.overrides 2>/dev/null | grep -Fxq workspaces-only-on-primary; then
+		schema=org.gnome.shell.overrides
+	fi
+	gsettings set "$schema" workspaces-only-on-primary false
 }
 
 gnome::configure_dash_to_dock() {
@@ -14860,7 +14934,7 @@ gnome::_apply_terminal_preferences() {
 
 gnome::set_ui_tweaks_for_user() {
 	# Description: Apply the core OEM GNOME tweaks for the current desktop user
-	#              (Tilix, usability, Nautilus, app folders, extensions). Must be
+	#              (usability, Nautilus, app folders, extensions). Must be
 	#              executed as the target user, not root.
 	# Globals:
 	#   - None
@@ -14875,13 +14949,9 @@ gnome::set_ui_tweaks_for_user() {
 	#   system::run_command_in_gnome_user_session gnome::set_ui_tweaks_for_user
 	# End of documentation
 
-	write_status "📐 Seting common OEM tweaks..."
-	gnome::set_tilix_ui_tweaks_for_user
-	#gnome::set_power_configuraton_for_user
-	#gnome::set_better_font_smoothing_for_user
+	write_status "Applying common GNOME usability settings..."
+	# Terminal profiles and prompts are explicit Theme Studio choices.
 	gnome::set_better_usability_for_user
-	#gnome::configure_dash_to_dock
-	#gnome::configure_dash_to_panel
 	gnome::configure_nautilus
 	gnome::organize_overlay_menu
 	gnome::set_basic_extensions_enabled
@@ -14973,20 +15043,12 @@ gnome::set_basic_extensions_enabled() {
 			;;
 	esac
 
-	# Format the final list for gsettings
-	local gsettings_list_format
-	gsettings_list_format=$(printf "'%s'," "${extensions_to_enable[@]}")
-	gsettings_list_format="[${gsettings_list_format%,}]" # Remove trailing comma, add brackets
-
-	# Apply the enabled extensions list
-	write_status "Enabling specific extensions for '${distro_type}' (ensure they are installed):"
-	printf "  %s\n" "${extensions_to_enable[@]}" 
-
-	if ! gsettings set org.gnome.shell enabled-extensions "${gsettings_list_format}"; then
-		write_error "Failed to set 'enabled-extensions'."
-		write_error "Ensure all listed extensions are installed and names are correct."
-		all_successful=false
-	fi
+	local uuid
+	local -a installed=()
+	for uuid in "${extensions_to_enable[@]}"; do
+		if software::_probe "extension:$uuid"; then installed+=("$uuid"); fi
+	done
+	gnome::enable_selected_extensions "${installed[@]}" || all_successful=false
 
 	if [[ "$all_successful" == "true" ]]; then
 		write_status "✅ Basic GNOME extensions configuration applied successfully for ${distro_type}."
@@ -16457,13 +16519,17 @@ kde::set_font_preferences() {
 	# Description: Set Plasma UI/fixed fonts and create a usable Konsole default
 	# profile even on fresh installations without any saved profiles.
 	# Globals: HOME; RTD_KDE_TERMINAL_FONT/RTD_KDE_UI_FONT (optional family names).
-	# Arguments: None. Run as the desktop user after global themes are applied.
+	# Arguments: --ui-only leaves the terminal profile and fixed font alone.
 	# Outputs: kdeglobals, RTD.profile, and Konsole's default-profile selection.
 	# Returns: 0 on success; non-zero if fonts/tools or configuration writes fail.
 	# Usage: kde::set_font_preferences
 	local kwc font="${RTD_KDE_TERMINAL_FONT:-SauceCodePro Nerd Font}" ui_font="${RTD_KDE_UI_FONT:-Noto Sans}"
 	local profile_dir="${XDG_DATA_HOME:-$HOME/.local/share}/konsole" key families
 	kwc="$(kde::_kwriteconfig_cmd)" || return 1
+	for key in font menuFont toolBarFont taskbarFont; do
+		"$kwc" --file kdeglobals --group General --key "$key" "$ui_font,10,-1,5,50,0,0,0,0,0" || return 1
+	done
+	[[ ${1:-} != --ui-only ]] || return 0
 	command -v fc-list >/dev/null 2>&1 || return 1
 	families=$(fc-list --format '%{family}\n') || return 1
 	if ! grep -Fq "$font" <<<"$families"; then
@@ -16471,9 +16537,6 @@ kde::set_font_preferences() {
 		return 1
 	fi
 	mkdir -p "$profile_dir" || return 1
-	for key in font menuFont toolBarFont taskbarFont; do
-		"$kwc" --file kdeglobals --group General --key "$key" "$ui_font,10,-1,5,50,0,0,0,0,0" || return 1
-	done
 	"$kwc" --file kdeglobals --group General --key fixed "$font,12,-1,5,50,0,0,0,0,0" || return 1
 	"$kwc" --file "$profile_dir/RTD.profile" --group General --key Name RTD || return 1
 	"$kwc" --file "$profile_dir/RTD.profile" --group General --key Parent 'FALLBACK/' || return 1
@@ -16894,6 +16957,15 @@ media::validate_disk() {
 	local device kind ro tran removable hotplug disk_id path mount_id ancestors swap_paths swap_path
 	device=$(readlink -f -- "${1:-}") || return 1
 	test -b "$device" || { write_error "Not a block device: $device" >&2; return 1; }
+	# A hot-plugged replacement can reuse the same /dev path after review.
+	if [[ -n ${RTD_VENTOY_DISKSEQ:-} ]]; then
+		local sequence
+		read -r sequence < "/sys/class/block/${device##*/}/diskseq" || return 1
+		[[ $sequence == "$RTD_VENTOY_DISKSEQ" ]] || {
+			write_error "The selected drive changed. Refresh devices and review again." >&2
+			return 1
+		}
+	fi
 	kind=$(lsblk -dn -o TYPE "$device") || return 1
 	ro=$(lsblk -dn -o RO "$device") || return 1
 	[[ "$kind" == disk && "$ro" == 0 ]] || { write_error "Target must be a writable whole disk: $device" >&2; return 1; }
@@ -17271,10 +17343,34 @@ oem::ventoy::download() {
 	tarball="ventoy-${version#v}-linux.tar.gz"
 	url="https://github.com/ventoy/Ventoy/releases/download/${tag}/${tarball}"
 
-	mkdir -p "$dest_dir" || return 1
+	# Ventoy2Disk runs as root. Do not execute cached code from a home
+	# directory, a shared temporary folder or a redirected cache.
+	if (( EUID == 0 )); then
+		local parent owner permissions
+		parent=$(realpath -m -- "$dest_dir") || return 1
+		[[ $parent == "$dest_dir" ]] || { write_error "Use an absolute, canonical cache path." >&2; return 1; }
+		while [[ $parent != / ]]; do
+			if [[ -e $parent ]]; then
+				read -r owner permissions < <(stat -c '%u %a' -- "$parent") || return 1
+				[[ $owner == 0 ]] && (( (8#$permissions & 0022) == 0 )) || {
+					write_error "Ventoy needs a root-owned, non-shared cache: $parent" >&2
+					return 1
+				}
+			fi
+			parent=${parent%/*}
+			[[ -n $parent ]] || break
+		done
+	fi
+	(umask 022; mkdir -p "$dest_dir") || return 1
 	tarball_path="$dest_dir/$tarball"
 	extract_dir="$dest_dir/ventoy-${version#v}"
 
+	[[ ! -L $extract_dir && ! -L $tarball_path ]] || return 1
+	if (( EUID == 0 )) && [[ -d $extract_dir ]]; then
+		local unsafe
+		unsafe=$(find "$extract_dir" ! -type l \( ! -user root -o -perm /022 \) -print -quit) || return 1
+		[[ -z $unsafe ]] || { write_error "Untrusted Ventoy cache: $unsafe" >&2; return 1; }
+	fi
 	if [[ $force -eq 0 && -d "$extract_dir" && -x "$extract_dir/Ventoy2Disk.sh" ]]; then
 		system::log_item "Using cached Ventoy directory: ${extract_dir}"
 		printf '%s' "$extract_dir"
@@ -17293,7 +17389,7 @@ oem::ventoy::download() {
 	fi
 
 	rm -rf "$extract_dir"
-	if ! tar -xzf "$tarball_path" -C "$dest_dir"; then
+	if ! tar --no-same-owner --no-same-permissions -xzf "$tarball_path" -C "$dest_dir"; then
 		write_error "Failed to extract Ventoy archive: $tarball_path"
 		return 1
 	fi
@@ -17711,81 +17807,40 @@ oem::ventoy::detect_data_partition() {
 	# Arguments:
 	#   $1 - Block device (e.g., /dev/sdb).
 	# Outputs:
-	#   STDOUT: Data partition path (e.g., /dev/sdb2).
+	#   STDOUT: Data partition path (e.g., /dev/sdb1).
 	# Returns:
 	#   0 on success; non-zero on failure.
 	# End of documentation
 	local device="$1"
-	local best_part=""
-	local best_size=0
-	local best_score=-9999
-	local attempt line name size type fstype label partlabel score
+	local attempt line name label partlabel fstype first efi
+	[[ -b $device ]] || { write_error "Invalid device: $device" >&2; return 1; }
 
-	system::log_item "Detecting Ventoy data partition on ${device}"
-
-	if [[ -z "$device" || ! -b "$device" ]]; then
-		write_error "Invalid device: $device"
-		return 1
-	fi
-
-	if ! dependency::command_exists lsblk; then
-		return 1
-	fi
-
-	for attempt in $(seq 1 10); do
-		best_part=""
-		best_size=0
-		best_score=-9999
-
+	# Ventoy reserves partition 1 for data and partition 2 for VTOYEFI.
+	# The data label can be customized. Never guess based on partition size.
+	for attempt in {1..10}; do
+		first="" efi=""
 		while IFS= read -r line; do
-			name=""
-			size="0"
-			type=""
-			fstype=""
-			label=""
-			partlabel=""
-			[[ "$line" =~ NAME=\"([^\"]*)\" ]] && name="${BASH_REMATCH[1]}"
-			[[ "$line" =~ SIZE=\"([^\"]*)\" ]] && size="${BASH_REMATCH[1]}"
-			[[ "$line" =~ TYPE=\"([^\"]*)\" ]] && type="${BASH_REMATCH[1]}"
-			[[ "$line" =~ FSTYPE=\"([^\"]*)\" ]] && fstype="${BASH_REMATCH[1]}"
-			[[ "$line" =~ LABEL=\"([^\"]*)\" ]] && label="${BASH_REMATCH[1]}"
-			[[ "$line" =~ PARTLABEL=\"([^\"]*)\" ]] && partlabel="${BASH_REMATCH[1]}"
-
-			[[ "$type" == "part" && -n "$name" ]] || continue
-
-			score=0
-			[[ "$label" == "Ventoy" ]] && score=$((score + 100))
-			[[ "$partlabel" == "Ventoy" ]] && score=$((score + 80))
-			[[ "$label" =~ VTOYEFI|EFI|BIOS ]] && score=$((score - 200))
-			[[ "$partlabel" =~ VTOYEFI|EFI|BIOS ]] && score=$((score - 200))
-			[[ "$fstype" =~ ^(vfat|fat|fat16|fat32)$ ]] && score=$((score - 150))
-			(( size >= 67108864 )) && score=$((score + 10)) || score=$((score - 100))
-
-			system::log_item "Partition candidate: /dev/${name} size=${size} fstype=${fstype:-none} label=${label:-none} partlabel=${partlabel:-none} score=${score}"
-			if (( score > best_score || (score == best_score && size > best_size) )); then
-				best_part="/dev/$name"
-				best_size="$size"
-				best_score="$score"
-			fi
-		done < <(lsblk -P -b -n -o NAME,SIZE,TYPE,FSTYPE,LABEL,PARTLABEL "$device" 2>>"${_LOGFILE}")
-
-		if [[ -n "$best_part" && "$best_score" -gt -100 ]]; then
-			break
+			[[ $line == *'TYPE="part"'* && $line =~ ^NAME=\"([^\"]+)\" ]] || continue
+			name=${BASH_REMATCH[1]}
+			[[ $name =~ ^[[:alnum:]_.-]+$ && -r /sys/class/block/$name/partition ]] || continue
+			label="" partlabel="" fstype=""
+			[[ $line =~ LABEL=\"([^\"]*)\" ]] && label=${BASH_REMATCH[1]}
+			[[ $line =~ PARTLABEL=\"([^\"]*)\" ]] && partlabel=${BASH_REMATCH[1]}
+			[[ $line =~ FSTYPE=\"([^\"]*)\" ]] && fstype=${BASH_REMATCH[1]}
+			case $(<"/sys/class/block/$name/partition") in
+				1) [[ -n $fstype && $label != VTOYEFI ]] && first="/dev/$name" ;;
+				2) [[ $label == VTOYEFI || $partlabel == VTOYEFI ]] && efi=yes ;;
+			esac
+		done < <(lsblk -P -n -o NAME,TYPE,FSTYPE,LABEL,PARTLABEL "$device" 2>>"$_LOGFILE")
+		if [[ -n $first && -n $efi ]]; then
+			printf '%s' "$first"
+			return 0
 		fi
-
-		system::log_item "Data partition not ready on ${device}; retry ${attempt}/10"
+		[[ ${2:-} == --wait ]] || break
 		oem::ventoy::refresh_device_partitions "$device" || true
 	done
-
-	if [[ -z "$best_part" || "$best_score" -le -100 ]]; then
-		write_error "Unable to detect Ventoy data partition on $device"
-		return 1
-	fi
-
-	system::log_item "Detected Ventoy data partition: ${best_part}"
-
-	printf '%s' "$best_part"
-	return 0
+	write_error "No Ventoy data and VTOYEFI partition pair found on $device." >&2
+	return 1
 }
 
 oem::ventoy::create_ext4_data_partition() {
@@ -17881,7 +17936,7 @@ oem::ventoy::install_legacy_bios_fallback() {
 	fi
 
 	mkdir -p "$mount_point/ventoy" || return 1
-	cp -f "$source_image" "$target_image" || {
+	cp --remove-destination -- "$source_image" "$target_image" || {
 		write_error "Failed to copy Ventoy legacy BIOS fallback image."
 		return 1
 	}
@@ -17969,6 +18024,7 @@ oem::ventoy::copy_isos() {
 	local overwrite=0
 	local -a sources=()
 	local -a iso_files=()
+	declare -A discovered=()
 	local src find_fd find_pid
 	local iso
 	local copied=0
@@ -18011,7 +18067,9 @@ oem::ventoy::copy_isos() {
 	fi
 
 	if [[ ${#sources[@]} -eq 0 ]]; then
-		local user_home="/home/${SUDO_USER:-$USER}"
+		local user_home
+		user_home=$(getent passwd "${SUDO_USER:-${PKEXEC_UID:-$USER}}" | cut -d: -f6)
+		[[ -n $user_home ]] || user_home=$HOME
 		sources=(
 			"/var/lib/libvirt/boot"
 			"${user_home}/Virtual-DVDs"
@@ -18025,12 +18083,14 @@ oem::ventoy::copy_isos() {
 
 	for src in "${sources[@]}"; do
 		[[ -d "$src" ]] || continue
+		src=$(realpath -e -- "$src") || return 1
 		system::log_item "Scanning ISO source: ${src}"
-		exec {find_fd}< <(find "$src" -maxdepth 2 -type f \( -iname "*.iso" -o -iname "*.ISO" \) -print0) || return 1
+		exec {find_fd}< <(find "$src" -maxdepth 2 -type f -iname "*.iso" -print0) || return 1
 		find_pid=$!
 		while IFS= read -r -d '' iso; do
 			[[ -f "$iso" ]] || continue
-			[[ "$iso" == "$mount_point"* ]] && continue
+			[[ "$iso" == "$mount_point/"* || -n ${discovered[$iso]:-} ]] && continue
+			discovered[$iso]=1
 			iso_files+=("$iso")
 		done <&"$find_fd"
 		exec {find_fd}<&-
@@ -18055,12 +18115,16 @@ oem::ventoy::copy_isos() {
 		start_percent=$((processed * 100 / total))
 		folder="$(oem::ventoy::classify_iso "$iso")"
 
-		base="$(basename "$iso")"
+		base=${iso##*/}
 		base="${base// /_}"
 		dest_name="$base"
 
 		dest_dir="$mount_point/$folder"
 		dest_path="$dest_dir/$dest_name"
+		[[ ! -L "$mount_point/Images" && ! -L $dest_dir && ! -L $dest_path ]] || {
+			write_error "Refusing a linked ISO destination: $dest_path"
+			return 1
+		}
 		mkdir -p "$dest_dir" || return 1
 
 		write_status "ISO copy progress: ${start_percent}% (${current_index}/${total}) current: ${base}"
@@ -18095,7 +18159,7 @@ oem::ventoy::copy_isos() {
 		percent=$((processed * 100 / total))
 		write_status "ISO copy progress: ${percent}% (${processed}/${total}) copied: ${base}"
 		printf 'RTD_PROGRESS phase=iso-copy percent=%s current=%q copied=%s skipped=%s failed=%s total=%s\n' "$percent" "$base" "$copied" "$skipped" "$failed" "$total"
-		sync -f "$dest_path" || failed=$((failed + 1))
+		# The copy worker flushes its staged file; setup flushes the filesystem once at the end.
 	done
 
 	system::log_item "ISO copy summary: copied=${copied} skipped=${skipped} failed=${failed}"
@@ -18184,7 +18248,7 @@ oem::ventoy::install_rtd_theme_assets() {
 	mkdir -p "$theme_dir" || return 1
 
 	if background_src="$(oem::ventoy::find_rtd_theme_background)"; then
-		cp -f "$background_src" "$background_dest" || {
+		cp --remove-destination -- "$background_src" "$background_dest" || {
 			write_warning "Unable to copy RTD Ventoy background asset; falling back to color-only theme."
 			rm -f "$background_dest"
 			return 0
@@ -18300,53 +18364,47 @@ EOF
 }
 
 oem::ventoy::write_control_config() {
-	# Description:
-	#   Write the Ventoy configuration file.
-	# Globals: None
-	# Arguments:
-	#   $1 - Mount point of the Ventoy data partition.
-	# Outputs: Status messages.
-	# Returns:
-	#   0 on success; non-zero on failure.
+	# Description: Merge RTD boot settings without discarding other Ventoy plugins.
+	# Usage: oem::ventoy::write_control_config "$mount_point" (Python 3).
+	# Invalid JSON and redirected destinations are left untouched.
 	# End of documentation
-	local mount_point="$1"
-	local config_file
+	python3 -I -B - "$1" <<'VENTOY_JSON'
+import json
+from pathlib import Path
+import sys
+import tempfile
 
-	system::log_item "Writing Ventoy control config at ${mount_point}"
-
-	if [[ -z "$mount_point" || ! -d "$mount_point" ]]; then
-		write_error "Invalid mount point: $mount_point"
-		return 1
-	fi
-
-	mkdir -p "$mount_point/ventoy" || return 1
-	config_file="$mount_point/ventoy/ventoy.json"
-	cat >"$config_file" <<EOF
-{
-  "theme": {
-    "file": "/ventoy/rtd-theme/theme.txt",
-    "gfxmode": "1024x768",
-    "display_mode": "GUI",
-    "ventoy_left": "5%",
-    "ventoy_top": "95%",
-    "ventoy_color": "#94A3B8"
-  },
-  "control": [
-    { "VTOY_DEFAULT_MENU_MODE": "1" },
-    { "VTOY_DEFAULT_SEARCH_ROOT": "/Images" }
-  ]
-}
-EOF
-
-	if command -v python3 >/dev/null 2>&1; then
-		python3 -m json.tool "$config_file" >/dev/null 2>&1 || {
-			write_error "Generated Ventoy configuration is not valid JSON: $config_file"
-			return 1
-		}
-	fi
-
-	system::log_item "Ventoy control config written: ${config_file}"
-	return 0
+root = Path(sys.argv[1])
+folder = root / 'ventoy'
+path = folder / 'ventoy.json'
+try:
+    if not root.is_dir() or root.is_symlink() or folder.is_symlink() or path.is_symlink():
+        raise ValueError('Unsafe Ventoy destination')
+    folder.mkdir(exist_ok=True)
+    if path.exists() and (not path.is_file() or path.stat().st_size > 16 * 1024**2):
+        raise ValueError('Unsupported Ventoy configuration')
+    data = json.loads(path.read_text(encoding='utf-8-sig')) if path.exists() else {}
+    if not isinstance(data, dict) or not isinstance(data.get('theme', {}), dict):
+        raise ValueError('Expected a Ventoy configuration object and theme')
+    controls = data.setdefault('control', [])
+    if not isinstance(controls, list) or not all(isinstance(item, dict) for item in controls):
+        raise ValueError('Expected a Ventoy control list')
+    data.setdefault('theme', {}).update(file='/ventoy/rtd-theme/theme.txt', gfxmode='1024x768',
+        display_mode='GUI', ventoy_left='5%', ventoy_top='95%', ventoy_color='#94A3B8')
+    for key, value in [('VTOY_DEFAULT_MENU_MODE', '1'), ('VTOY_DEFAULT_SEARCH_ROOT', '/Images')]:
+        for item in controls:
+            if key in item:
+                item[key] = value
+                break
+        else:
+            controls.append({key: value})
+    with tempfile.TemporaryDirectory(dir=folder) as work:
+        candidate = Path(work) / 'ventoy.json'
+        candidate.write_text(json.dumps(data, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+        candidate.replace(path)
+except (OSError, ValueError) as error:
+    sys.exit(f'Cannot update {path}: {error}. Check the existing configuration and retry.')
+VENTOY_JSON
 }
 
 oem::ventoy::brand_media() {
@@ -18383,14 +18441,15 @@ oem::ventoy::setup_usb() {
 	#   BRANDING, HEIGHT, WIDTH, LIST_HEIGHT
 	# Arguments:
 	#   --device <path>     : Target block device.
-#   --version <ver>     : Ventoy version (default: latest).
-#   --dest <dir>        : Ventoy download directory.
-#   --overwrite         : Overwrite existing ISO copies.
-#   --sync-isos         : Copy ISO files and refresh RTD Ventoy config without
-#                         installing or updating Ventoy.
-# Outputs: Status messages.
-# Returns:
-#   0 on success; non-zero on failure.
+	#   --source <folder>   : Scan an ISO folder. Repeat for more folders.
+	#   --version <ver>     : Ventoy version (default: latest).
+	#   --dest <dir>        : Ventoy download directory.
+	#   --overwrite         : Recopy even byte-identical ISO files.
+	#   --sync-isos         : Copy ISO files and refresh RTD Ventoy config without
+	#                         installing or updating Ventoy.
+	# Outputs: Status messages. Only --recreate erases the entire device.
+	# Returns:
+	#   0 on success; non-zero on failure.
 	# End of documentation
 	(
 	local device=""
@@ -18401,6 +18460,7 @@ oem::ventoy::setup_usb() {
 	local reserve_mib=0
 	local overwrite=0
 	local -a sources=()
+	local src
 	local ventoy_dir
 	local data_part
 	local mount_point
@@ -18480,7 +18540,7 @@ oem::ventoy::setup_usb() {
 
 	system::log_item "Ventoy USB setup requested: action=${action} device=${device:-auto} version=${version} dest=${download_dir} style=${partition_style} reserve_mib=${reserve_mib} overwrite=${overwrite} sources=${#sources[@]}"
 
-	if ! dependency::command_exists lsblk mount umount mktemp sync; then
+	if ! dependency::command_exists lsblk mount umount mktemp sync python3; then
 		return 1
 	fi
 	[[ "$reserve_mib" =~ ^[0-9]{1,9}$ ]] || {
@@ -18494,6 +18554,11 @@ oem::ventoy::setup_usb() {
 	fi
 	security::ensure_admin || return 1
 	device=$(media::validate_disk "$device") || return 1
+	for src in "${sources[@]}"; do
+		[[ -d $src && -r $src ]] || { write_error "Unreadable ISO folder: $src"; return 1; }
+		if [[ $action == recreate ]]; then media::exclude_source_disk "$src" "$device" || return 1; fi
+	done
+
 	if [[ "$action" != "sync-isos" ]]; then
 		ventoy_dir="$(oem::ventoy::download --version "$version" --dest "$download_dir")" || return 1
 		system::log_item "Using Ventoy directory: ${ventoy_dir}"
@@ -18506,19 +18571,41 @@ oem::ventoy::setup_usb() {
 		fi
 	fi
 
-	data_part="$(oem::ventoy::detect_data_partition "$device")" || return 1
+	if [[ -n ${RTD_VENTOY_DISKSEQ:-} ]]; then media::validate_disk "$device" >/dev/null || return 1; fi
+	if [[ $action == sync-isos ]]; then
+		data_part=$(oem::ventoy::detect_data_partition "$device") || return 1
+	else
+		data_part=$(oem::ventoy::detect_data_partition "$device" --wait) || return 1
+	fi
 
 	mount_point="$(lsblk -dn -o MOUNTPOINT "$data_part")" || return 1
 	if [[ -z "$mount_point" ]]; then
 		mount_point=$(mktemp -d "${TMPDIR:-/tmp}/rtd-ventoy-mount.XXXXXX") || return 1
 		created_mount_dir="$mount_point"
-		if ! mount "$data_part" "$mount_point"; then
+		if ! mount -o nosuid,nodev,noexec "$data_part" "$mount_point"; then
 			write_error "Failed to mount Ventoy data partition."
 			return 1
 		fi
 		mounted_by_script=1
 	fi
 
+	# A borrowed mount may contain user-created links. Validate the entire
+	# managed layout before changing any files, including on update-only runs.
+	local relative output
+	for relative in ventoy ventoy/rtd-theme Images Images/{OEM,Commercial,OSS,Tools} Data; do
+		output="$mount_point/$relative"
+		if [[ -L $output || ( -e $output && ! -d $output ) ]]; then
+			write_error "Unsafe Ventoy directory: $output"
+			return 1
+		fi
+	done
+	for relative in ventoy/{TITLE.txt,ventoy.json,ventoy.disk.img.xz,rtd-theme/{background.png,theme.txt}}; do
+		output="$mount_point/$relative"
+		if [[ -L $output ]] || { [[ -e $output ]] && [[ ! -f $output || $(stat -c %h -- "$output") != 1 ]]; }; then
+			write_error "Unsafe Ventoy file: $output"
+			return 1
+		fi
+	done
 	copy_args=(--mount "$mount_point")
 	[[ $overwrite -eq 1 ]] && copy_args+=(--overwrite)
 	for src in "${sources[@]}"; do
@@ -19626,7 +19713,9 @@ ssh::ensure_user_ssh_key() {
 	fi
 
 	local user; user=$(id -un)
-	local home_dir; home_dir=$(eval echo "~$user")
+	local home_dir
+	home_dir=$(getent passwd "$user" | cut -d: -f6)
+	[[ -n $home_dir ]] || return 1
 	local ssh_dir="$home_dir/.ssh"
 	local key_path="$ssh_dir/id_ed25519"
 	local pub_key_path="${key_path}.pub"
@@ -19704,7 +19793,9 @@ ssh::ensure_key_installed_on_remote() {
 	fi
 
 	local user; user=$(id -un)
-	local home_dir; home_dir=$(eval echo "~$user")
+	local home_dir
+	home_dir=$(getent passwd "$user" | cut -d: -f6)
+	[[ -n $home_dir ]] || return 1
 	local pub_key
 
 	for key_type in ed25519 rsa ecdsa; do
@@ -28801,7 +28892,7 @@ kvm::get_vm_config_preferences() {
 	Preference_CopySSHKey="${_OEM_COPY_SSH_KEY:-"NO"}"
 
 	system::log_item "Load saved preferences from the config file overriding the _branding global config or defaults for preseed file..."
-	[[ -f "${_config_file}" ]] && system::read_config "${_config_file}" || system::log_item "Failed to load config file: ${_config_file}"
+	[[ -f "${_config_file}" ]] && system::read_config "${_config_file}" Preference_ || system::log_item "Failed to load config file: ${_config_file}"
 	_stored_initial_user_password="${Preference_InitialUserPassword}"
 
 	# If OS Role is set (by function for auto install), then override the config file with the role:
@@ -28996,7 +29087,7 @@ kvm::get_vm_size_preferences() {
 		done
 	done
 
-	[[ -f "${_config_file}" ]] && system::read_config "${_config_file}"
+	[[ -f "${_config_file}" ]] && system::read_config "${_config_file}" Preference_
 
 	for size in "${_sizes[@]}"; do
 		for metric in "${_metrics[@]}"; do
@@ -32242,9 +32333,8 @@ PY
 		fi
 		mapfile -t _result_ref <<<"$parsed_output"
 	else
-		write_warning "python3 not found; basic shell parsing will be used for --customize arguments."
-		eval "set -- $spec"
-		_result_ref=("$@")
+		# Never run the option string as a shell program.
+		read -r -a _result_ref <<< "$spec"
 	fi
 
 	return 0
@@ -37187,10 +37277,15 @@ if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
 		--app-folder) gnome::register_app_folder; exit $? ;;
 		--refresh-desktop) desktop::refresh_launchers; exit $? ;;
 		--sync-templates) desktop::sync_templates; exit $? ;;
+		--oem-tweaks)
+			# No package checks or remote loading at login.
+			source "${_RTD_LIBRARY_SOURCE%/*}/_branding.info" || exit 1
+			gnome::apply_setup_tweaks; exit $? ;;
 		--first-terminal)
 			entry=${XDG_CONFIG_HOME:-$HOME/.config}/autostart/rtd-oem-terminal.desktop
 			[[ -f $entry && ! -L $entry ]] && grep -Fxq 'X-RTD-Managed=true' "$entry" || exit 0
-			oem::apply_terminal_theme && rm -- "$entry"
+			# Retire the earlier OEM login hook without changing this account.
+			rm -- "$entry"
 			exit $? ;;
 		--launch-gui)
 			if rtd_ui::unattended "${@:4}"; then export RTD_NONINTERACTIVE=1; fi
@@ -37264,6 +37359,16 @@ library::main() {
 	--app-folder) gnome::register_app_folder; return $? ;;
 	--refresh-desktop) desktop::refresh_launchers; return $? ;;
 	--sync-templates) desktop::sync_templates; return $? ;;
+	--oem-desktop|--first-desktop)
+		case ${2:-} in gnome|kde) ;; *) return 2 ;; esac
+		local entry=${XDG_CONFIG_HOME:-$HOME/.config}/autostart/rtd-initial-$2.desktop
+		if [[ $1 == --first-desktop ]]; then
+			[[ -f $entry && ! -L $entry ]] && grep -Fxq 'X-RTD-Managed=true' "$entry" || return 0
+		fi
+		export RTD_NONINTERACTIVE=1
+		oem::desktop_defaults "$2" || return 1
+		if [[ $1 == --first-desktop ]]; then rm -- "$entry"; fi
+		;;
 	--help | -?)
 		clear
 		echo -e " 📚 ${UWhite}${0##*/} ${red}::${BICyan} RunTime Data Library HELP ${endcolor}${red}${UWhite} ::${endcolor}

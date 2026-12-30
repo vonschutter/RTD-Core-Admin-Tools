@@ -103,7 +103,8 @@ class OemThemeTests(unittest.TestCase):
             (root / "core/_rtd_library").write_text(
                 '_RTD_LIBRARY_SOURCE=${BASH_SOURCE[0]}\n'
                 'gnome::set_ui_common_tweaks_for_user() { echo defaults >> "$TEST_RECORD"; }\n'
-                'gsettings() { :; }\n' + library_function("oem::apply_terminal_theme"))
+                'gsettings() { :; }\n' + library_function('oem::desktop_defaults') +
+                '[[ $1 == --oem-desktop ]] && oem::desktop_defaults "$2"\n')
             self.fake_studio(root)
             script = """
 write_status() { :; }
@@ -116,7 +117,7 @@ oem::check_boot_splash_screen_enable() { :; }
 system::tune_system_power_profile() { :; }
 system::distribution_type() { echo debian; }
 software::add_native_package() { :; }
-software::ensure_capability() { [[ $* == 'seven-zip font-tools' ]]; }
+software::ensure_capability() { [[ $* == gnome-menu || $* == 'seven-zip font-tools' ]]; }
 software::add_gnome_extensions() { :; }
 ps() { echo gnome-shell; }
 snap() { :; }
@@ -129,8 +130,8 @@ system::run_command_in_gnome_user_session() {
 """ + recipe + "\nrecipe:_OEM:_Themes_and_Tweaks\n"
             record = root / "calls"
             user_script = root / "user.sh"
-            steps = ["themes --gtk", "themes --fonts", "registry", "user", "defaults", "on", "status"]
-            for fail, count in (("", 7), ("fonts", 2), ("on", 6), ("status", 7), ("off", 7)):
+            steps = ["themes --gtk", "themes --fonts", "registry", "user", "defaults"]
+            for fail, count in (("", 5), ("fonts", 2)):
                 with self.subTest(fail=fail):
                     record.write_text("")
                     result = subprocess.run(
@@ -159,33 +160,87 @@ fi
 ''')
         studio.chmod(0o755)
 
-    @unittest.skipIf(os.geteuid() == 0, "first login runs as a normal user")
-    def test_first_terminal_login_retries_failure_then_leaves_later_logins_alone(self):
+    def test_setup_gmenu_probe_precedes_dock_and_respects_existing_provider(self):
+        script = """
+software::ensure_capability() { echo "$1"; return "$MISSING"; }
+gnome::dock_uuid() { echo ubuntu-dock@ubuntu.com; }
+""" + library_function("gnome::prepare_setup") + "gnome::prepare_setup tweaks"
+        for missing in (0, 1):
+            result = subprocess.run(["bash", "-c", script], text=True, capture_output=True,
+                                    env=dict(os.environ, MISSING=str(missing)))
+            self.assertEqual(result.returncode, missing)
+            self.assertEqual(result.stdout.strip(), "gnome-menu")
+
+    def test_oem_seed_contains_only_the_new_account_action(self):
+        with tempfile.TemporaryDirectory() as directory:
+            seed = library_function("oem::seed_desktop_defaults").replace("/etc/skel", directory)
+            for desktop in ("gnome", "kde"):
+                for _ in range(2):
+                    subprocess.run(["bash", "-c", seed + 'oem::seed_desktop_defaults "$1"', "test", desktop],
+                                   check=True)
+                entry = Path(directory) / f".config/autostart/rtd-initial-{desktop}.desktop"
+                self.assertIn(f"--first-desktop {desktop}", entry.read_text())
+                self.assertNotIn("terminal", entry.read_text())
+            self.assertFalse((Path(directory) / ".config/dconf").exists())
+
+    def test_obsolete_terminal_hook_does_not_change_the_prompt(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            self.fake_studio(root)
-            library = root / "core/_rtd_library"
-            library.parent.mkdir()
-            shutil.copyfile(CORE / "_rtd_library", library)
-            seed = library_function("oem::seed_terminal_theme").replace("/etc/skel", directory)
-            entry = root / ".config/autostart/rtd-oem-terminal.desktop"
-            record = root / "calls"
-            for _ in range(2):
-                subprocess.run(["bash", "-c", seed + "oem::seed_terminal_theme"], check=True)
-            self.assertEqual(list(entry.parent.iterdir()), [entry])
-            self.assertIn("--first-terminal", entry.read_text())
-            for fail in ("on", "", ""):
-                result = subprocess.run(["bash", library, "--first-terminal"], text=True,
-                                        capture_output=True, timeout=5,
-                                        env=dict(os.environ, HOME=directory, TEST_RECORD=str(record),
-                                                 XDG_CONFIG_HOME=str(root / ".config"), FAIL=fail))
-                self.assertEqual(result.returncode, int(bool(fail)), result.stderr)
-                self.assertEqual(entry.exists(), bool(fail))
-            self.assertEqual(record.read_text().splitlines(), ["on", "on", "status"])
-            entry.write_text("Personal file")
-            result = subprocess.run(["bash", "-c", seed + "oem::seed_terminal_theme"], capture_output=True)
-            self.assertNotEqual(result.returncode, 0)
-            self.assertEqual(entry.read_text(), "Personal file")
+            login = root / "autostart/rtd-oem-terminal.desktop"
+            login.parent.mkdir()
+            login.write_text("X-RTD-Managed=true\n")
+            command = ["bash", CORE / "_rtd_library", "--first-terminal"]
+            subprocess.run(command, env=dict(os.environ, HOME=directory, XDG_CONFIG_HOME=directory), check=True)
+            self.assertFalse(login.exists())
+            self.assertFalse((root / ".bashrc").exists())
+
+    @unittest.skipUnless(shutil.which("gsettings") and os.geteuid() != 0, "needs desktop settings")
+    def test_usability_preserves_the_prompt_and_later_edits(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            env = dict(os.environ, HOME=directory, XDG_CONFIG_HOME=str(root / 'config'),
+                       XDG_DATA_HOME=str(root / 'data'), XDG_STATE_HOME=str(root / 'state'),
+                       XDG_CURRENT_DESKTOP="GNOME", GSETTINGS_BACKEND="keyfile", SHELL="/bin/bash",
+                       DBUS_SESSION_BUS_ADDRESS="unix:path=/nonexistent")
+            def settings(*args):
+                return subprocess.check_output(["gsettings", *args], env=env, text=True).strip()
+            if "org.gnome.shell" not in settings("list-schemas").splitlines():
+                self.skipTest("GNOME schemas not installed")
+            shell = "org.gnome.shell"
+            settings("set", shell, "enabled-extensions", "['other@local']")
+            dock = root / "data/gnome-shell/extensions/ubuntu-dock@ubuntu.com/metadata.json"
+            dock.parent.mkdir(parents=True)
+            dock.write_text("{}")
+            rc = root / ".bashrc"
+            rc.write_text("PS1=original\n")
+            cmd = ["bash", CORE / "_rtd_library", "--oem-tweaks"]
+            subprocess.run(cmd, env=env, check=True)
+            self.assertEqual(settings("get", shell, "enabled-extensions"),
+                             "['other@local', 'ubuntu-dock@ubuntu.com']")
+            self.assertIn("PS1=original", rc.read_text())
+            self.assertNotIn("starship", rc.read_text().lower())
+            settings("set", "org.gnome.desktop.calendar", "show-weekdate", "false")
+            subprocess.run(cmd, env=env, check=True)
+            self.assertEqual(settings("get", "org.gnome.desktop.calendar", "show-weekdate"), "false")
+            self.assertEqual(rc.read_text().count(">>> RTD terminal MOTD"), 1)
+
+    def test_config_preserves_literals_and_does_not_log_values(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "build defaults.inf"
+            path.write_text("# personal\nPreference_A=first\nPATH=ignored\n")
+            value = "literal/value & | $HOME=not expanded"
+            script = (library_function("system::update_config") + library_function("system::read_config") +
+                      """
+system::log_item() { echo "$*"; }
+system::update_config "$1" Preference_A "$2" Preference_Password "$2" || exit 1
+system::read_config "$1" Preference_ || exit 2
+[[ $Preference_A == "$2" && $Preference_Password == "$2" && $PATH != ignored ]]
+""")
+            result = subprocess.run(["bash", "-c", script, "test", path, value],
+                                    text=True, capture_output=True, check=True)
+            self.assertNotIn(value, result.stdout + result.stderr)
+            self.assertIn("# personal", path.read_text())
+            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
 
     def test_user_session_recovers_plasma_authorization_from_user_manager(self):
         script = r'''

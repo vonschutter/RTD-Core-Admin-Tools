@@ -37,13 +37,7 @@ Open **OEM setup** even when a software install is pending or failed. Choose one
 
 ![OEM setup with one action selected and the original software choices retained](image/README/oem-setup.png)
 
-**On GNOME**, the desktop and terminal action installs the shared Nerd Fonts, then runs Theme Studio as the signed-in user. It applies the **GNOME Dark** palette, **DroidSansM Nerd Font 10** and the **Titus Rounded** Starship prompt to the default supported terminal, including Ptyxis and GNOME Terminal. It checks the result before marking the action complete. Open a **new terminal window** to load the prompt. The message of the day remains an independent preference in OEM Tweaks.
-
-![Ptyxis after GNOME OEM setup, with the rounded Starship prompt](image/README/oem-terminal.png)
-
-The GNOME bundle no longer replaces your Bash startup file or Starship configuration with a system copy. Theme Studio manages its own section of the Bash or Zsh startup file. Reapplying the action preserves personal lines and earlier backups. On OEM systems, newly created accounts apply their own terminal settings at first GNOME sign-in.
-
-To repair **only** the terminal on an earlier installation, run `rtd-theme-studio oem-terminal on` as the desktop user, without sudo. Check with `rtd-theme-studio oem-terminal status`. Use `rtd-theme-studio oem-terminal off` to undo that preset, not the other OEM settings.
+**On GNOME**, the desktop action installs shared fonts and makes GMenu available for Apps Menu and ArcMenu. It leaves shell prompts, terminal profiles and palettes alone. For just the usability defaults, dock and message of the day, select **OEM usability tweaks** in Setup, not the full bundle. To change the terminal separately, use **Theme Studio Plus! → Terminal**. Previously selected styles are not reverted on update.
 
 ### openSUSE
 

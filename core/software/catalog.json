@@ -338,6 +338,25 @@
         "suse": "gtk2-engine-murrine"
       }
     },
+    "gnome-menu": {
+      "providers": {
+        "apt": [
+          "python3-gi",
+          "gir1.2-gmenu-3.0"
+        ],
+        "dnf": [
+          "python3-gobject",
+          "gnome-menus"
+        ],
+        "suse": [
+          "python3-gobject",
+          "typelib-1_0-GMenu-3_0"
+        ]
+      },
+      "checks": [
+        "gi:GMenu:3.0"
+      ]
+    },
     "gnome-user-themes": {
       "providers": {
         "apt": "gnome-shell-extensions",
@@ -2408,7 +2427,7 @@
       "title": "OEM configuration",
       "apps": {
         "setup:OEM:_Themes_and_Tweaks": [
-          "Apply OEM desktop, terminal, firewall, power and new-user settings",
+          "Apply OEM desktop, firewall, power and new-user settings",
           "",
           [
             "OEM:_Themes_and_Tweaks"
@@ -2487,9 +2506,9 @@
     }
   ],
   "inputs": {
-    "recipes.yaml": "eed1511da1715d08d56d7c8ed3767c3051b76e3e5b89d63f88f755732992e436",
-    "packages.yaml": "81efea00b0bc3cdd0cc41cd54cf8935e26512bd0a125024e6c52cfea8f31b812",
-    "handlers.sh": "1a328e0e9db24aa3b35f5b0b30e28e0f31f795c77aa31b3917e712cf1a024afa"
+    "recipes.yaml": "865a9b299564f845f1a058deaf70aee62a5c61bd7f805f0ba47930f2f278334d",
+    "packages.yaml": "84370d12acb9cb7b64afa98422dcc2c249567681016a60acc5099ae1946e62d8",
+    "handlers.sh": "bb7231eb79058d8cf3ab08af47397b844ee469320046ef29534c9be8911bc11c"
   },
-  "bash": "87890df5658a75c16b5c793203871061f4e8c1682998c119adbe8dbb14f75eaf"
+  "bash": "d71ebf28e0ce72823791e15c56ace83f50b6558791d78d64fcba0722cb617512"
 }

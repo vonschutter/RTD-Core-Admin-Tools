@@ -98,6 +98,12 @@ capabilities:
   gtk-murrine:
     aliases: [gtk2-engines-murrine, gtk-murrine-engine, gtk2-engine-murrine]
     providers: {apt: gtk2-engines-murrine, dnf: gtk-murrine-engine, suse: gtk2-engine-murrine}
+  gnome-menu:
+    providers:
+      apt: [python3-gi, gir1.2-gmenu-3.0]
+      dnf: [python3-gobject, gnome-menus]
+      suse: [python3-gobject, typelib-1_0-GMenu-3_0]
+    checks: [gi:GMenu:3.0]
   gnome-user-themes:
     providers: {apt: gnome-shell-extensions, dnf: gnome-shell-extension-user-theme, suse: gnome-shell-extension-user-theme}
     checks: [extension:user-theme@gnome-shell-extensions.gcampax.github.com]

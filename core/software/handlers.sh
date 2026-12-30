@@ -9,7 +9,7 @@
 #::               rtd-oem-bundle-manager → OEM setup (authorize system changes)
 #:: Dependencies: _rtd_library at runtime; Python and PyYAML for the compiler.
 #::               GNOME OEM setup prepares shared assets as administrator, then
-#::               applies Theme Studio in the user's session without prompting.
+#::               applies desktop settings without changing the user’s terminal style.
 #
 # Only put operations that cannot be described as package lists here: vendor
 # setup, user-session work, conditional installs and explicit one-way actions.
@@ -550,6 +550,7 @@ recipe:_OEM:_Themes_and_Tweaks () {
         #   97:     Coverflow Alt-Tab
         #   7:  removable-drive-menu    1852:   GameMode
         # Theme Studio owns the layout extensions. Only add the other OEM choices.
+        software::ensure_capability gnome-menu || return 1
         software::add_gnome_extensions 615 517 1319 6 7 1852 97 3628 8
         # Setup already registers the shared icons and backgrounds. Request
         # only the extra GTK packs and fonts here: the legacy automatic path
@@ -578,45 +579,12 @@ recipe:_OEM:_Themes_and_Tweaks () {
             software::add_native_package arc-theme || write_warning "Optional Arc theme unavailable."
         fi
 
-        local tempfile
-        tempfile=$(mktemp) || return 1
-        chmod 644 "${tempfile}" || { rm -f -- "${tempfile}"; return 1; }
-        cat > "${tempfile}" <<-EOF
-			#!/bin/bash
-			if (( \${BASH_VERSINFO[0]} < 4 || (\${BASH_VERSINFO[0]} == 4 && \${BASH_VERSINFO[1]} < 4) )); then
-				echo "ERROR: RTD _rtd_library requires Bash 4.4 or newer. Current shell: Bash \${BASH_VERSION}." >&2
-				exit 1
-			fi
-			export RTD_NONINTERACTIVE=1 DEBIAN_FRONTEND=noninteractive
-			source "${_OEM_DIR}/core/_rtd_library" "" || exit 1
-			# Any dependency fallback must fail rather than request a password.
-			sudo() { command sudo -n "\$@"; }
-			gnome::set_ui_common_tweaks_for_user
-			gsettings set org.gnome.desktop.background picture-uri "file://$(find "$_OEM_DIR" -name "${DEFAULT_WALLPAPER:-Wayland.jpg}" -print -quit)"
-			gsettings set org.gnome.desktop.background picture-uri-dark "file://$(find "$_OEM_DIR" -name "${DEFAULT_WALLPAPER_DARK:-Wayland-dark.jpg}" -print -quit)"
-			# Apply last so older defaults cannot overwrite the terminal font.
-			oem::apply_terminal_theme || exit 1
-		EOF
-
-        if ! system::run_command_in_gnome_user_session /bin/bash "${tempfile}" </dev/null; then
-            rm -f -- "${tempfile}"
-            return 1
+        # No shell fragments, credentials or user files cross into the skeleton.
+        system::run_command_in_gnome_user_session /bin/bash "${_OEM_DIR}/core/_rtd_library" \
+            --oem-desktop gnome </dev/null || return 1
+        if [[ -d /opt/${_TLA,,} ]]; then
+            oem::seed_desktop_defaults gnome || return 1
         fi
-        rm -f -- "${tempfile}"
-
-        if [[ -e /opt/${_TLA,,} ]] ; then
-            write_information "This system was built by an OEM process: copying tweaks for all new users..."
-            oem::seed_terminal_theme || return 1
-            local user_home
-            user_home=$(getent passwd "$SUDO_USER" | cut -d: -f6)
-            if [[ -n $user_home && -d $user_home/.config/dconf ]]; then
-                command cp -rfT -- "$user_home/.config/dconf" /etc/skel/.config/dconf || return 1
-            fi
-            write_information "Done copying tweaks for all new users..."
-        else
-            write_information "Only implementing tweaks for the current user..."
-        fi
-
         connect_snap_theme vimix-themes
     fi
 
@@ -631,26 +599,12 @@ recipe:_OEM:_Themes_and_Tweaks () {
         software::from_snapcraft.io gtk-theme-breeze "$@"
         connect_snap_theme gtk-theme-breeze
 
-        # Apply system assets as the desktop user using current Plasma tools. Apply
-        # fonts last: global theme packages can change kdeglobals font settings.
-        system::run_command_in_gnome_user_session /bin/bash -c '
-                source "$1" "" || exit 1
-                kde::set_global_look_and_feel --package "$4" &&
-                kde::set_wallpaper "$2" &&
-                kde::set_icon_theme --theme "$3" &&
-                kde::set_font_preferences
-            ' bash "${_OEM_DIR}/core/_rtd_library" "${_WALLPAPER_DIR}/${DEFAULT_WALLPAPER:-Wayland.jpg}" \
-            "${_KDE_DEFAULT_ICON_THEME:-breeze-dark}" "${_KDE_DEFAULT_THEME:-org.kde.breezedark.desktop}" </dev/null || return 1
-
-        # Save the current user's plasma configuration to be copied to new users if this system was built by an OEM process.
-        if [[ -e /opt/${_TLA,,} ]] ; then
-            write_information "This system was built by an OEM process: copying tweaks for all new users..."
-            command cp -rf -- "/home/${SUDO_USER}/.config" /etc/skel/
-            command cp -rf -- "/home/${SUDO_USER}/.local" /etc/skel/
-            mkdir -p /etc/skel/{Documents,Downloads,Pictures,Videos,Music,Desktop,Templates,Public}
-            write_information "Done copying tweaks for all new users..."
-        else
-            write_information "Only implementing tweaks for the current user..."
+        # No shell fragments, credentials or user files cross into the skeleton.
+        system::run_command_in_gnome_user_session /bin/bash "${_OEM_DIR}/core/_rtd_library" \
+            --oem-desktop kde </dev/null || return 1
+        if [[ -d /opt/${_TLA,,} ]]; then
+            oem::seed_desktop_defaults kde || return 1
+            mkdir -p /etc/skel/{Documents,Downloads,Pictures,Videos,Music,Desktop,Templates,Public} || return 1
         fi
     fi
 }

@@ -2,11 +2,11 @@
 
 `rtd-ventoy-usb` creates and maintains the RunTime Data Ventoy USB drive for bootable ISO collections, including OEM auto install ISO Virtual DVD's. It supports all bootable files that the standard Ventoy supports including Microsoft Windows, Linux, BSD, and bootable system maintenance images like Hiren's tools.
 
-From the main UI you can create a new RunTime Data Ventoy bootable USB, refresh bootable images for Windows, Linux, BSD etc. as well ase ubtade the Ventoy boot system itself.
+From the main UI you can create a new RunTime Data Ventoy bootable USB, refresh bootable images for Windows, Linux, BSD etc. as well as update the Ventoy boot system itself.
 
 The RunTime Data Ventoy USB tool uses the software from the open source Ventoy project. Please see [https://www.ventoy.net/en/index.html](https://www.ventoy.net/en/index.html) for more information about Ventoy.
 
-## The RunTime Data Ventoy image mamangement UI
+## The RunTime Data Ventoy image management UI
 
 ![RunTime Data Ventoy Main Window](Media_files/ScrRTDVtGui.png)
 
@@ -25,7 +25,7 @@ Options:
   --device <path>    Target USB block device (e.g., /dev/sdb). Prompts if omitted.
   --version <ver>    Ventoy version to install (default: latest release).
   --dest <dir>       Cache directory for Ventoy downloads.
-                     Default: /var/lib/rtd/ventoy as root, otherwise ~/.cache/rtd/ventoy.
+                     Default: /var/lib/rtd/ventoy. Use a private, root-owned cache.
   --update           Update Ventoy in place and refresh /ventoy files without copying ISOs.
   --recreate         Wipe the USB device and recreate the full Ventoy USB layout.
   --sync-isos        Add or refresh ISO files on an existing Ventoy USB without
@@ -34,7 +34,7 @@ Options:
   --gpt              Install Ventoy using GPT partition style.
   --reserve-mib <n>  Preserve MiB at end of disk to improve old BIOS compatibility.
   --source <path>    Extra ISO source directory to scan. Repeatable.
-  --overwrite        Overwrite existing ISOs when copying to the Ventoy drive.
+  --overwrite        Recopy even identical ISOs. Changed copies are refreshed by default.
   --gui              Launch the graphical frontend when available.
   --no-gui           Force the terminal/dialog workflow.
   -h, --help         Show this help text and exit.

@@ -1,4 +1,9 @@
-"""Ventoy resource ownership and atomic download regressions, without real mounts/network."""
+"""Exercise Ventoy resource cleanup, safe destinations and atomic copying.
+
+Run python3 -B -m unittest discover -s core/tests -p test_media_resources.py.
+Uses Bash and temporary fixtures only. No root, real disks, network or input.
+"""
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -59,6 +64,77 @@ oem::ventoy::install_legacy_bios_fallback() { step bios; }
                             self.assertTrue(any('--update' in e for e in events if e.startswith('create:')))
                         elif mode == '--recreate':
                             self.assertTrue(any('--force' in e for e in events if e.startswith('create:')))
+
+    def test_linked_ventoy_destinations_refused_before_any_media_writes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            media = root / "usb"
+            media.mkdir()
+            protected = root / "personal"
+            protected.mkdir()
+            (media / "ventoy").symlink_to(protected)
+            script = """
+write_error() { echo "$*" >&2; }
+system::log_item() { :; }
+dependency::command_exists() { :; }
+security::ensure_admin() { :; }
+media::validate_disk() { echo "$1"; }
+oem::ventoy::detect_data_partition() { echo /dev/testdisk1; }
+lsblk() { echo "$BORROWED"; }
+oem::ventoy::prepare_folders() { echo write >> "$EVENTS"; }
+""" + library_function("oem::ventoy::setup_usb") + """
+oem::ventoy::setup_usb --device /dev/testdisk --sync-isos
+"""
+            for kind in ("directory", "file"):
+                if kind == "file":
+                    (media / "ventoy").unlink()
+                    (media / "ventoy").mkdir()
+                    (media / "ventoy/ventoy.json").symlink_to(protected / "doc")
+                result = self.run_shell(script, root, BORROWED=str(media))
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("Unsafe Ventoy", result.stderr)
+                self.assertFalse((root / "events").exists())
+
+    def test_branding_merges_plugins_and_preserves_invalid_configuration(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = root / 'ventoy/ventoy.json'
+            path.parent.mkdir()
+            path.write_text(json.dumps({'control': [{'CUSTOM': '1'}], 'persistence': ['mine'],
+                                        'theme': {'custom': 'keep'}}))
+            script = library_function('oem::ventoy::write_control_config') + 'oem::ventoy::write_control_config "$TMPDIR"'
+            for _ in range(2):
+                result = self.run_shell(script, root)
+                self.assertEqual(result.returncode, 0, result.stderr)
+            data = json.loads(path.read_text())
+            self.assertEqual(data['persistence'], ['mine'])
+            self.assertEqual(data['theme']['custom'], 'keep')
+            self.assertEqual(len(data['control']), 3)
+            path.write_text('broken config')
+            self.assertNotEqual(self.run_shell(script, root).returncode, 0)
+            self.assertEqual(path.read_text(), 'broken config')
+
+    def test_ventoy_detection_never_guesses_from_size(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for number in (1, 2):
+                disk = root / f'sdb{number}'
+                disk.mkdir()
+                (disk / 'partition').write_text(str(number))
+            function = library_function('oem::ventoy::detect_data_partition')
+            function = function.replace('/sys/class/block', directory).replace('[[ -b $device ]]', 'true')
+            script = """
+_LOGFILE=/dev/null
+write_error() { echo "$*" >&2; }
+lsblk() {
+    echo 'NAME="sdb1" TYPE="part" FSTYPE="exfat" LABEL="My Files" PARTLABEL=""'
+    echo 'NAME="sdb2" TYPE="part" FSTYPE="vfat" LABEL="'$LABEL'" PARTLABEL=""'
+}
+""" + function + 'oem::ventoy::detect_data_partition /dev/sdb'
+            self.assertNotEqual(self.run_shell(script, root, LABEL="OTHER").returncode, 0)
+            result = self.run_shell(script, root, LABEL="VTOYEFI")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stdout, "/dev/sdb1")
 
     def test_borrowed_mount_and_caller_traps_are_preserved(self):
         with tempfile.TemporaryDirectory() as directory:

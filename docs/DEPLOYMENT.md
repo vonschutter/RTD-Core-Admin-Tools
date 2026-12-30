@@ -12,6 +12,20 @@ The Linux picker and `--components` can select Desktop Admin, Theme Studio and D
 
 The engine writes `.rtd-components` beside `.rtd-profile` in the candidate tree. Setup reads these before checking Python prerequisites, so automatic updates and repairs keep the selection and rollback restores it. A previous installation without this marker uses its profile defaults. Optional Virtualization Workstation has its own installer, receipt and lifecycle outside the Core transaction.
 
+## GNOME prerequisites and defaults
+
+Live desktop and VDI installs with GNOME Shell verify the GMenu 3 typelib, including when Themes is omitted. The `gnome-menu` capability checks an actual import after resolving native packages. Selecting `tweaks` adds Desktop Admin for its extension installer. Core checks Ubuntu Dock and Dash to Dock before trying packages and the GNOME extension service. Without GNOME Shell it does not install a desktop.
+
+The receipt tracks the optional GNOME login action independently of component revisions. It uses `bash /opt/rtd/core/_rtd_library --oem-tweaks` as the account owner, preserves unrelated extensions and records successful completion under `$XDG_STATE_HOME/rtd/gnome-usability-v1`. Re-registration and rollback preserve the selected action. User preferences are not part of system rollback.
+
+The separate Software Bundles OEM action seeds only a one-time desktop-specific login command for future accounts instead of copying dconf databases or personal Plasma files. Review existing machine skeletons separately: upgrades do not delete pre-existing files. Neither path automatically styles a terminal.
+
+### Upgrading older OEM systems
+
+Inspect existing account templates in `/etc/skel` before creating new accounts. Earlier versions could copy a desktop user's entire dconf database, Plasma configuration or local data there. Back up and review the contents before removing anything. The installer cannot distinguish a deliberately customized skeleton from an older automatic copy.
+
+Core no longer logs preference values. Existing logs and unattended media may still contain credentials. Restrict access, rotate exposed credentials and replace the example account, wireless and disk passwords with deployment-specific values before generating images. Existing unattended profiles and their login credentials are not silently changed on update.
+
 ## Component installation interface
 
 Setup checks out each selected branch once and invokes [Core](../core/rtd_install.py) with the staging directory, profile, selection and target root. Application components supply a version 1 `install.json` in their own repository. [Desktop](https://github.com/vonschutter/RTD-Desktop-Admin-Tools/blob/main/install.json) needs only data. [Themes](https://github.com/vonschutter/RTD-Themes/blob/main/install.json) also invokes its existing installer.

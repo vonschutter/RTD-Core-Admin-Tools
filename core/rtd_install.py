@@ -5,6 +5,7 @@ and visible errors, keeping the desktop user separate from package elevation.
 Setup supplies --stage, --installer and --profile for unattended publication.
 For example, --components core,templates publishes the shared document collection
 and an XDG login action. The privileged transaction never writes user homes.
+Select desktop,tweaks for per-account GNOME defaults and an MOTD, never a prompt theme.
 Use bash rtd-me.sh.cmd --update or --rollback to switch installations safely.
 Run python3 -I /opt/rtd/core/rtd_install.py --register to reconcile an existing
 receipt without fetching or executing component installers. Migration digests
@@ -37,7 +38,8 @@ MENU_PATH = "etc/xdg/menus/applications-merged/rtd.menu"
 DIRECTORY_PATH = "usr/share/desktop-directories/rtd.directory"
 AUTOSTART_PATH = "etc/xdg/autostart/rtd-app-folder.desktop"
 TEMPLATES_LOGIN = "etc/xdg/autostart/rtd-templates.desktop"
-MENU_FILES = {MENU_PATH, DIRECTORY_PATH, AUTOSTART_PATH, TEMPLATES_LOGIN}
+TWEAKS_LOGIN = "etc/xdg/autostart/rtd-oem-tweaks.desktop"
+MENU_FILES = {TWEAKS_LOGIN, MENU_PATH, DIRECTORY_PATH, AUTOSTART_PATH, TEMPLATES_LOGIN}
 SOURCE_ONLY = {"core/generate-repository-index.py", "core/sync-module-bootstraps.py",
                "core/rtd-bootstrap-library.sh", "core/software/build.py",
                "docs/REPOSITORY_INDEX.md", "docs/RTD_LIBRARY_USAGE.csv"}
@@ -124,7 +126,7 @@ def artwork(tree, live, relative, hashes):
     return str(live / relative)
 
 
-def registry(tree, live, profile, registrations, hashes=None):
+def registry(tree, live, profile, registrations, hashes=None, tweaks=False):
     """The same discovery rules serve initial installation and later registration."""
     # SUSE menus may ignore a custom-only category without the XDG merge.
     # Preserve the RTD folder and provide a standard fallback for those menus.
@@ -199,6 +201,16 @@ def registry(tree, live, profile, registrations, hashes=None):
                 require(kind == "file" and (launcher or catalog) and "X-RTD-Managed=true" in content,
                         f"Invalid component registration: {rel}")
             entries[rel] = (kind, content)
+    if tweaks and profile != "headless":
+        entries[TWEAKS_LOGIN] = ("file", f"""[Desktop Entry]
+Type=Application
+Name=RTD initial GNOME preferences
+OnlyShowIn=GNOME;
+Exec=/usr/bin/bash "{live}/core/_rtd_library" --oem-tweaks
+NoDisplay=true
+Terminal=false
+X-RTD-Managed=true
+""")
     # Run as the signed-in user, including accounts created after an OEM install.
     # This is not a GUI launcher and is independent of GNOME's app folder.
     if hashes and any(name.startswith("templates/") for name in hashes):
@@ -472,7 +484,8 @@ def deploy(args):
         for name, expected in previous.get("trees", {}).items():
             require(tree_digest(inside(live, name)) == expected, f"Changed assets: {name}; use Setup --repair")
         profile = previous.get("profile", args.profile)
-        desired = registry(live, live, profile, previous.get("registrations", {}), previous.get("files"))
+        desired = registry(live, live, profile, previous.get("registrations", {}), previous.get("files"),
+                           previous.get("tweaks", False))
         actions, undo = changes(root, live, desired, previous)
         try:
             apply(root, actions)
@@ -491,6 +504,11 @@ def deploy(args):
     allowed.update({name + ",templates" for name in allowed})
     if args.profile != "headless":
         allowed.add("core,templates")
+    # Tweaks uses Desktop's extension installer; it is a feature, not a checkout.
+    tweaks = components.endswith(",tweaks")
+    if tweaks:
+        require("desktop" in components.split(","), "GNOME tweaks require Desktop Admin")
+        components = components[:-len(",tweaks")]
     require(components in allowed, "Components conflict with the selected profile")
     revisions = {}
     for component in components.split(","):
@@ -504,6 +522,13 @@ def deploy(args):
             candidate.mkdir(mode=0o755)
         hashes, registrations, trees, commands = assemble(
             args.stage, candidate, live, args.installer, revisions, previous, args.repair)
+        if root == Path("/") and args.profile != "headless" and shutil.which("gnome-shell"):
+            subprocess.run(["bash", "-c",
+                            'source "$1/core/_rtd_library" "" && gnome::prepare_setup "$2"',
+                            "prepare", candidate, "tweaks" if tweaks else "desktop"],
+                           env=dict(os.environ, _OEM_DIR=str(candidate), RTD_NONINTERACTIVE="1"), check=True)
+        if tweaks:
+            components += ",tweaks"
         # Setup reads both before Python dependencies are checked. They travel
         # with the receipt during activation, interrupted installs and rollback.
         for name, value in ((".rtd-profile", args.profile), (".rtd-components", components)):
@@ -522,12 +547,12 @@ def deploy(args):
                         isinstance(entry[2], str) and re.fullmatch(r"[a-f0-9]{64}", entry[2]),
                         f"Invalid registration migration: {rel}")
                 migrations[rel] = entry.pop()
-        desired = registry(candidate, live, args.profile, registrations, hashes)
+        desired = registry(candidate, live, args.profile, registrations, hashes, tweaks)
         for command in commands:
             require("usr/local/bin/" + command in desired, f"Missing registration: {command}")
         actions, undo = changes(root, live, desired, previous, migrations)
         (candidate / RECEIPT).unlink(missing_ok=True)
-        write_json(candidate / RECEIPT, dict(schema=1, profile=args.profile, components=revisions,
+        write_json(candidate / RECEIPT, dict(schema=1, profile=args.profile, components=revisions, tweaks=tweaks,
                                              files=hashes, trees=trees, registrations=registrations,
                                              entries=sorted(desired)))
         print("RTD_STEP:backup:done", flush=True)
@@ -556,7 +581,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--root", type=Path, default=Path("/"))
     parser.add_argument("--profile", choices=PROFILES)
-    parser.add_argument("--components", help="Ordered selection of core, desktop, themes and templates")
+    parser.add_argument("--components", help="Ordered selection of core, desktop, themes, templates and tweaks")
     parser.add_argument("--stage", type=Path)
     parser.add_argument("--installer", type=Path)
     parser.add_argument("--register", action="store_true")
