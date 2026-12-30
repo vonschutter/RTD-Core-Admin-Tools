@@ -8,7 +8,7 @@
 #:: Module:     oem-ventoy.mod
 #:: Script:     ventoy-usb-gtk.py
 #:: Author(s):  RTD Team
-#:: Version:    1.4
+#:: Version:    1.5
 #::
 #:: Purpose:    Provides a GTK frontend for the rtd-ventoy-usb backend. The UI
 #::             exposes the create, update, and ISO sync workflows, discovers
@@ -19,6 +19,8 @@
 #:: Example:    rtd-ventoy-usb --gui (interactive; --auto only prepares requirements)
 #:: Usage:      Run rtd-ventoy-usb --gui as a desktop user and review the target.
 #:: Requires:   Python 3, PyGObject, GTK 3 and the RTD Ventoy backend.
+#:: Appearance: Adwaita and the RTD palette apply only to this GTK process.
+#::             High contrast, text scaling and desktop fonts remain available.
 #:: Runtime:    This frontend does not perform privileged disk operations itself.
 #::             It invokes the sibling rtd-ventoy-usb backend with --no-gui and
 #::             requests privilege through pkexec when needed.
@@ -143,10 +145,34 @@ def removable_devices() -> List[Dict[str, str]]:
     return devices
 
 
+def configure_appearance() -> bool:
+    """Use one GTK 3 widget theme without changing the desktop or worker environment."""
+    settings = Gtk.Settings.get_default()
+    if settings is None:
+        raise SystemExit("RTD Ventoy USB Creator needs a graphical desktop. Use --no-gui in a terminal.")
+    requested = os.environ.get("GTK_THEME", "")
+    for name in (requested, settings.props.gtk_theme_name):
+        if "highcontrast" in re.sub(r"[-_ ]", "", name or "").lower():
+            return False
+
+    # GTK_THEME takes precedence over GtkSettings. Set the process-local
+    # properties before creating widgets, then restore the caller's environment.
+    override = os.environ.pop("GTK_THEME", None)
+    try:
+        settings.props.gtk_application_prefer_dark_theme = False
+        settings.props.gtk_theme_name = "Adwaita"
+    finally:
+        if override is not None:
+            os.environ["GTK_THEME"] = override
+    return True
+
+
 class VentoyWindow(Gtk.Window):
     def __init__(self) -> None:
         GLib.set_prgname("rtd-ventoy-usb")
+        branded = configure_appearance()
         super().__init__(title="RTD Ventoy USB Creator")
+        self.set_name("rtd-ventoy-window")
         self.set_default_size(1020, 730)
         Gtk.IconTheme.get_default().prepend_search_path(str(APP_DIR / "Media_files"))
         self.set_icon_name(GLib.get_prgname())
@@ -158,39 +184,71 @@ class VentoyWindow(Gtk.Window):
         self.devices: List[Dict[str, str]] = []
         self.sources: List[str] = []
 
-        self.build_css()
+        self.build_css(branded)
         self.add(self.build_window())
         self.show_all()
         self.refresh_devices()
         self.append_output("Select a drive, choose a task and review the plan.\nNothing is written until you confirm.\n")
 
-    def build_css(self) -> None:
-        provider = Gtk.CssProvider()
-        provider.load_from_data(
-            b"""
-            #ventoy { background: #edf3fa; color: #163151; }
-            .header { background: white; border-bottom: 3px solid #087bc3; padding: 8px 22px; }
-            .title { font-size: 22px; font-weight: 800; color: #11395c; }
-            .badge { background: #e8f4ff; color: #0668a6; font-weight: bold; border-radius: 12px; padding: 7px 12px; }
-            .panel { background: white; border: 1px solid #d5e0ec; border-radius: 12px; padding: 16px; }
-            .panel label { color: #153250; }
-            .panel label.section-title { font-size: 16px; font-weight: bold; color: #0067ac; }
-            .panel label.danger { color: #ab251b; font-weight: bold; }
-            .panel label.muted { color: #4a627a; }
-            .panel button label, .panel combobox label { color: inherit; }
-            .run-button { background: #076fba; font-weight: bold; padding: 8px 20px; border: 0; }
-            .run-button:disabled { background: #b6c8d9; }
-            .run-button.destructive-action { background: #b5322a; }
-            .panel .run-button label { color: white; }
-            textview, textview text { background: #122a40; color: #e9f4ff; font-family: monospace; font-size: 10pt; }
-            progressbar progress { background: #007cc5; }
+    def build_css(self, branded: bool) -> None:
+        # Keep layout and hierarchy in high contrast, but leave all colors,
+        # focus rings, and control states to the accessibility theme.
+        css = """
+            #ventoy .header { padding: 8px 22px; }
+            #ventoy .ventoy-heading { font-size: 1.55em; font-weight: 800; }
+            #ventoy .badge { font-weight: bold; border-radius: 12px; padding: 7px 12px; }
+            #ventoy .panel { border-radius: 12px; padding: 16px; }
+            #ventoy .section-title { font-size: 1.16em; font-weight: bold; }
+            #ventoy .danger { font-weight: bold; }
+            #ventoy .run-button { font-weight: bold; padding: 8px 20px; }
+        """
+        if branded:
+            css += """
+                #rtd-ventoy-window headerbar .title, #ventoy label {
+                    color: inherit; text-shadow: none;
+                }
+                #ventoy, #ventoy viewport { background: #edf3fa; color: #163151; }
+                #ventoy .header { background: white; border-bottom: 3px solid #087bc3; }
+                #ventoy .ventoy-heading { color: #11395c; }
+                #ventoy .badge { background: #e8f4ff; color: #065e99; }
+                #ventoy .panel { background: white; color: #153250; border: 1px solid #d5e0ec; }
+                #ventoy .section-title { color: #0067ac; }
+                #ventoy .danger { color: #ab251b; }
+                #ventoy .muted { color: #4a627a; }
+
+                #ventoy button, #ventoy entry, #ventoy spinbutton {
+                    border-radius: 6px; border-color: #b7c9db; text-shadow: none;
+                }
+                #ventoy button { background: #f3f7fc; color: #193c5c; box-shadow: none; }
+                #ventoy button:hover { background: #e3f1ff; border-color: #3384c5; }
+                #ventoy button:active { background: #cde6ff; }
+                #ventoy entry, #ventoy spinbutton, #ventoy treeview.view {
+                    background: white; color: #153250;
+                }
+                #ventoy treeview.view:selected, #ventoy selection {
+                    background: #076fba; color: white;
+                }
+                #ventoy treeview header button {
+                    background: #edf4fb; color: #345576; border-radius: 0;
+                }
+                #ventoy button:disabled, #ventoy entry:disabled, #ventoy spinbutton:disabled {
+                    background: #f1f4f8; color: #586d80; border-color: #d7e1eb; opacity: 1;
+                }
+                #ventoy .run-button { background: #076fba; color: white; border: 0; }
+                #ventoy .run-button:hover { background: #005b9f; }
+                #ventoy .run-button.destructive-action { background: #b5322a; }
+                #ventoy .run-button.destructive-action:hover { background: #90221c; }
+                #ventoy .run-button:disabled { background: #dfe8f1; color: #455e76; }
+                #ventoy textview, #ventoy textview text { background: #122a40; color: #e9f4ff; }
+                #ventoy progressbar trough { background: #dfeaf5; border: none; min-height: 7px; }
+                #ventoy progressbar progress { background: #007cc5; min-height: 7px; }
             """
-        )
-        screen = Gdk.Screen.get_default()
-        if screen:
-            Gtk.StyleContext.add_provider_for_screen(
-                screen, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
-            )
+        provider = Gtk.CssProvider()
+        provider.load_from_data(css.encode())
+        # User GTK CSS can include desktop-wide Plus! tints. Only the named
+        # Ventoy window takes precedence; dialogs use standard GTK styling.
+        priority = Gtk.STYLE_PROVIDER_PRIORITY_USER + 1 if branded else Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
+        Gtk.StyleContext.add_provider_for_screen(self.get_screen(), provider, priority)
 
     def build_window(self) -> Gtk.Widget:
         outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
@@ -231,7 +289,7 @@ class VentoyWindow(Gtk.Window):
         except (GLib.Error, TypeError):
             header.add(Gtk.Label(label="RunTime Data"))
         title = Gtk.Label(label="Ventoy USB Creator", xalign=0)
-        title.get_style_context().add_class("title")
+        title.get_style_context().add_class("ventoy-heading")
         header.pack_start(title, True, True, 0)
         badge = Gtk.Label(label="RTD  /  Boot media", valign=Gtk.Align.CENTER)
         badge.get_style_context().add_class("badge")
@@ -333,12 +391,16 @@ class VentoyWindow(Gtk.Window):
         column = Gtk.TreeViewColumn("Folder", renderer, text=0)
         self.source_view.append_column(column)
         self.source_view.set_size_request(-1, 92)
+        selection = self.source_view.get_selection()
+        selection.connect("changed", lambda current: remove.set_sensitive(current.count_selected_rows() > 0))
+        remove.set_sensitive(False)
         scroller = Gtk.ScrolledWindow()
         scroller.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
         scroller.set_min_content_height(110)
+        scroller.set_shadow_type(Gtk.ShadowType.IN)
         scroller.add(self.source_view)
         box.pack_start(scroller, True, True, 0)
-        hint = Gtk.Label(label="No folders selected? RTD scans libvirt and Virtual-DVDs.")
+        hint = self.source_hint = Gtk.Label(wrap=True, max_width_chars=52, xalign=0)
         hint.set_halign(Gtk.Align.START)
         hint.get_style_context().add_class("muted")
         box.pack_start(hint, False, False, 0)
@@ -360,6 +422,8 @@ class VentoyWindow(Gtk.Window):
         self.output.set_monospace(True)
         self.output.set_left_margin(10)
         self.output.set_top_margin(10)
+        self.output.set_right_margin(10)
+        self.output.set_bottom_margin(10)
         scroller = Gtk.ScrolledWindow()
         scroller.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
         scroller.add(self.output)
@@ -391,7 +455,11 @@ class VentoyWindow(Gtk.Window):
         self.device_combo.remove_all()
         for device in self.devices:
             self.device_combo.append(device["path"], f"{device['path']}  {device['label']}  {device['size']}")
-        if previous and previous in self.devices:
+        self.device_combo.set_sensitive(bool(self.devices))
+        if not self.devices:
+            self.device_combo.append_text("No available USB drive")
+            self.device_combo.set_active(0)
+        elif previous and previous in self.devices:
             self.device_combo.set_active_id(previous["path"])
         else:
             self.device_combo.set_active(-1)
@@ -463,6 +531,12 @@ class VentoyWindow(Gtk.Window):
         self.version_entry.set_sensitive(not sync)
         self.overwrite_switch.set_sensitive(action != "update")
         self.source_panel.set_sensitive(action != "update" and self.process is None)
+        if action == "update":
+            self.source_hint.set_text("Updating Ventoy does not copy ISO files.")
+        elif self.sources:
+            self.source_hint.set_text("Only the folders listed above will be scanned.")
+        else:
+            self.source_hint.set_text("Using automatic discovery in libvirt and Virtual-DVDs.")
         self.run_button.set_label({"recreate": "Review erase and create", "update": "Review update",
                                    "sync-isos": "Review ISO sync"}[action])
         style = self.run_button.get_style_context()

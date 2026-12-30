@@ -51,6 +51,8 @@ rtd-ventoy-usb --device /dev/sdb --sync-isos --source ~/Downloads
 
 ## Graphical Routing
 
+The creator uses GTK 3’s built-in light Adwaita widgets with RTD colors. This keeps the controls and folder list readable even on a dark or tinted desktop. The setting is local to the creator and does not change your desktop, font selection, text scaling or worker environment. High-contrast themes keep their own colors. Window borders drawn by the desktop still follow the window manager.
+
 - In GNOME or KDE graphical sessions, the launcher routes to the GTK frontend when no CLI arguments are passed.
 - Use `--gui` to force the GTK frontend or `--no-gui` to force the terminal/dialog workflow.
 - The GTK frontend discovers removable USB devices, runs create/update/sync workflows through the backend, and streams live progress output.
