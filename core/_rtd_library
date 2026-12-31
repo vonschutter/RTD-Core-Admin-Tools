@@ -9,6 +9,7 @@
 #:: Usage: Source from Bash; launch registered apps as the desktop user.
 #:: Examples: source /opt/rtd/core/_rtd_library ""
 #::           bash /opt/rtd/core/_rtd_library --sync-templates (user, no sudo)
+#::           --app-folder refreshes GNOME entries after a component moves.
 #::           rtd_login::terminal_motd on  (per-user Bash or Zsh greeting)
 #::           bash /opt/rtd/core/_rtd_library --oem-tweaks (once as the GNOME user)
 #::           --first-desktop gnome|kde consumes a new account's OEM login action.
@@ -14513,8 +14514,15 @@ gnome::register_app_folder() {
 	gnome::_ensure_rtd_folder || return 1
 	gnome::_merge_folder_ids "$folder" apps "$retired" "${apps[@]}" || return 1
 
+	# Let Studio recognize its own previous launcher and login sound. This
+	# runs in the user session, never in the privileged install transaction.
+	local studio="$base/themes/modules/Theme-Studio/studio.py"
+	if [[ -f $studio && ( -f ${XDG_DATA_HOME:-$HOME/.local/share}/applications/rtd-theme-studio.desktop ||
+		-f ${XDG_CONFIG_HOME:-$HOME/.config}/autostart/rtd-studio-sound.desktop ) ]]; then
+		python3 -E -s -B "$studio" migrate-launchers || return 1
+	fi
 	# A personal shortcut overrides the system one. Match only a module's exact old template.
-	for template in "$base"/modules/*/rtd-*.desktop.legacy; do
+	for template in "$base"/{modules,themes/modules}/*/rtd-*.desktop.legacy; do
 		[[ -f $template && ! -L $template ]] || continue
 		id=${template##*/}
 		shortcut=${XDG_DATA_HOME:-$HOME/.local/share}/applications/${id%.legacy}

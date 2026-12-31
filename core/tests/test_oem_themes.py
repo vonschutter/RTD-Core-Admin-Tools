@@ -105,7 +105,7 @@ class OemThemeTests(unittest.TestCase):
                 'gnome::set_ui_common_tweaks_for_user() { echo defaults >> "$TEST_RECORD"; }\n'
                 'gsettings() { :; }\n' + library_function('oem::desktop_defaults') +
                 '[[ $1 == --oem-desktop ]] && oem::desktop_defaults "$2"\n')
-            self.fake_studio(root)
+            self.fake_studio(themes)
             script = """
 write_status() { :; }
 write_information() { :; }

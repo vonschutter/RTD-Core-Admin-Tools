@@ -112,7 +112,7 @@ class AppFolderTests(unittest.TestCase):
             library = Path(work) / "core/_rtd_library"
             library.parent.mkdir()
             shutil.copy(CORE / "core/_rtd_library", library)
-            legacy = Path(work) / "modules/test/rtd-theme-studio.desktop.legacy"
+            legacy = Path(work) / "themes/modules/test/rtd-theme-studio.desktop.legacy"
             legacy.parent.mkdir(parents=True)
             legacy.write_text(studio.read_text().replace('/opt/rtd/modules/Theme-Studio/rtd-theme-studio', '@EXEC@'))
             for _ in range(2):
@@ -365,8 +365,8 @@ class SplitInstallTests(unittest.TestCase):
         self.assertTrue(plasma.samefile(link / plasma.name))
         self.assertTrue(link.samefile(self.live / "themes/wallpaper"))
         for path in ("core/software/build.py", "core/sync-module-bootstraps.py", "core/generate-repository-index.py",
-                     "core/rtd-app-folder.py", "modules/installer/install.py", "modules/installer/install.json",
-                     "modules/Theme-Studio/dev/rebuild_sources.py", "AGENTS.md"):
+                     "core/rtd-app-folder.py", "themes/modules/installer/install.py", "themes/modules/installer/install.json",
+                     "themes/modules/Theme-Studio/dev/rebuild_sources.py", "AGENTS.md"):
             self.assertFalse((self.live / path).exists(), path)
         xml.unlink()
         subprocess.run(["python3", "-I", self.live / "core/rtd_install.py", "--root", self.root,
@@ -381,16 +381,25 @@ class SplitInstallTests(unittest.TestCase):
         self.install("--components", "core")
         self.assertFalse(xml.exists() or link.is_symlink() or icons.is_symlink() or plasma.is_symlink())
         self.assertFalse((self.live / "theme-assets").exists())
+        self.assertFalse((self.live / "themes/assets").exists())
         self.install("--rollback")
         self.assertTrue(xml.is_file() and link.is_dir() and icons.is_dir() and plasma.is_file())
         self.assertEqual(len(ET.parse(xml).getroot()), 2)
+
+    def move_to_legacy_overlay(self):
+        old = self.live / "theme-assets"
+        (self.live / "themes/assets").rename(old)
+        icon = self.root / "usr/share/icons/Example"
+        icon.unlink()
+        icon.symlink_to(old / "icons/Example")
+        return old
 
     def test_unmodified_older_managed_assets_migrate_but_local_edits_survive(self):
         self.install("--components", "themes")
         receipt = self.live / ".rtd-install.json"
         previous = json.loads(receipt.read_text())
         # Reproduce an older overlay from before packaged sounds existed.
-        assets = self.live / "theme-assets"
+        assets = self.move_to_legacy_overlay()
         metadata = assets / "receipt.json"
         legacy = json.loads(metadata.read_text())
         if legacy.pop("sounds", None):
@@ -400,7 +409,10 @@ class SplitInstallTests(unittest.TestCase):
         previous.pop("registrations")
         receipt.write_text(json.dumps(previous))
         self.install("--update")
-        sound_receipt = json.loads(metadata.read_text()).get("sounds")
+        self.assertFalse(assets.exists())
+        assets = self.live / "themes/assets"
+        self.assertTrue((self.root / "usr/share/icons/Example").samefile(assets / "icons/Example"))
+        sound_receipt = json.loads((assets / "receipt.json").read_text()).get("sounds")
         if sound_receipt:
             clips = list((assets / "sounds").rglob("*.ogg"))
             self.assertEqual(len(clips), sound_receipt["clips"])
@@ -410,7 +422,7 @@ class SplitInstallTests(unittest.TestCase):
             self.install("--update", success=False)
             self.assertEqual(clips[0].read_bytes(), b"personal sound")
             clips[0].write_bytes(data)
-        icon = self.live / "theme-assets/icons/Example/index.theme"
+        icon = assets / "icons/Example/index.theme"
         icon.write_text("custom")
         self.install("--update", success=False)
         self.assertEqual(icon.read_text(), "custom")
@@ -430,6 +442,7 @@ class SplitInstallTests(unittest.TestCase):
         self.install("--profile", "vdi", success=False)
         self.assertEqual(receipt.read_bytes(), previous)
         self.assertFalse((self.live / "theme-assets").exists())
+        self.assertFalse((self.live / "themes/assets").exists())
         self.assertFalse(list(self.live.parent.glob(".rtd-build-*")))
 
     def test_duplicate_manifests_do_not_replace_a_working_installation(self):
@@ -476,6 +489,7 @@ class SplitInstallTests(unittest.TestCase):
                     b'<!-- RTD Themes -->\n<wallpapers />\n')
         receipt = self.live / ".rtd-install.json"
         prior = json.loads(receipt.read_text())
+        self.move_to_legacy_overlay()
         prior.pop("trees")
         external = prior.pop("registrations")
         prior["entries"] = [p for p in prior["entries"] if p not in external]
@@ -550,6 +564,9 @@ class SplitInstallTests(unittest.TestCase):
         doc = repo / "Templates/Business case/Example.ods"
         doc.parent.mkdir(parents=True)
         doc.write_text("version one")
+        fake = repo / "Templates/modules/Example/tools.json"
+        fake.parent.mkdir(parents=True)
+        fake.write_text('{"rtd-fake": {}}')  # Documents must never become commands.
         (repo / "README.md").write_text("not a template")
         git(repo, "init", "-q", "-b", "main")
         git(repo, "add", ".")
@@ -683,6 +700,17 @@ class SplitInstallTests(unittest.TestCase):
         self.install("--repair")
         self.assertEqual(set(json.loads(receipt.read_text())["components"]), {"core", "themes"})
 
+    def test_generated_assets_cannot_overlap_tracked_sources(self):
+        themes = self.work / THEMES.name
+        extra = themes / "assets/icons/conflict"
+        extra.parent.mkdir(parents=True)
+        extra.write_text("must not be deployed")
+        git(themes, "add", ".")
+        git(themes, "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+            "commit", "-qm", "overlapping assets")
+        self.install("--components", "themes", success=False)
+        self.assertFalse(self.live.exists())
+
     def test_partial_install_still_validates_selected_payload(self):
         self.install("--profile", "headless")
         previous = (self.live / ".rtd-install.json").read_bytes()
@@ -770,8 +798,10 @@ class SplitInstallTests(unittest.TestCase):
             if entry.name != "rtd-theme-studio.desktop":  # Has its own standalone bootstrap.
                 self.assertIn('core/_rtd_library" --launch-gui ', entry.read_text(), entry.name)
         self.assertTrue((self.live / "themes/plus-themes.sh").is_file())
-        self.assertTrue((self.live / "modules/Theme-Studio/packs.json").is_file())
-        self.assertFalse((self.live / "themes/modules").exists())
+        studio = self.live / "themes/modules/Theme-Studio"
+        self.assertTrue((studio / "packs.json").is_file())
+        self.assertFalse((self.live / "modules/Theme-Studio").exists())
+        self.assertEqual((self.bin / "rtd-theme-studio").readlink(), studio / "rtd-theme-studio")
         self.assertTrue((self.bin / "rtd-theme-studio").is_file())
         self.assertIn("GNOME;", (self.apps / "rtd-theme-studio.desktop").read_text())
         menu = self.root / "etc/xdg/menus/applications-merged/rtd.menu"

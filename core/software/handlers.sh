@@ -8,7 +8,7 @@
 #:: Examples:     python3 core/software/build.py --check
 #::               rtd-oem-bundle-manager → OEM setup (authorize system changes)
 #:: Dependencies: _rtd_library at runtime; Python and PyYAML for the compiler.
-#::               GNOME OEM setup prepares shared assets as administrator, then
+#::               GNOME OEM setup uses Studio under themes/ and prepares shared assets as administrator, then
 #::               applies desktop settings without changing the user’s terminal style.
 #
 # Only put operations that cannot be described as package lists here: vendor
@@ -556,7 +556,7 @@ recipe:_OEM:_Themes_and_Tweaks () {
         # only the extra GTK packs and fonts here: the legacy automatic path
         # replaces ~/.bashrc as root and configures only GNOME Terminal.
         local themes="${_THEME_DIR}/plus-themes.sh"
-        local studio="${_OEM_DIR}/modules/Theme-Studio/rtd-theme-studio"
+        local studio="${_THEME_DIR}/modules/Theme-Studio/rtd-theme-studio"
         if [[ ! -f $themes || ! -x $studio ]]; then
             oem::deploy_themes || return 1
             if [[ ! -f $themes || ! -x $studio ]]; then
