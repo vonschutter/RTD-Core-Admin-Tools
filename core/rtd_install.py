@@ -3,6 +3,8 @@
 Graphical registrations use the shared launch guard for dependency repair
 and visible errors, keeping the desktop user separate from package elevation.
 Setup supplies --stage, --installer and --profile for unattended publication.
+Component manifests live in modules/installer/ or at the repository root.
+Paths inside either manifest are always relative to its verified checkout.
 For example, --components core,templates publishes the shared document collection
 and an XDG login action. The privileged transaction never writes user homes.
 Select desktop,tweaks for per-account GNOME defaults and an MOTD, never a prompt theme.
@@ -343,9 +345,10 @@ def prepare_components(stage, candidate, live, revisions, previous, repair):
             tracked = {name for name in tracked if name.startswith("Templates/")}
             spec = {"mounts": {"Templates": "templates"}}
         elif component != "core":
-            require("install.json" in tracked, f"Missing {component} install.json")
-            manifest = inside(directory, "install.json")
-            require(not manifest.is_symlink(), f"Redirected manifest: {manifest}")
+            manifests = tracked.intersection({"modules/installer/install.json", "install.json"})
+            require(len(manifests) == 1, f"Expected exactly one {component} install.json")
+            manifest = inside(directory, manifests.pop())
+            require(manifest.is_file() and not manifest.is_symlink(), f"Invalid manifest: {manifest}")
             spec = json.loads(manifest.read_text())
             require(spec["version"] == 1 and spec["commands"], f"Unsupported {component} installer")
             for required in spec["required"]:

@@ -28,7 +28,7 @@ Core no longer logs preference values. Existing logs and unattended media may st
 
 ## Component installation interface
 
-Setup checks out each selected branch once and invokes [Core](../core/rtd_install.py) with the staging directory, profile, selection and target root. Application components supply a version 1 `install.json` in their own repository. [Desktop](https://github.com/vonschutter/RTD-Desktop-Admin-Tools/blob/main/install.json) needs only data. [Themes](https://github.com/vonschutter/RTD-Themes/blob/main/install.json) also invokes its existing installer.
+Setup checks out each selected branch once and invokes [Core](../core/rtd_install.py) with the staging directory, profile, selection and target root. Application components supply exactly one version 1 manifest: `modules/installer/install.json` or the root `install.json`. All source paths are relative to the repository root in either layout. [Desktop](https://github.com/vonschutter/RTD-Desktop-Admin-Tools/blob/main/install.json) needs only data. [Themes](https://github.com/vonschutter/RTD-Themes/blob/main/modules/installer/install.json) also invokes its existing installer.
 
 | Field | Contract |
 | --- | --- |

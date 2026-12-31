@@ -1,4 +1,4 @@
-"""Exercise RTD upgrades, packaged theme sounds, XDG links, registration integrity and rollback.
+"""Exercise RTD upgrades, component manifest layouts, registration integrity and rollback.
 
 Run python3 -B -m unittest discover -s core/tests -p test_split_install.py
 from Core with Setup, Desktop and Themes as siblings. Requires Git, Bash,
@@ -231,7 +231,16 @@ class SplitInstallTests(unittest.TestCase):
                 if key == "core":
                     shutil.copytree(source / "core", repo / "core", ignore=shutil.ignore_patterns("tests"))
                 else:
-                    shutil.copy(source / "install.json", repo)
+                    manifest = Path("modules/installer/install.json")
+                    if not (source / manifest).is_file():
+                        manifest = Path("install.json")
+                    (repo / manifest).parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy(source / manifest, repo / manifest)
+                    spec = json.loads((repo / manifest).read_text())
+                    if "installer" in spec:
+                        script = Path(spec["installer"])
+                        (repo / script).parent.mkdir(parents=True, exist_ok=True)
+                        shutil.copy(source / script, repo / script)
                 for descriptor in source.glob("modules/*/*tools.json"):
                     directory = repo / descriptor.parent.relative_to(source)
                     directory.mkdir(parents=True, exist_ok=True)
@@ -247,15 +256,17 @@ class SplitInstallTests(unittest.TestCase):
                 if key == "desktop" and (source / "modules/steam-replays.bash").is_file():
                     shutil.copy(source / "modules/steam-replays.bash", repo / "modules")
                 if key == "themes":
+                    self.theme_installer = repo / spec["installer"]
                     pictures = repo / "wallpaper"
                     pictures.mkdir()
                     (pictures / "Red & gold.jpg").write_bytes(b"fixture")
                     (pictures / "New night.png").write_bytes(b"fixture")
-                    # Carry the actual compact sound payload, not the author's loose clips.
-                    for name in json.loads((repo / "install.json").read_text())["required"]:
-                        if name.startswith("sound/"):
-                            (repo / name).parent.mkdir(parents=True, exist_ok=True)
-                            shutil.copyfile(source / name, repo / name)
+                    # Include the actual runtime files and excluded maintainer tools,
+                    # but not the author's loose sound clips or full asset collection.
+                    for path in [*spec["required"], *spec.get("exclude", []),
+                                 "modules/Theme-Studio/rtd-theme-studio.desktop.legacy"]:
+                        (repo / path).parent.mkdir(parents=True, exist_ok=True)
+                        shutil.copy(source / path, repo / path)
                     module = repo / "modules/Theme-Studio"
                     icon = repo / "icon/Sample.7z"
                     icon.parent.mkdir()
@@ -265,10 +276,6 @@ class SplitInstallTests(unittest.TestCase):
                     packs = json.loads((source / "modules/Theme-Studio/packs.json").read_text())
                     packs["archives"] = {"icon/Sample.7z": hashlib.sha256(icon.read_bytes()).hexdigest()}
                     (module / "packs.json").write_text(json.dumps(packs))
-                    for path in ("plus-themes.sh", "install_themes.py",
-                                 "modules/Theme-Studio/rtd-theme-studio.desktop.legacy",
-                                 "modules/Theme-Studio/terminal_fonts.json", "modules/Theme-Studio/catalog.json"):
-                        shutil.copy(source / path, repo / path)
                     for helper in (source / "modules/Theme-Studio").glob("*.py"):
                         shutil.copy(helper, repo / helper.relative_to(source))
             else:
@@ -358,7 +365,8 @@ class SplitInstallTests(unittest.TestCase):
         self.assertTrue(plasma.samefile(link / plasma.name))
         self.assertTrue(link.samefile(self.live / "themes/wallpaper"))
         for path in ("core/software/build.py", "core/sync-module-bootstraps.py", "core/generate-repository-index.py",
-                     "core/rtd-app-folder.py", "themes/install_themes.py", "AGENTS.md"):
+                     "core/rtd-app-folder.py", "modules/installer/install.py", "modules/installer/install.json",
+                     "modules/Theme-Studio/dev/rebuild_sources.py", "AGENTS.md"):
             self.assertFalse((self.live / path).exists(), path)
         xml.unlink()
         subprocess.run(["python3", "-I", self.live / "core/rtd_install.py", "--root", self.root,
@@ -416,13 +424,26 @@ class SplitInstallTests(unittest.TestCase):
         receipt = self.live / ".rtd-install.json"
         previous = receipt.read_bytes()
         themes = self.work / THEMES.name
-        (themes / "install_themes.py").write_text("raise SystemExit(19)\n")
+        self.theme_installer.write_text("raise SystemExit(19)\n")
         git(themes, "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
             "commit", "-qam", "broken installer")
         self.install("--profile", "vdi", success=False)
         self.assertEqual(receipt.read_bytes(), previous)
         self.assertFalse((self.live / "theme-assets").exists())
         self.assertFalse(list(self.live.parent.glob(".rtd-build-*")))
+
+    def test_duplicate_manifests_do_not_replace_a_working_installation(self):
+        self.install("--components", "desktop")
+        before = (self.live / ".rtd-install.json").read_bytes()
+        desktop = self.work / DESKTOP.name
+        extra = desktop / "modules/installer/install.json"
+        extra.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(desktop / "install.json", extra)
+        git(desktop, "add", ".")
+        git(desktop, "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+            "commit", "-qm", "ambiguous manifest")
+        self.install("--update", success=False)
+        self.assertEqual((self.live / ".rtd-install.json").read_bytes(), before)
 
     def test_desktop_manifest_owns_validation_without_an_imperative_installer(self):
         desktop = self.work / DESKTOP.name
