@@ -1,5 +1,15 @@
 #!/usr/bin/env bash
-# Fetch Setup only. The installer owns component resolution, registration and rollback.
+#::                    RTD Self Update // Linux
+#:: Author(s): RTD team
+#:: Version: 1.1
+#:: Purpose: Fetch current RTD Setup from main and update the selected components.
+#:: Value: Recover even with a damaged library. Public downloads never ask for a login.
+#:: Usage: Run as your user. Setup requests administrator rights for live changes.
+#:: Examples: rtd-self-update                  (review the confirmation)
+#::           rtd-self-update --autoconfirm    (skip confirmation, not sudo)
+#::           rtd-self-update --rollback       (use the local rollback journal)
+#:: Dependencies: Bash, Git, mktemp and RTD Setup prerequisites. Downloads are
+#::               staged privately; retries never rerun installation or rollback.
 set -eo pipefail
 mode=--update
 confirm=yes
@@ -49,9 +59,32 @@ fi
 stage=$(mktemp -d)
 trap 'rm -rf -- "$stage"' EXIT
 repo="${RTD_SETUP_URL:-https://github.com/${_GIT_PROFILE:-vonschutter}/RTD-Setup.git}"
-git clone --depth=1 --single-branch --no-tags --branch main -- "$repo" "$stage/setup"
-git -C "$stage/setup" rev-parse --verify 'refs/remotes/origin/main^{commit}' >/dev/null
-installer=$stage/setup/rtd-me.sh.cmd
+# Setup owns all subsequent component retries. Its own bootstrap must work
+# without sourcing either a previously installed Setup or the Core library.
+fetch=(git)
+attempts=1
+if [[ $repo == https://github.com/* ]]; then
+    fetch=(env GIT_TERMINAL_PROMPT=0 GIT_ASKPASS= git -c credential.helper=)
+    attempts=3
+fi
+for ((attempt=1; attempt<=attempts; attempt++)); do
+    checkout=$stage/setup-$attempt
+    if "${fetch[@]}" clone --depth=1 --single-branch --no-tags --branch main -- "$repo" "$checkout"; then
+        break
+    fi
+    if (( attempt == attempts )); then
+        echo 'Could not download RTD Setup. Check network access and the repository address, then rerun rtd-self-update. No installation was started.' >&2
+        exit 1
+    fi
+    printf 'Retrying the public RTD Setup download (%d/%d). No GitHub login is needed.\n' "$((attempt+1))" "$attempts" >&2
+    sleep "$attempt"
+done
+revision=$(git -C "$checkout" rev-parse --verify 'refs/remotes/origin/main^{commit}')
+[[ $(git -C "$checkout" rev-parse HEAD) == "$revision" ]] && git -C "$checkout" diff-index --quiet "$revision" -- || {
+    echo 'RTD Setup verification failed. Nothing was installed.' >&2
+    exit 1
+}
+installer=$checkout/rtd-me.sh.cmd
 # Never replace a complete installation with only a checkout of Setup.
 grep -q '^core_rev=' "$installer" || { echo "Setup does not contain the component installer." >&2; exit 1; }
 bash "$installer" "${args[@]}"

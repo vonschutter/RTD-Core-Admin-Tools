@@ -518,6 +518,39 @@ class SplitInstallTests(unittest.TestCase):
         self.install("--update", success=False)
         self.assertEqual(xml.read_bytes(), original)
 
+    def test_public_update_retries_only_the_failed_download_and_keeps_selection(self):
+        self.install("--components", "desktop")
+        tools = self.work / "bin"
+        tools.mkdir()
+        shim = tools / "git"
+        shim.write_text("""#!/bin/bash
+set -e
+if [[ $* != *https://github.com/* ]]; then exec "$REAL_GIT" "$@"; fi
+[[ $GIT_TERMINAL_PROMPT == 0 && -v GIT_ASKPASS && -z $GIT_ASKPASS ]]
+[[ $1 == -c && $2 == credential.helper= && $3 == clone ]]
+args=("$@")
+url=${args[$#-2]}
+repo=${url##*/}
+echo "$repo" >> "$FIXTURES/attempts"
+if [[ $repo != RTD-Core-Admin-Tools.git && ! -e $FIXTURES/$repo.failed ]]; then
+    touch "$FIXTURES/$repo.failed"
+    mkdir "${!#}"
+    exit 128
+fi
+args[$#-2]="$FIXTURES/${repo%.git}"
+exec "$REAL_GIT" "${args[@]}"
+""")
+        shim.chmod(0o755)
+        env = dict(os.environ, PATH=f"{tools}:" + os.environ["PATH"], REAL_GIT=shutil.which("git"),
+                   FIXTURES=str(self.work), RTD_TEST_ROOT=str(self.root), GIT_ASKPASS="must-not-run",
+                   RTD_SOURCE_DIR="", RTD_SETUP_URL="")
+        result = subprocess.run([self.bin / "rtd-self-update", "--autoconfirm"], env=env,
+                                stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual((self.work / "attempts").read_text().splitlines(),
+                         ["RTD-Setup.git"] * 2 + ["RTD-Core-Admin-Tools.git"] + ["RTD-Desktop-Admin-Tools.git"] * 2)
+        self.assertEqual((self.live / ".rtd-components").read_text().strip(), "core,desktop")
+
     def test_self_update_follows_component_main_without_a_setup_change(self):
         self.install("--profile", "vdi")
         previous = (self.live / ".rtd-install.json").read_bytes()

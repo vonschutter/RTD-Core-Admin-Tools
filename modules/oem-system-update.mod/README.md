@@ -34,4 +34,4 @@ What happens:
 
 ## rtd-self-update
 
-See [Update RTD itself](../../docs/MAINTENANCE.md#update-rtd-itself). Use `rtd-self-update` to confirm an update, `--autoconfirm` to skip the prompt, `--repair` to replace modified managed files or `--rollback` to restore the last installation. Setup is staged separately. Never copy a bare Setup checkout over the installed tools.
+See [Update RTD itself](../../docs/MAINTENANCE.md#update-rtd-itself). Use `rtd-self-update` to confirm an update, `--autoconfirm` to skip the prompt, `--repair` to replace modified managed files or `--rollback` to restore the last installation. Setup is staged separately. Public GitHub downloads get up to three attempts without a login prompt. If the download still fails, check network and repository access, then rerun the update. The failed download does not replace the installed tools. Never copy a bare Setup checkout over the installed tools.
