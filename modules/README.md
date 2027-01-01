@@ -14,7 +14,7 @@ Modules contain the commands installed by RTD Power Tools. Each module declares 
 | Backup | [User Backup](system-user-backup.mod/README.md) | `rtd-oem-backup-linux-config` |
 | Remote support | [Simple Support Tool](simple-support-tool.mod/README.md) | `rtd-simple-support-tool` |
 | Hardware reporting | [System Hardware Information](https://github.com/vonschutter/RTD-Desktop-Admin-Tools/blob/main/modules/system-hardware-information.mod/README.md) | `rtd-system-hardware-information` |
-| Desktop configuration | [Theme Studio](https://github.com/vonschutter/RTD-Themes/blob/main/modules/Theme-Studio/README.md), [OEM Tweaks](https://github.com/vonschutter/RTD-Desktop-Admin-Tools/blob/main/modules/rtd-oem-tweaks.mod/README.md) | `rtd-theme-studio`, `rtd-oem-tweaks` |
+| Desktop configuration | [Theme Studio](https://github.com/vonschutter/RTD-Themes/blob/main/doc/README.md), [OEM Tweaks](https://github.com/vonschutter/RTD-Desktop-Admin-Tools/blob/main/modules/rtd-oem-tweaks.mod/README.md) | `rtd-theme-studio`, `rtd-oem-tweaks` |
 | Boot media | [Ventoy USB Creator](oem-ventoy.mod/README.md) | `rtd-ventoy-usb` |
 | Virtualization | [VM Tool](vm-tool.mod/README.md), [macOS KVM](macos-kvm.mod/README.md), [Whonix](setup-whonix.mod/README.md) | `rtd-vm-tool`, `rtd-macos-kvm`, `rtd-setup-whonix.sh` |
 | Networking | [VPN Router](rtd-vpn-router.mod/README.md), [NordVPN Manager](nordvpn-manager.mod/README.md) | `rtd-start-vpn-router`, `rtd-nordvpn` |

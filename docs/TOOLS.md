@@ -28,7 +28,7 @@ This catalog covers the `rtd-*` command entry points shipped in `modules/`. Comm
 | --- | --- | --- | --- |
 | `rtd-oem-bundle-manager` | Add or remove capabilities and individual apps | Changes selected system software | [Bundle Manager](../modules/oem-bundle-manager.mod/README.md) |
 | `rtd-oem-tweaks` | Apply selected GNOME workstation tweaks | Run as the desktop user | [OEM Tweaks](https://github.com/vonschutter/RTD-Desktop-Admin-Tools/blob/main/modules/rtd-oem-tweaks.mod/README.md) |
-| `rtd-theme-studio` | Browse, install and compose GNOME looks, theme/icon variants and GTK4 styling | GTK4 GUI or terminal; user-local changes with undo/recovery | [Theme Studio](https://github.com/vonschutter/RTD-Themes/blob/main/modules/Theme-Studio/README.md) |
+| `rtd-theme-studio` | Browse, install and compose GNOME looks, theme/icon variants and GTK4 styling | GTK4 GUI or terminal; user-local changes with undo/recovery | [Theme Studio](https://github.com/vonschutter/RTD-Themes/blob/main/doc/README.md) |
 | `rtd-gnome-shell-extension-installer` | Search for and install GNOME Shell extensions | Modifies installed user/system extensions | [GNOME Extension Installer](https://github.com/vonschutter/RTD-Desktop-Admin-Tools/blob/main/modules/gnome-shell-extension-installer.mod/README.md) |
 | `rtd-light-weight-office-games` | Install curated lightweight board, card, tile, and puzzle games | Uses YAD or Zenity; installs Flatpaks from Flathub | [Lightweight Office Games](https://github.com/vonschutter/RTD-Desktop-Admin-Tools/blob/main/modules/light-weight-office-games.mod/README.md) |
 
