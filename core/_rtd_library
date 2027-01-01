@@ -7,6 +7,7 @@
 #::           template::rtd_guest_install headless  (render only; target runs as root)
 #::           software::refresh_flatpak_desktop_registration --menus-only (desktop user)
 #:: Usage: Source from Bash; launch registered apps as the desktop user.
+#::        Captured output, including Setup checks, needs no TERM or tput.
 #:: Examples: source /opt/rtd/core/_rtd_library ""
 #::           bash /opt/rtd/core/_rtd_library --sync-templates (user, no sudo)
 #::           --app-folder refreshes GNOME shortcuts and moved Studio media as the user.
@@ -36572,50 +36573,56 @@ write_host() {
 	# --purple            Prints message in PURPLE
 	# --darkpurple        Prints message in  DARK PURPLE
 	#
-	# NOTE: this function uses the "tput" mechanisms to set colors, and gives a convenient
-	# and simple human way to access them. The target system must have "tput" available.
+	# Terminal colors are optional. Setup verifies the library with output
+	# redirected; never query terminfo there or during a graphical launch.
 	#
 	#
 	# End of documentation
 	local _option="${1:-}"
-	local _text=""
+	local _text="${2:-}" effect=""
 	local color=""
 
 	case ${_option} in
-	--endcolor|--reset) color="$(tput sgr0)" ;;
+	--endcolor|--reset) color="" ;;
 	# Yellow
-	--yellow|--Y|--Yellow) color="$(tput setaf 3)" ;;
-	--Byellow|--BY|--BYellow|--yellow-bold) color="$(tput bold; tput setaf 3)" ;;
-	--Dyellow|--DY|--DYellow|--yellow-dim) color="$(tput dim; tput setaf 3)" ;;
+	--yellow|--Y|--Yellow) color=3 ;;
+	--Byellow|--BY|--BYellow|--yellow-bold) color=3; effect=bold ;;
+	--Dyellow|--DY|--DYellow|--yellow-dim) color=3; effect=dim ;;
 	# Red
-	--red|--R|--Red) color="$(tput setaf 1)" ;;
-	--Bred|--BR|--BRed|--red-bold) color="$(tput bold; tput setaf 1)" ;;
-	--Dred|--DR|--DRed|--red-dim) color="$(tput dim; tput setaf 1)" ;;
+	--red|--R|--Red) color=1 ;;
+	--Bred|--BR|--BRed|--red-bold) color=1; effect=bold ;;
+	--Dred|--DR|--DRed|--red-dim) color=1; effect=dim ;;
 	# Green
-	--green|--G|--Green) color="$(tput setaf 2)" ;;
-	--Bgreen|--BG|--BGreen|--green-bold) color="$(tput bold; tput setaf 2)" ;;
-	--Dgreen|--DG|--DGreen|--green-dim) color="$(tput dim; tput setaf 2)" ;;
+	--green|--G|--Green) color=2 ;;
+	--Bgreen|--BG|--BGreen|--green-bold) color=2; effect=bold ;;
+	--Dgreen|--DG|--DGreen|--green-dim) color=2; effect=dim ;;
 	# Blue
-	--blue|--B|--Blue) color="$(tput setaf 4)" ;;
-	--Bblue|--BB|--BBlue|--blue-bold) color="$(tput bold; tput setaf 4)" ;;
-	--Dblue|--DB|--DBlue|--blue-dim) color="$(tput dim; tput setaf 4)" ;;
+	--blue|--B|--Blue) color=4 ;;
+	--Bblue|--BB|--BBlue|--blue-bold) color=4; effect=bold ;;
+	--Dblue|--DB|--DBlue|--blue-dim) color=4; effect=dim ;;
 	# Cyan
-	--cyan|--C|--Cyan) color="$(tput setaf 6)" ;;
-	--Bcyan|--BC|--BCyan|--cyan-bold) color="$(tput bold; tput setaf 6)" ;;
-	--Dcyan|--DC|--DCyan|--cyan-dim) color="$(tput dim; tput setaf 6)" ;;
+	--cyan|--C|--Cyan) color=6 ;;
+	--Bcyan|--BC|--BCyan|--cyan-bold) color=6; effect=bold ;;
+	--Dcyan|--DC|--DCyan|--cyan-dim) color=6; effect=dim ;;
 	# Gray
-	--gray|--grey|--Gr|--Gray|--Grey) color="$(tput setaf 7)" ;;
-	--Bgray|--Bgrey|--BGy|--gray-bold) color="$(tput bold; tput setaf 7)" ;;
-	--Dgray|--Dgrey|--DGy|--gray-dim) color="$(tput dim; tput setaf 7)" ;;
+	--gray|--grey|--Gr|--Gray|--Grey) color=7 ;;
+	--Bgray|--Bgrey|--BGy|--gray-bold) color=7; effect=bold ;;
+	--Dgray|--Dgrey|--DGy|--gray-dim) color=7; effect=dim ;;
 	# Purple
-	--purple|--P|--Purple) color="$(tput setaf 5)" ;;
-	--Bpurple|--BP|--BPurple|--purple-bold) color="$(tput bold; tput setaf 5)" ;;
-	--Dpurple|--DP|--DPurple|--purple-dim) color="$(tput dim; tput setaf 5)" ;;
-	*) _text="${1:-}" ;;
+	--purple|--P|--Purple) color=5 ;;
+	--Bpurple|--BP|--BPurple|--purple-bold) color=5; effect=bold ;;
+	--Dpurple|--DP|--DPurple|--purple-dim) color=5; effect=dim ;;
+	*) printf '%b \n' "$_option"; return ;;
 	esac
 
-	[[ -z "${_text}" ]] && _text="$(tput sgr0)${color} ${2:-} $(tput sgr0)"
-	echo -e "${_text} "
+	local reset prefix=""
+	if [[ -t 1 && -n ${TERM:-} && $TERM != dumb && ${TERMUITXT:-} != nocolor ]] &&
+			reset=$(tput sgr0 2>/dev/null); then
+		if [[ -n $effect ]]; then prefix=$(tput "$effect" 2>/dev/null) || prefix=""; fi
+		if [[ -n $color ]]; then prefix+=$(tput setaf "$color" 2>/dev/null) || prefix=""; fi
+		_text="${reset}${prefix} ${_text} ${reset}"
+	fi
+	printf '%b \n' "$_text"
 }
 
 
@@ -37301,7 +37308,7 @@ if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
 fi
 
 # Load base color scheme for use in the library...
-term::set_colors
+term::set_colors >/dev/null
 
 # Find and load all dependent files for this library...
 if library::apply_rtd_defaults; then

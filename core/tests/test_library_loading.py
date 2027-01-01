@@ -1,4 +1,9 @@
-"""Check real library initialization and dependency loads in an isolated checkout."""
+"""Check library startup, non-terminal output and dependency loading.
+
+Run python3 -B -m unittest discover -s core/tests -p test_library_loading.py.
+Requires Python 3 and Bash; temporary fixtures avoid network, elevation and
+host configuration changes. Unattended verification must not need a terminal.
+"""
 
 from __future__ import annotations
 
@@ -55,6 +60,21 @@ hostnamectl() { :; }
 
 
 class LibraryLoadingTests(LibraryFixture, unittest.TestCase):
+    def test_setup_verification_never_probes_a_missing_terminal(self):
+        for term in ('', 'dumb', 'xterm'):
+            with self.subTest(term=term):
+                result = self.run_shell('''
+tput() { echo unexpected-tput >&2; return 1; }
+source "$LIBRARY" "" >/dev/null || exit 99
+library::is_ready "" oem::register_all_tools || exit 98
+write_host --cyan "Theme Studio"
+write_host "Plain text"
+''', env={'TERM': term})
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stderr, '')
+                self.assertEqual([line.strip() for line in result.stdout.splitlines()],
+                                 ['Theme Studio', 'Plain text'])
+
     def test_terminal_widgets_clear_on_both_sides_without_changing_results(self):
         for name in ('dialog', 'whiptail'):
             widget = self.root / name
