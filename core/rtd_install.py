@@ -18,6 +18,7 @@ receipt without fetching or executing component installers. Migration digests
 are checked only on upgrade; the journal keeps the prior registration for Undo.
 Requires Python 3, Git, Bash and GNU cp. Live deployment needs administrator
 access. --root targets a disposable directory without provisioning the host.
+A competing deployment exits 75 without modifying the current transaction.
 """
 import argparse
 import fcntl
@@ -650,7 +651,14 @@ def main():
     state = args.root / "var/lib/rtd"
     state.mkdir(parents=True, exist_ok=True)
     with (state / "deploy.lock").open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        # Legacy Setup and direct --register calls can bypass the early
+        # Setup guard. Never turn errors inside deploy() into lock failures.
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            print(f"Another RTD installation, update or registration is running for {args.root / 'opt/rtd'}. "
+                  "Let it finish, then retry only if still needed. Do not remove the lock file.", file=sys.stderr)
+            sys.exit(75)
         deploy(args)
 
 

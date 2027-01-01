@@ -20,6 +20,8 @@
 
 Run `rtd-self-update` from your administrative account. It fetches Setup and each component for the saved profile from `main`. Quit and reopen running tools, including those in Byobu, to load the updated code. Running over SSH does not downgrade a desktop. Registration is automatic. Use `--autoconfirm` for unattended operation.
 
+If another RTD setup, update or registration holds the installation lock, wait for that run to finish. Check its result before retrying. Exit 75 means the second run could not start its transaction, not that the first run failed. Do not delete the lock files or use `--repair` just to resolve contention.
+
 If an old updater fetched only Setup or the installed installer still lists fixed revisions, follow the [migration instructions](https://github.com/vonschutter/RTD-Setup#upgrading-an-existing-installation) to get the current installer. For a split installation, use `rtd-self-update --rollback` to restore the previous tree and registrations. A rollback does not undo package or account changes. Back up local edits before using `--repair` to replace managed files.
 
 ## Support a Linux computer remotely

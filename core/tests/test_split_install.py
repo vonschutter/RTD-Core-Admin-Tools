@@ -1,10 +1,11 @@
-"""Exercise RTD upgrades, component manifest layouts, registration integrity and rollback.
+"""Exercise concurrent RTD deployments, upgrades, component manifest layouts, registration integrity and rollback.
 
 Run python3 -B -m unittest discover -s core/tests -p test_split_install.py
 from Core with Setup, Desktop and Themes as siblings. Requires Git, Bash,
 Python 3 and a supported archive reader. The tests build disposable repositories
 and installation roots without sudo, package changes or interactive prompts.
 """
+import fcntl
 import hashlib
 import json
 import os
@@ -543,6 +544,22 @@ class SplitInstallTests(unittest.TestCase):
         xml.write_bytes(original)
         self.install("--update", success=False)
         self.assertEqual(xml.read_bytes(), original)
+
+    def test_busy_deployment_reports_contention_without_touching_the_receipt(self):
+        self.install("--components", "core")
+        receipt = self.live / ".rtd-install.json"
+        previous = receipt.read_bytes()
+        with (self.root / "var/lib/rtd/deploy.lock").open("a") as holder:
+            fcntl.flock(holder, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            for operation in ("--register", "--rollback"):
+                result = subprocess.run(["python3", "-I", self.live / "core/rtd_install.py",
+                                         "--root", self.root, operation],
+                                        text=True, capture_output=True, timeout=5)
+                self.assertEqual(result.returncode, 75, result.stderr)
+                self.assertIn("is running", result.stderr)
+                self.assertNotIn("Errno 11", result.stderr)
+                self.assertEqual(receipt.read_bytes(), previous)
+        self.install("--update")
 
     def test_public_update_retries_only_the_failed_download_and_keeps_selection(self):
         self.install("--components", "desktop")
