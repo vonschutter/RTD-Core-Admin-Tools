@@ -6,7 +6,9 @@ Setup supplies --stage, --installer and --profile for unattended publication.
 Component manifests live in modules/installer/ or at the repository root.
 Manifest sources are checkout-relative. A component can keep its tracked
 modules and generated assets together under its own installation prefix.
-modules/installer/payloads/ is private staging data, not installed source.
+Variant packs stay in staging. A component may emit expanded data files at
+stable paths under its prefix; these follow the same receipt and rollback
+rules as tracked files, so saved paths survive packaging changes.
 For example, --components core,templates publishes the shared document collection
 and an XDG login action. The privileged transaction never writes user homes.
 Select desktop,tweaks for per-account GNOME defaults and an MOTD, never a prompt theme.
@@ -385,7 +387,8 @@ def prepare_components(stage, candidate, live, revisions, previous, repair):
             if set(name.parts) & {"tests", "__pycache__", ".gitignore", ".git", ".github", ".agents",
                                   ".codex", ".aws", "AGENTS.md", "install.json"}:
                 continue
-            if relative.startswith("modules/installer/payloads/"):
+            if relative.startswith("modules/installer/payloads/") or (
+                    name.parts[0] == "payload" and name.parts[2:3] == ("variants",)):
                 continue  # The component installer selects and verifies these optional blobs.
             if relative in SOURCE_ONLY or relative in spec.get("exclude", []) or relative == spec.get("installer"):
                 continue
@@ -416,6 +419,24 @@ def prepare_components(stage, candidate, live, revisions, previous, repair):
         plan = candidate.parent / (component + ".json")
         subprocess.run([sys.executable, "-I", "-B", script, "--managed", live, dest, plan, revision], check=True)
         trees[assets] = tree_digest(dest)
+        if spec.get("expanded"):
+            # Preserve public file paths when loose resources move into archives.
+            # Only regular, non-executable data inside this component may be added.
+            expanded = plan.with_suffix(".expanded")
+            require(spec.get("prefix") == component and expanded.is_dir() and not expanded.is_symlink(),
+                    f"Missing or redirected expanded files: {expanded}")
+            for item in expanded.rglob("*"):
+                name = Path(component) / item.relative_to(expanded)
+                require(not item.is_symlink(), f"Unexpected link in expanded files: {name}")
+                if item.is_dir():
+                    continue
+                require(item.is_file() and not item.stat().st_mode & 0o111 and str(name) not in managed
+                        and not any(overlap(name, t) for t in trees), f"Invalid expanded file: {name}")
+                existing = inside(candidate, str(name))
+                require(not existing.exists() or str(name) in previous.get("files", {})
+                        or (existing.is_file() and digest(existing) == digest(item)),
+                        f"Move the unmanaged file aside: {live / name}")
+                managed[str(name)] = item
         extra = json.loads(plan.read_text())
         require(not registrations.keys() & extra.keys(), "Duplicate component registration")
         registrations.update(extra)

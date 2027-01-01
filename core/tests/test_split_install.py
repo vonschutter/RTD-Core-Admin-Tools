@@ -260,24 +260,46 @@ class SplitInstallTests(unittest.TestCase):
                     payloads = repo / "modules/installer/payloads"
                     payloads.mkdir(parents=True, exist_ok=True)
                     (payloads / "unused.7z").write_bytes(b"not runtime data")
-                    pictures = repo / "wallpaper"
-                    pictures.mkdir()
-                    (pictures / "Red & gold.jpg").write_bytes(b"fixture")
-                    (pictures / "New night.png").write_bytes(b"fixture")
+                    pictures = {"Red & gold.jpg": b"fixture", "New night.png": b"fixture"}
+                    if spec.get("expanded"):
+                        # Exercise the new packaging contract without downloading a display pack.
+                        spec["required"].remove("payload/wallpaper/manifest.json")
+                        (repo / manifest).write_text(json.dumps(spec))
+                        variants = repo / "payload/wallpaper/variants"
+                        variants.mkdir(parents=True)
+                        (variants / "unused.7z").write_bytes(b"not runtime data")
+                    else:
+                        (repo / "wallpaper").mkdir()
+                        for name, data in pictures.items():
+                            (repo / "wallpaper" / name).write_bytes(data)
                     # Include the actual runtime files and excluded maintainer tools,
                     # but not the author's loose sound clips or full asset collection.
                     for path in [*spec["required"], *spec.get("exclude", []),
                                  "modules/Theme-Studio/rtd-theme-studio.desktop.legacy"]:
+                        if path.startswith("payload/") and path.endswith(".zip") and path in spec["exclude"]:
+                            continue  # Tiny expanded data fixtures below.
                         (repo / path).parent.mkdir(parents=True, exist_ok=True)
                         shutil.copy(source / path, repo / path)
                     module = repo / "modules/Theme-Studio"
-                    icon = repo / "icon/Sample.7z"
+                    icon = repo / ("payload/icon/Sample.7z" if spec.get("expanded") else "icon/Sample.7z")
                     icon.parent.mkdir()
                     # A tiny auto-detected archive, not the multi-gigabyte extracted collection.
                     with zipfile.ZipFile(icon, "w") as archive:
                         archive.writestr("Sample/Example/index.theme", "[Icon Theme]\nName=Example\n")
                     packs = json.loads((source / "modules/Theme-Studio/packs.json").read_text())
                     packs["archives"] = {"icon/Sample.7z": hashlib.sha256(icon.read_bytes()).hexdigest()}
+                    if spec.get("expanded"):
+                        for key, record in packs["media"].items():
+                            archive = repo / "payload" / key
+                            files = {"RTD": pictures, "Classic": {"classic-dark.svg": b"fixture"},
+                                     "Plus98": {"jazz.jpg": b"fixture"}, "Events": {"Logon.ogg": b"fixture"}}
+                            entries = files[archive.stem]
+                            with zipfile.ZipFile(archive, "w") as bundle:
+                                for name, data in entries.items():
+                                    item = zipfile.ZipInfo(name)
+                                    item.external_attr = 0o100644 << 16
+                                    bundle.writestr(item, data)
+                            record.update(count=len(entries), sha256=hashlib.sha256(archive.read_bytes()).hexdigest())
                     (module / "packs.json").write_text(json.dumps(packs))
                     for helper in (source / "modules/Theme-Studio").glob("*.py"):
                         shutil.copy(helper, repo / helper.relative_to(source))
@@ -369,7 +391,8 @@ class SplitInstallTests(unittest.TestCase):
         self.assertTrue(link.samefile(self.live / "themes/wallpaper"))
         for path in ("core/software/build.py", "core/sync-module-bootstraps.py", "core/generate-repository-index.py",
                      "core/rtd-app-folder.py", "themes/modules/installer/install.py", "themes/modules/installer/install.json",
-                     "themes/modules/Theme-Studio/dev/rebuild_sources.py", "themes/modules/installer/payloads", "AGENTS.md"):
+                     "themes/modules/Theme-Studio/dev/rebuild_sources.py", "themes/modules/installer/payloads",
+                     "themes/payload/wallpaper/variants", "themes/payload/wallpaper/RTD.zip", "AGENTS.md"):
             self.assertFalse((self.live / path).exists(), path)
         xml.unlink()
         subprocess.run(["python3", "-I", self.live / "core/rtd_install.py", "--root", self.root,
