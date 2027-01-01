@@ -257,6 +257,9 @@ class SplitInstallTests(unittest.TestCase):
                     shutil.copy(source / "modules/steam-replays.bash", repo / "modules")
                 if key == "themes":
                     self.theme_installer = repo / spec["installer"]
+                    payloads = repo / "modules/installer/payloads"
+                    payloads.mkdir(parents=True, exist_ok=True)
+                    (payloads / "unused.7z").write_bytes(b"not runtime data")
                     pictures = repo / "wallpaper"
                     pictures.mkdir()
                     (pictures / "Red & gold.jpg").write_bytes(b"fixture")
@@ -366,7 +369,7 @@ class SplitInstallTests(unittest.TestCase):
         self.assertTrue(link.samefile(self.live / "themes/wallpaper"))
         for path in ("core/software/build.py", "core/sync-module-bootstraps.py", "core/generate-repository-index.py",
                      "core/rtd-app-folder.py", "themes/modules/installer/install.py", "themes/modules/installer/install.json",
-                     "themes/modules/Theme-Studio/dev/rebuild_sources.py", "AGENTS.md"):
+                     "themes/modules/Theme-Studio/dev/rebuild_sources.py", "themes/modules/installer/payloads", "AGENTS.md"):
             self.assertFalse((self.live / path).exists(), path)
         xml.unlink()
         subprocess.run(["python3", "-I", self.live / "core/rtd_install.py", "--root", self.root,

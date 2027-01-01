@@ -6,6 +6,7 @@ Setup supplies --stage, --installer and --profile for unattended publication.
 Component manifests live in modules/installer/ or at the repository root.
 Manifest sources are checkout-relative. A component can keep its tracked
 modules and generated assets together under its own installation prefix.
+modules/installer/payloads/ is private staging data, not installed source.
 For example, --components core,templates publishes the shared document collection
 and an XDG login action. The privileged transaction never writes user homes.
 Select desktop,tweaks for per-account GNOME defaults and an MOTD, never a prompt theme.
@@ -384,6 +385,8 @@ def prepare_components(stage, candidate, live, revisions, previous, repair):
             if set(name.parts) & {"tests", "__pycache__", ".gitignore", ".git", ".github", ".agents",
                                   ".codex", ".aws", "AGENTS.md", "install.json"}:
                 continue
+            if relative.startswith("modules/installer/payloads/"):
+                continue  # The component installer selects and verifies these optional blobs.
             if relative in SOURCE_ONLY or relative in spec.get("exclude", []) or relative == spec.get("installer"):
                 continue
             if relative in mounts:
