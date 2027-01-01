@@ -15,7 +15,7 @@
 
 Run python3 -B -m unittest discover -s core/tests -p test_split_install.py
 from Core with Setup, Desktop and Themes as siblings. Requires Git, Bash,
-Python 3 and a supported archive reader. The tests build disposable repositories
+Python 3, Pillow for the offline master fixture and a supported archive reader. The tests build disposable repositories
 and installation roots without sudo, package changes or interactive prompts.
 """
 import fcntl
@@ -354,7 +354,18 @@ class SplitInstallTests(unittest.TestCase):
                     packs = json.loads((source / "modules/Theme-Studio/packs.json").read_text())
                     packs["archives"] = {"icon/Sample.7z": hashlib.sha256(icon.read_bytes()).hexdigest()}
                     if spec.get("expanded"):
-                        if "wallpaper/RTD.zip" not in packs["media"]:
+                        if spec.get("checkout") == "incremental":
+                            from PIL import Image
+                            originals = repo / "payload/wallpaper/masters/RTD"
+                            originals.mkdir(parents=True)
+                            images = {}
+                            for name in pictures:
+                                file = originals / name
+                                Image.new("RGB", (320, 240), "blue").save(file)
+                                images["RTD/" + name] = {"sha256": hashlib.sha256(file.read_bytes()).hexdigest()}
+                            index = dict(version=2, categories={}, rtd=dict(count=len(images)), images=images)
+                            (repo / "payload/wallpaper/manifest.json").write_text(json.dumps(index))
+                        elif "wallpaper/RTD.zip" not in packs["media"]:
                             archive = variants / "1920x1080/RTD.7z"
                             archive.parent.mkdir()
                             with zipfile.ZipFile(archive, "w") as bundle:
@@ -402,7 +413,8 @@ class SplitInstallTests(unittest.TestCase):
     def install(self, *args, success=True):
         # Run a managed deployment against the temporary root.
         result = subprocess.run(["bash", self.installer, "--source-dir", self.work,
-                                 "--root", self.root, *args], capture_output=True, text=True)
+                                 "--root", self.root, *args], capture_output=True, text=True,
+                                env=dict(os.environ, RTD_WALLPAPER_SIZE="320x240"))
         self.assertEqual(result.returncode == 0, success, result.stdout + result.stderr)
 
     @unittest.skipUnless(os.geteuid() and shutil.which("gsettings"), "GNOME settings unavailable")
