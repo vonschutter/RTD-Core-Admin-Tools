@@ -1,4 +1,13 @@
 {
+  "_documentation": {
+    "purpose": "Give desktop users and automation access to the same software bundles.",
+    "used_by": "RTD-Core-Admin-Tools/core/rtd_install.py reads this during installation, updates and --register.",
+    "registration": "Each command key names an executable beside this file. Core creates a matching link in /usr/local/bin.",
+    "how_it_works": "The Software Bundles menu starts rtd-oem-bundle-manager after the admin and GTK checks. bundle_manager.py must be present. The empty rtd-software entry is CLI only. This file does not select packages.",
+    "example": "rtd-software plan archive-reader --json",
+    "profiles": "Desktop and VDI add menu entries for graphical commands. Headless registration creates only command links.",
+    "maintenance": "Edit this source descriptor, not the installed links. Keep command names in sync with executable filenames."
+  },
   "rtd-oem-bundle-manager": {
     "name": "RTD Software Bundles",
     "requires": "bundle_manager.py",

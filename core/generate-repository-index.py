@@ -20,12 +20,13 @@ This development command is excluded from production installations.
 
 from __future__ import annotations
 
-import json
 import os
 import re
 import subprocess
 from collections import Counter, defaultdict
 from pathlib import Path
+
+from rtd_install import tool_commands
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -178,7 +179,7 @@ def entrypoints_for(module: str, records: dict[str, dict[str, object]]) -> list[
     entries = set()
 
     for path in (ROOT / "modules" / module).glob("*tools.json"):
-        entries.update(json.loads(path.read_text()))
+        entries.update(tool_commands(path))
 
     return sorted(entries)
 

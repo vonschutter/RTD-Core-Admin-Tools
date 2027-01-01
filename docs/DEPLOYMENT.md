@@ -47,10 +47,23 @@ Only live installs provision system dependencies. A redirected root still needs 
 
 Core owns `/opt/rtd/core`, the shared library, terminal modules, their graphical variants and the local handbook. Desktop augments the same `modules/` tree with separate files. RTD-Themes keeps Studio and its pack catalog under `themes/modules/Theme-Studio/`, with generated icons, sounds and their receipt under `themes/assets/`. Core registers tracked descriptors from selected application components’ `<component>/modules/` directories alongside its shared modules. Template files and generated assets cannot publish commands. The engine rejects collisions between components. See [the ownership inventory](REPOSITORY_SPLIT_INVENTORY.csv) for the original migration baseline. Source tests are excluded. The profile lives in `/opt/rtd/.rtd-profile`; `.rtd-install.json` stores revisions, managed hashes and registrations. A single previous tree and registration journal at `/opt/.rtd-previous` support rollback. Keep your own backup before migrating. A pending activation is recovered under the installation lock. Package, account and first-login changes are independent of file rollback.
 
-Each module declares public command filenames in a JSON object in `tools.json` (or a separately named `*tools.json` for a shared directory). An empty object means command only. A GUI record supplies a name, icon, optional companion filename, argument list and optional desktop restriction. Example:
+Each module declares public command filenames in a JSON object in `tools.json` (or a separately named `*tools.json` for a shared directory). The optional top-level `_documentation` object contains only text fields; the installer and source index exclude it from the command list. An empty command object creates a link without generating a menu entry. A GUI record supplies a name, icon, optional companion filename, argument list and optional desktop restriction. Example:
 
 ```json
-{"rtd-example": {"name": "RTD Example", "icon": "Media_files/rtd-example.svg", "args": ["--gui"], "requires": "frontend.py"}}
+{
+  "_documentation": {
+    "purpose": "Register the Example command and its desktop shortcut.",
+    "used_by": "Core reads this during installation and --register.",
+    "how_it_works": "The menu passes --gui to the adjacent rtd-example executable.",
+    "example": "rtd-example --gui"
+  },
+  "rtd-example": {
+    "name": "RTD Example",
+    "icon": "Media_files/rtd-example.svg",
+    "args": ["--gui"],
+    "requires": "frontend.py"
+  }
+}
 ```
 
 The [application icon](ICON_DESIGN.md) belongs to its module. The registration engine checks the tracked SVG in staging and writes the final installed path, including for redirected roots. Legacy system icon names remain readable during upgrades.

@@ -23,6 +23,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import runpy
 import shutil
 import subprocess
 import tempfile
@@ -36,11 +37,35 @@ CORE = Path(__file__).resolve().parents[2]
 DESKTOP = CORE.parent / "RTD-Desktop-Admin-Tools"
 THEMES = CORE.parent / "RTD-Themes"
 SETUP = CORE.parent / "RTD-Setup" / "rtd-me.sh.cmd"
+tool_commands = runpy.run_path(str(CORE / "core/rtd_install.py"))["tool_commands"]
 
 
 def git(repo, *args):
     # Run Git inside the isolated component fixture.
     return subprocess.check_output(["git", "-C", repo, *args], text=True).strip()
+
+
+class DescriptorTests(unittest.TestCase):
+    def test_only_documentation_is_reserved(self):
+        # Older descriptors have no header; other keys must still reach registry validation.
+        with tempfile.TemporaryDirectory() as work:
+            path = Path(work) / "tools.json"
+            commands = {"rtd-example": {}, "_typo": {}}
+            path.write_text(json.dumps(commands))
+            self.assertEqual(tool_commands(path), commands)
+            path.write_text(json.dumps({"_documentation": {"purpose": "Example"}, **commands}))
+            self.assertEqual(tool_commands(path), commands)
+            path.write_text(json.dumps({"_documentation": {"rtd-hidden": {}}}))
+            with self.assertRaisesRegex(ValueError, "Invalid documentation"):
+                tool_commands(path)
+
+    def test_backup_descriptor_explains_the_public_launcher(self):
+        # The backup command is public, but the GTK companion is not a second command.
+        path = CORE / "modules/system-user-backup.mod/tools.json"
+        notes = json.loads(path.read_text())["_documentation"]
+        self.assertIn("rtd_install.py", notes["used_by"])
+        self.assertEqual(notes["example"], "rtd-oem-backup-linux-config --gui")
+        self.assertEqual(list(tool_commands(path)), ["rtd-oem-backup-linux-config"])
 
 
 class GuestCommandTests(unittest.TestCase):
@@ -282,7 +307,7 @@ class SplitInstallTests(unittest.TestCase):
                     directory.mkdir(parents=True, exist_ok=True)
                     shutil.copy(descriptor, directory)
 
-                    for cmd, gui in json.loads(descriptor.read_text()).items():
+                    for cmd, gui in tool_commands(descriptor).items():
                         self.assertTrue(os.access(descriptor.parent / cmd, os.X_OK))
                         shutil.copy(descriptor.parent / cmd, directory)
                         if gui and gui["icon"].startswith("Media_files/"):

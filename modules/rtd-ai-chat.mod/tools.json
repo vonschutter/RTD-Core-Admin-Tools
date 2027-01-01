@@ -1,3 +1,11 @@
 {
+  "_documentation": {
+    "purpose": "Register the terminal chat launcher, not the bundled remote client. The launcher selects the local model or configured fallback at runtime.",
+    "used_by": "RTD-Core-Admin-Tools/core/rtd_install.py reads this during installation, updates and --register.",
+    "registration": "Core links /usr/local/bin/rtd-ai-chat to the same-named executable beside this file.",
+    "how_it_works": "An empty object means command only: no desktop entry. Run the command separately to use the tool.",
+    "example": "command -v rtd-ai-chat",
+    "maintenance": "Edit this source descriptor, not the installed links. Keep command names in sync with executable filenames."
+  },
   "rtd-ai-chat": {}
 }

@@ -1,3 +1,11 @@
 {
+  "_documentation": {
+    "purpose": "Make the Minecraft server manager available from a shell without starting a server during setup.",
+    "used_by": "RTD-Core-Admin-Tools/core/rtd_install.py reads this during installation, updates and --register.",
+    "registration": "Core links /usr/local/bin/rtd-minecraft-server to the same-named executable beside this file.",
+    "how_it_works": "An empty object means command only: no desktop entry. Run the command separately to use the tool.",
+    "example": "rtd-minecraft-server --help",
+    "maintenance": "Edit this source descriptor, not the installed links. Keep command names in sync with executable filenames."
+  },
   "rtd-minecraft-server": {}
 }

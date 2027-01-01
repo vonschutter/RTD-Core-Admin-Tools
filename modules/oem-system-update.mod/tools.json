@@ -1,4 +1,12 @@
 {
+  "_documentation": {
+    "purpose": "Keep RTD updates and operating system updates available as separate terminal commands.",
+    "used_by": "RTD-Core-Admin-Tools/core/rtd_install.py reads this during installation, updates and --register.",
+    "registration": "Each command key names an executable beside this file. Core creates a matching link in /usr/local/bin.",
+    "how_it_works": "rtd-self-update refreshes RTD components; rtd-update-system updates installed software. Neither empty entry creates a menu item or schedules an update.",
+    "example": "command -v rtd-self-update rtd-update-system",
+    "maintenance": "Edit this source descriptor, not the installed links. Keep command names in sync with executable filenames."
+  },
   "rtd-self-update": {},
   "rtd-update-system": {}
 }

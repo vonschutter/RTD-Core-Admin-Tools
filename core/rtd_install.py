@@ -152,6 +152,17 @@ def artwork(tree, live, relative, hashes):
     return str(live / relative)
 
 
+def tool_commands(descriptor):
+    """Read command records without treating the optional file header as a launcher."""
+    commands = json.loads(descriptor.read_text(encoding="utf-8"))
+    require(isinstance(commands, dict), f"Invalid tool descriptor: {descriptor}")
+    # Reserve exactly one key. Never silently drop misspelled command names.
+    notes = commands.pop("_documentation", {})
+    require(isinstance(notes, dict) and all(isinstance(v, str) for v in notes.values()),
+            f"Invalid documentation in {descriptor}")
+    return commands
+
+
 def registry(tree, live, profile, registrations, hashes=None, tweaks=False, components=()):
     """The same discovery rules serve initial installation and later registration."""
     # SUSE menus may ignore a custom-only category without the XDG merge.
@@ -176,7 +187,7 @@ def registry(tree, live, profile, registrations, hashes=None, tweaks=False, comp
     for descriptor in sorted(descriptors):
         folder = descriptor.parent
 
-        for cmd, gui in json.loads(descriptor.read_text()).items():
+        for cmd, gui in tool_commands(descriptor).items():
             require(re.fullmatch(r"rtd-[\w.-]+", cmd) and cmd not in seen, f"Invalid or duplicate command: {cmd}")
             seen.add(cmd)
             source = inside(tree, (folder / cmd).relative_to(tree))

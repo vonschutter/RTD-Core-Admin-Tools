@@ -1,4 +1,12 @@
 {
+  "_documentation": {
+    "purpose": "Let RTD list software and resolve package choices without parsing YAML on the target.",
+    "used_by": "recipe_catalog.py supplies the bundle picker and rtd-software. core/rtd_install.py checks this file before publication.",
+    "how_it_works": "The picker reads groups for its pages and defaults for OEM selections. The capabilities table maps requests to package providers.",
+    "integrity": "The inputs table holds SHA-256 digests of the three sources. The bash field holds the digest of core/_rtd_recipies.info.",
+    "example": "rtd-software plan archive-reader --json",
+    "maintenance": "Generated file. Edit recipes.yaml, packages.yaml or handlers.sh in core/software/. Run python3 core/software/build.py from Core."
+  },
   "version": 1,
   "defaults": {
     "Internet_Browsing_Private": true,

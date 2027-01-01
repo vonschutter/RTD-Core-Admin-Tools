@@ -1,4 +1,13 @@
 {
+  "_documentation": {
+    "purpose": "Make the VM manager available from the terminal and the desktop without creating two menu items.",
+    "used_by": "RTD-Core-Admin-Tools/core/rtd_install.py reads this during installation, updates and --register.",
+    "registration": "Each command key names an executable beside this file. Core creates a matching link in /usr/local/bin.",
+    "how_it_works": "The RTD VM Tool entry checks dialog-ui and passes --gui to rtd-vm-tool. Core requires the adjacent rtd-vm-tool-gtk frontend; its empty entry also exposes it as a command, not another launcher.",
+    "example": "rtd-vm-tool --gui",
+    "profiles": "Desktop and VDI add menu entries for graphical commands. Headless registration creates only command links.",
+    "maintenance": "Edit this source descriptor, not the installed links. Keep command names in sync with executable filenames."
+  },
   "rtd-vm-tool": {
     "name": "RTD VM Tool",
     "args": [

@@ -1,3 +1,11 @@
 {
+  "_documentation": {
+    "purpose": "Expose the NordVPN country picker as a terminal command. Registration does not install a VPN client or connect to a server.",
+    "used_by": "RTD-Core-Admin-Tools/core/rtd_install.py reads this during installation, updates and --register.",
+    "registration": "Core links /usr/local/bin/rtd-nordvpn to the same-named executable beside this file.",
+    "how_it_works": "An empty object means command only: no desktop entry. Run the command separately to use the tool.",
+    "example": "command -v rtd-nordvpn",
+    "maintenance": "Edit this source descriptor, not the installed links. Keep command names in sync with executable filenames."
+  },
   "rtd-nordvpn": {}
 }

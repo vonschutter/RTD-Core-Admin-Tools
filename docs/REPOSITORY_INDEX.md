@@ -2,7 +2,7 @@
 
 This generated catalog is the routing layer for repository work. Search it first, then open only the listed source files and symbols needed for the task.
 
-Snapshot: commit `fedc704` with working-tree changes; 318 indexed paths; 1370 extracted code symbols. `docs/REPOSITORY_INDEX.md` excludes itself from counts.
+Snapshot: commit `1eb03f9` with working-tree changes; 318 indexed paths; 1372 extracted code symbols. `docs/REPOSITORY_INDEX.md` excludes itself from counts.
 
 Regenerate after structural or symbol changes:
 
@@ -43,7 +43,7 @@ rg -n -F 'path_fragment' docs/REPOSITORY_INDEX.md
 
 ### File kinds
 
-archive: 1, c: 1, csv: 2, documentation: 54, file: 1, image: 122, json: 15, metadata: 2, powershell: 3, python: 47, shell: 57, signature: 9, tsv: 1, yaml: 2, yml: 1
+archive: 1, c: 1, csv: 2, documentation: 54, file: 1, image: 122, json: 14, metadata: 2, powershell: 3, python: 47, shell: 58, signature: 9, tsv: 1, yaml: 2, yml: 1
 
 ## Core Sources
 
@@ -53,10 +53,10 @@ archive: 1, c: 1, csv: 2, documentation: 54, file: 1, image: 122, json: 15, meta
 | [`core/_rtd_recipies.info`](../core/_rtd_recipies.info) | 1357 | 43 | Generated compatibility API for standalone and OEM Bash callers. |
 | [`core/_locations.info`](../core/_locations.info) | 259 | 0 | Locations and upstream defaults. |
 | [`core/_branding.info`](../core/_branding.info) | 362 | 0 | Shared product names, paths, URLs, and presentation defaults. |
-| [`core/rtd_install.py`](../core/rtd_install.py) | 738 | 17 | Compose component plans, register public entries and recover transactions. |
-| [`core/generate-repository-index.py`](../core/generate-repository-index.py) | 362 | 9 | Checkout only: regenerate this index. |
+| [`core/rtd_install.py`](../core/rtd_install.py) | 749 | 18 | Compose component plans, register public entries and recover transactions. |
+| [`core/generate-repository-index.py`](../core/generate-repository-index.py) | 363 | 9 | Checkout only: regenerate this index. |
 | [`core/sync-module-bootstraps.py`](../core/sync-module-bootstraps.py) | 79 | 3 | Checkout only: synchronize standalone launchers. |
-| [`core/software/build.py`](../core/software/build.py) | 321 | 9 | Checkout only: compile and verify the software catalog. |
+| [`core/software/build.py`](../core/software/build.py) | 330 | 9 | Checkout only: compile and verify the software catalog. |
 | [`core/rtd-login-setup.sh`](../core/rtd-login-setup.sh) | 24 | 0 | Install and repair RTD login greetings and local-only X11 startup. |
 | [`core/rtd-oem-enable-config.sh`](../core/rtd-oem-enable-config.sh) | 63 | 0 | Register and configure RTD during automated Linux installs. |
 | [`core/rtd-oem-linux-config.sh`](../core/rtd-oem-linux-config.sh) | 42 | 0 | Linux OEM workstation/server/VM configuration entry point. |
@@ -676,15 +676,15 @@ Format: `symbol` — `path:line`. Symbols are grouped by source so searches retu
 
 ### `core/generate-repository-index.py`
 
-- `git` — `core/generate-repository-index.py:92`
-- `repository_paths` — `core/generate-repository-index.py:97`
-- `is_text` — `core/generate-repository-index.py:114`
-- `read_text` — `core/generate-repository-index.py:122`
-- `kind_for` — `core/generate-repository-index.py:130`
-- `declarations_for` — `core/generate-repository-index.py:152`
-- `entrypoints_for` — `core/generate-repository-index.py:176`
-- `markdown_escape` — `core/generate-repository-index.py:186`
-- `main` — `core/generate-repository-index.py:191`
+- `git` — `core/generate-repository-index.py:93`
+- `repository_paths` — `core/generate-repository-index.py:98`
+- `is_text` — `core/generate-repository-index.py:115`
+- `read_text` — `core/generate-repository-index.py:123`
+- `kind_for` — `core/generate-repository-index.py:131`
+- `declarations_for` — `core/generate-repository-index.py:153`
+- `entrypoints_for` — `core/generate-repository-index.py:177`
+- `markdown_escape` — `core/generate-repository-index.py:187`
+- `main` — `core/generate-repository-index.py:192`
 
 ### `core/rtd-bootstrap-library.sh`
 
@@ -777,17 +777,18 @@ Format: `symbol` — `path:line`. Symbols are grouped by source so searches retu
 - `write_json` — `core/rtd_install.py:122`
 - `inside` — `core/rtd_install.py:133`
 - `artwork` — `core/rtd_install.py:141`
-- `registry` — `core/rtd_install.py:155`
-- `snapshot` — `core/rtd_install.py:270`
-- `apply` — `core/rtd_install.py:280`
-- `changes` — `core/rtd_install.py:300`
-- `tree_digest` — `core/rtd_install.py:356`
-- `overlap` — `core/rtd_install.py:382`
-- `prepare_components` — `core/rtd_install.py:387`
-- `assemble` — `core/rtd_install.py:493`
-- `restore` — `core/rtd_install.py:554`
-- `deploy` — `core/rtd_install.py:572`
-- `main` — `core/rtd_install.py:708`
+- `tool_commands` — `core/rtd_install.py:155`
+- `registry` — `core/rtd_install.py:166`
+- `snapshot` — `core/rtd_install.py:281`
+- `apply` — `core/rtd_install.py:291`
+- `changes` — `core/rtd_install.py:311`
+- `tree_digest` — `core/rtd_install.py:367`
+- `overlap` — `core/rtd_install.py:393`
+- `prepare_components` — `core/rtd_install.py:398`
+- `assemble` — `core/rtd_install.py:504`
+- `restore` — `core/rtd_install.py:565`
+- `deploy` — `core/rtd_install.py:583`
+- `main` — `core/rtd_install.py:719`
 
 ### `core/software/build.py`
 
@@ -799,7 +800,7 @@ Format: `symbol` — `path:line`. Symbols are grouped by source so searches retu
 - `packages` — `core/software/build.py:102`
 - `functions` — `core/software/build.py:156`
 - `build` — `core/software/build.py:165`
-- `main` — `core/software/build.py:297`
+- `main` — `core/software/build.py:306`
 
 ### `core/software/handlers.sh`
 
@@ -931,10 +932,11 @@ Format: `symbol` — `path:line`. Symbols are grouped by source so searches retu
 
 ### `core/tests/test_split_install.py`
 
-- `git` — `core/tests/test_split_install.py:41`
-- `GuestCommandTests` — `core/tests/test_split_install.py:46`
-- `AppFolderTests` — `core/tests/test_split_install.py:113`
-- `SplitInstallTests` — `core/tests/test_split_install.py:243`
+- `git` — `core/tests/test_split_install.py:43`
+- `DescriptorTests` — `core/tests/test_split_install.py:48`
+- `GuestCommandTests` — `core/tests/test_split_install.py:71`
+- `AppFolderTests` — `core/tests/test_split_install.py:138`
+- `SplitInstallTests` — `core/tests/test_split_install.py:268`
 
 ### `core/tests/test_support_manual.py`
 
@@ -1794,7 +1796,7 @@ Format: `path` — kind, lines for text files, bytes. This covers every tracked 
 - `core/_locations.info` — shell, 259 lines, 17352 bytes
 - `core/_rtd_library` — shell, 38618 lines, 1828758 bytes
 - `core/_rtd_recipies.info` — shell, 1357 lines, 64050 bytes
-- `core/generate-repository-index.py` — python, 362 lines, 14899 bytes
+- `core/generate-repository-index.py` — python, 363 lines, 14917 bytes
 - `core/image/README/1683618476060.png` — image, 80526 bytes
 - `core/image/README/1683618508270.png` — image, 63582 bytes
 - `core/image/README/1683622846033.png` — image, 166051 bytes
@@ -1808,7 +1810,7 @@ Format: `path` — kind, lines for text files, bytes. This covers every tracked 
 - `core/rtd-oem-linux-config.sh` — shell, 42 lines, 1762 bytes
 - `core/rtd-oem-windows-setup.ps1` — powershell, 2245 lines, 97929 bytes
 - `core/rtd-vm-template-finalize-linux.sh` — shell, 299 lines, 14659 bytes
-- `core/rtd_install.py` — python, 738 lines, 36429 bytes
+- `core/rtd_install.py` — python, 749 lines, 36976 bytes
 - `core/sigs/AudioBookConverter.sig` — signature, 1 lines, 56 bytes
 - `core/sigs/RustDesk.sig` — signature, 1 lines, 46 bytes
 - `core/sigs/Teamviewer.sig` — signature, 1 lines, 48 bytes
@@ -1819,8 +1821,8 @@ Format: `path` — kind, lines for text files, bytes. This covers every tracked 
 - `core/sigs/unetbootin.sig` — signature, 1 lines, 48 bytes
 - `core/sigs/winimage.exe.sig` — signature, 1 lines, 50 bytes
 - `core/software/README.md` — documentation, 141 lines, 10866 bytes
-- `core/software/build.py` — python, 321 lines, 15793 bytes
-- `core/software/catalog.json` — json, 2514 lines, 56046 bytes
+- `core/software/build.py` — python, 330 lines, 16686 bytes
+- `core/software/catalog.json` — json, 2522 lines, 56817 bytes
 - `core/software/handlers.sh` — shell, 650 lines, 35788 bytes
 - `core/software/packages.yaml` — yaml, 225 lines, 10076 bytes
 - `core/software/recipes.yaml` — yaml, 682 lines, 22322 bytes
@@ -1849,7 +1851,7 @@ Format: `path` — kind, lines for text files, bytes. This covers every tracked 
 - `core/tests/test_operation_results.py` — python, 243 lines, 12826 bytes
 - `core/tests/test_shared_workflows.py` — python, 114 lines, 5373 bytes
 - `core/tests/test_software_catalog.py` — python, 275 lines, 12875 bytes
-- `core/tests/test_split_install.py` — python, 1037 lines, 57377 bytes
+- `core/tests/test_split_install.py` — python, 1062 lines, 58772 bytes
 - `core/tests/test_support_manual.py` — python, 110 lines, 4536 bytes
 - `core/tests/test_support_security.py` — python, 331 lines, 16303 bytes
 - `core/tests/test_support_ui.py` — python, 326 lines, 14440 bytes
@@ -1868,8 +1870,8 @@ Format: `path` — kind, lines for text files, bytes. This covers every tracked 
 - `docs/ARCHITECTURE.md` — documentation, 126 lines, 9314 bytes
 - `docs/BACKUP_AND_MEDIA.md` — documentation, 134 lines, 11518 bytes
 - `docs/CATALOG_MIGRATION.tsv` — tsv, 497 lines, 22357 bytes
-- `docs/CONFIGURATION_FILES.md` — documentation, 48 lines, 4792 bytes
-- `docs/DEPLOYMENT.md` — documentation, 102 lines, 16516 bytes
+- `docs/CONFIGURATION_FILES.md` — documentation, 48 lines, 4927 bytes
+- `docs/DEPLOYMENT.md` — documentation, 115 lines, 17005 bytes
 - `docs/DESKTOP.md` — documentation, 3 lines, 685 bytes
 - `docs/GETTING_STARTED.md` — documentation, 32 lines, 2247 bytes
 - `docs/ICON_DESIGN.md` — documentation, 29 lines, 4146 bytes
@@ -1927,7 +1929,7 @@ Format: `path` — kind, lines for text files, bytes. This covers every tracked 
 - `modules/Security-tool.mod/Media_files/header-time.jpg` — image, 132397 bytes
 - `modules/Security-tool.mod/README.md` — documentation, 61 lines, 2275 bytes
 - `modules/Security-tool.mod/rtd-security-tool` — shell, 280 lines, 11958 bytes
-- `modules/Security-tool.mod/tools.json` — json, 3 lines, 30 bytes
+- `modules/Security-tool.mod/tools.json` — json, 11 lines, 692 bytes
 - `modules/macos-kvm.mod/Media_files/macos-kvm-boot.png` — image, 30502 bytes
 - `modules/macos-kvm.mod/Media_files/macos-kvm-desktop.png` — image, 1615140 bytes
 - `modules/macos-kvm.mod/Media_files/macos-kvm-gui-banner.png` — image, 718598 bytes
@@ -1945,7 +1947,7 @@ Format: `path` — kind, lines for text files, bytes. This covers every tracked 
 - `modules/macos-kvm.mod/macos-kvm-gtk.py` — python, 553 lines, 22800 bytes
 - `modules/macos-kvm.mod/rtd-macos-kvm` — shell, 344 lines, 15762 bytes
 - `modules/macos-kvm.mod/rtd-macos-kvm-gui` — shell, 220 lines, 10697 bytes
-- `modules/macos-kvm.mod/tools.json` — json, 12 lines, 227 bytes
+- `modules/macos-kvm.mod/tools.json` — json, 21 lines, 1064 bytes
 - `modules/minecraft-server-manager.mod/LICENSE.md` — documentation, 166 lines, 7652 bytes
 - `modules/minecraft-server-manager.mod/Media_files/Scr1.png` — image, 273241 bytes
 - `modules/minecraft-server-manager.mod/Media_files/header-time.jpg` — image, 132397 bytes
@@ -1954,7 +1956,7 @@ Format: `path` — kind, lines for text files, bytes. This covers every tracked 
 - `modules/minecraft-server-manager.mod/README.md` — documentation, 29 lines, 1472 bytes
 - `modules/minecraft-server-manager.mod/_config.yml` — yml, 12 lines, 582 bytes
 - `modules/minecraft-server-manager.mod/rtd-minecraft-server` — shell, 501 lines, 18794 bytes
-- `modules/minecraft-server-manager.mod/tools.json` — json, 3 lines, 33 bytes
+- `modules/minecraft-server-manager.mod/tools.json` — json, 11 lines, 703 bytes
 - `modules/nordvpn-manager.mod/LICENSE.md` — documentation, 662 lines, 34521 bytes
 - `modules/nordvpn-manager.mod/Media_files/CMD.png` — image, 87578 bytes
 - `modules/nordvpn-manager.mod/Media_files/header-time.jpg` — image, 132397 bytes
@@ -1962,7 +1964,7 @@ Format: `path` — kind, lines for text files, bytes. This covers every tracked 
 - `modules/nordvpn-manager.mod/README.md` — documentation, 27 lines, 1466 bytes
 - `modules/nordvpn-manager.mod/index.md` — documentation, 20 lines, 729 bytes
 - `modules/nordvpn-manager.mod/rtd-nordvpn` — shell, 290 lines, 12019 bytes
-- `modules/nordvpn-manager.mod/tools.json` — json, 3 lines, 24 bytes
+- `modules/nordvpn-manager.mod/tools.json` — json, 11 lines, 707 bytes
 - `modules/oem-bundle-manager.mod/Media_files/rtd-oem-bundle-manager.svg` — image, 51 lines, 2637 bytes
 - `modules/oem-bundle-manager.mod/README.md` — documentation, 80 lines, 8083 bytes
 - `modules/oem-bundle-manager.mod/bundle-actions.sh` — shell, 684 lines, 26785 bytes
@@ -1981,7 +1983,7 @@ Format: `path` — kind, lines for text files, bytes. This covers every tracked 
 - `modules/oem-bundle-manager.mod/recipe_catalog.py` — python, 328 lines, 13705 bytes
 - `modules/oem-bundle-manager.mod/rtd-oem-bundle-manager` — shell, 444 lines, 20385 bytes
 - `modules/oem-bundle-manager.mod/rtd-software` — file, 143 lines, 6970 bytes
-- `modules/oem-bundle-manager.mod/tools.json` — json, 13 lines, 259 bytes
+- `modules/oem-bundle-manager.mod/tools.json` — json, 22 lines, 1153 bytes
 - `modules/oem-system-admin.mod/LICENSE.md` — documentation, 166 lines, 7652 bytes
 - `modules/oem-system-admin.mod/README.md` — documentation, 45 lines, 2729 bytes
 - `modules/oem-system-admin.mod/rtd-7z-all-files-here` — shell, 192 lines, 9243 bytes
@@ -2011,7 +2013,7 @@ Format: `path` — kind, lines for text files, bytes. This covers every tracked 
 - `modules/oem-system-admin.mod/rtd-restart-sound` — shell, 169 lines, 8146 bytes
 - `modules/oem-system-admin.mod/rtd-ssh-connection-list-local` — shell, 282 lines, 11732 bytes
 - `modules/oem-system-admin.mod/rtd-unrar-all` — shell, 182 lines, 8354 bytes
-- `modules/oem-system-admin.mod/tools.json` — json, 29 lines, 784 bytes
+- `modules/oem-system-admin.mod/tools.json` — shell, 37 lines, 1564 bytes
 - `modules/oem-system-update.mod/Media_files/README.md` — documentation, 3 lines, 119 bytes
 - `modules/oem-system-update.mod/Media_files/Screenshot0.png` — image, 34722 bytes
 - `modules/oem-system-update.mod/Media_files/Screenshot1.png` — image, 140870 bytes
@@ -2019,7 +2021,7 @@ Format: `path` — kind, lines for text files, bytes. This covers every tracked 
 - `modules/oem-system-update.mod/README.md` — documentation, 37 lines, 1902 bytes
 - `modules/oem-system-update.mod/rtd-self-update` — shell, 96 lines, 4123 bytes
 - `modules/oem-system-update.mod/rtd-update-system` — shell, 630 lines, 26966 bytes
-- `modules/oem-system-update.mod/tools.json` — json, 4 lines, 55 bytes
+- `modules/oem-system-update.mod/tools.json` — json, 12 lines, 795 bytes
 - `modules/oem-ventoy.mod/Media_files/ScrRTDVtGui.png` — image, 90350 bytes
 - `modules/oem-ventoy.mod/Media_files/Screenshot-Ventoy-boot-commercial.png` — image, 94671 bytes
 - `modules/oem-ventoy.mod/Media_files/Screenshot-Ventoy-boot-oem.png` — image, 102002 bytes
@@ -2031,27 +2033,27 @@ Format: `path` — kind, lines for text files, bytes. This covers every tracked 
 - `modules/oem-ventoy.mod/README.md` — documentation, 83 lines, 4448 bytes
 - `modules/oem-ventoy.mod/USAGE.md` — documentation, 129 lines, 5370 bytes
 - `modules/oem-ventoy.mod/rtd-ventoy-usb` — shell, 712 lines, 30619 bytes
-- `modules/oem-ventoy.mod/tools.json` — json, 13 lines, 227 bytes
+- `modules/oem-ventoy.mod/tools.json` — json, 22 lines, 1095 bytes
 - `modules/oem-ventoy.mod/ventoy-usb-gtk.py` — python, 831 lines, 38076 bytes
 - `modules/rtd-ai-chat.mod/README.md` — documentation, 54 lines, 1986 bytes
 - `modules/rtd-ai-chat.mod/chatgpt.sh` — shell, 505 lines, 21765 bytes
 - `modules/rtd-ai-chat.mod/rtd-ai-chat` — shell, 435 lines, 18825 bytes
-- `modules/rtd-ai-chat.mod/tools.json` — json, 3 lines, 24 bytes
+- `modules/rtd-ai-chat.mod/tools.json` — json, 11 lines, 723 bytes
 - `modules/rtd-check-sec.mod/README.md` — documentation, 45 lines, 1267 bytes
 - `modules/rtd-check-sec.mod/rtd-check-sec` — shell, 927 lines, 38980 bytes
-- `modules/rtd-check-sec.mod/tools.json` — json, 3 lines, 26 bytes
+- `modules/rtd-check-sec.mod/tools.json` — json, 11 lines, 685 bytes
 - `modules/rtd-vpn-router.mod/LICENSE.md` — documentation, 675 lines, 35142 bytes
 - `modules/rtd-vpn-router.mod/Media_files/Scr1.png` — image, 271556 bytes
 - `modules/rtd-vpn-router.mod/Media_files/header-time.jpg` — image, 132397 bytes
 - `modules/rtd-vpn-router.mod/README.md` — documentation, 69 lines, 4055 bytes
 - `modules/rtd-vpn-router.mod/rtd-start-vpn-router` — shell, 941 lines, 37591 bytes
-- `modules/rtd-vpn-router.mod/tools.json` — json, 3 lines, 33 bytes
+- `modules/rtd-vpn-router.mod/tools.json` — json, 11 lines, 713 bytes
 - `modules/setup-whonix.mod/Media_files/README.md` — documentation, 3 lines, 119 bytes
 - `modules/setup-whonix.mod/Media_files/Screenshot.png` — image, 163443 bytes
 - `modules/setup-whonix.mod/Media_files/header-time.jpg` — image, 132397 bytes
 - `modules/setup-whonix.mod/README.md` — documentation, 83 lines, 4079 bytes
 - `modules/setup-whonix.mod/rtd-setup-whonix.sh` — shell, 268 lines, 12213 bytes
-- `modules/setup-whonix.mod/tools.json` — shell, 3 lines, 32 bytes
+- `modules/setup-whonix.mod/tools.json` — shell, 11 lines, 729 bytes
 - `modules/simple-support-tool.mod/LICENSE.md` — documentation, 166 lines, 7652 bytes
 - `modules/simple-support-tool.mod/Media_files/0-amalgam.png` — image, 199126 bytes
 - `modules/simple-support-tool.mod/Media_files/0-startup.png` — image, 45570 bytes
@@ -2079,7 +2081,7 @@ Format: `path` — kind, lines for text files, bytes. This covers every tracked 
 - `modules/simple-support-tool.mod/rtd-simple-support-tool` — shell, 1515 lines, 73064 bytes
 - `modules/simple-support-tool.mod/rtd_support_security.py` — python, 865 lines, 39836 bytes
 - `modules/simple-support-tool.mod/support_menu.py` — python, 826 lines, 36930 bytes
-- `modules/simple-support-tool.mod/tools.json` — json, 3 lines, 36 bytes
+- `modules/simple-support-tool.mod/tools.json` — json, 11 lines, 748 bytes
 - `modules/system-user-backup.mod/Media_files/README.md` — documentation, 3 lines, 119 bytes
 - `modules/system-user-backup.mod/Media_files/Screenshot-main.png` — image, 102056 bytes
 - `modules/system-user-backup.mod/Media_files/header-time.jpg` — image, 132397 bytes
@@ -2087,7 +2089,7 @@ Format: `path` — kind, lines for text files, bytes. This covers every tracked 
 - `modules/system-user-backup.mod/Media_files/sys0.ico` — image, 199251 bytes
 - `modules/system-user-backup.mod/README.md` — documentation, 145 lines, 5339 bytes
 - `modules/system-user-backup.mod/rtd-oem-backup-linux-config` — shell, 753 lines, 33705 bytes
-- `modules/system-user-backup.mod/tools.json` — json, 13 lines, 247 bytes
+- `modules/system-user-backup.mod/tools.json` — json, 23 lines, 1269 bytes
 - `modules/system-user-backup.mod/user-backup-gtk.py` — python, 547 lines, 23311 bytes
 - `modules/vm-tool.mod/Media_files/README.md` — documentation, 3 lines, 119 bytes
 - `modules/vm-tool.mod/Media_files/Screenshot From 2026-05-22 23-02-54.png` — image, 44563 bytes
@@ -2102,7 +2104,7 @@ Format: `path` — kind, lines for text files, bytes. This covers every tracked 
 - `modules/vm-tool.mod/README.md` — documentation, 85 lines, 3476 bytes
 - `modules/vm-tool.mod/rtd-vm-tool` — shell, 1801 lines, 80382 bytes
 - `modules/vm-tool.mod/rtd-vm-tool-gtk` — shell, 1146 lines, 51421 bytes
-- `modules/vm-tool.mod/tools.json` — json, 14 lines, 231 bytes
+- `modules/vm-tool.mod/tools.json` — json, 23 lines, 1121 bytes
 - `modules/windows.mod/Media_files/Screenshot-Initial-install.png` — image, 106127 bytes
 - `modules/windows.mod/Media_files/Screenshot-tweaks.png` — image, 225307 bytes
 - `modules/windows.mod/README.md` — documentation, 80 lines, 3766 bytes

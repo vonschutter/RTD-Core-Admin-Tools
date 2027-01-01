@@ -286,7 +286,16 @@ def build(root=HERE):
     for title, group in groups.items():
         by_category.setdefault(group["category"], []).append(dict(title=title, **group))
 
-    data = {"version": 1, "defaults": defaults, "capabilities": specs,
+    # Generate the documentation with the catalog so a rebuild cannot erase it.
+    notes = {
+        "purpose": "Let RTD list software and resolve package choices without parsing YAML on the target.",
+        "used_by": "recipe_catalog.py supplies the bundle picker and rtd-software. core/rtd_install.py checks this file before publication.",
+        "how_it_works": "The picker reads groups for its pages and defaults for OEM selections. The capabilities table maps requests to package providers.",
+        "integrity": "The inputs table holds SHA-256 digests of the three sources. The bash field holds the digest of core/_rtd_recipies.info.",
+        "example": "rtd-software plan archive-reader --json",
+        "maintenance": "Generated file. Edit recipes.yaml, packages.yaml or handlers.sh in core/software/. Run python3 core/software/build.py from Core."
+    }
+    data = {"_documentation": notes, "version": 1, "defaults": defaults, "capabilities": specs,
             "groups": [g for category in by_category.values() for g in category],
             "inputs": {name: hashlib.sha256((root / name).read_bytes()).hexdigest() for name in SOURCES},
             "bash": hashlib.sha256(bash.encode()).hexdigest()}

@@ -1,4 +1,13 @@
 {
+  "_documentation": {
+    "purpose": "Provide the Ventoy USB Creator menu entry and its terminal command without writing any media during installation.",
+    "used_by": "RTD-Core-Admin-Tools/core/rtd_install.py reads this during installation, updates and --register.",
+    "registration": "Core links /usr/local/bin/rtd-ventoy-usb to the same-named executable beside this file.",
+    "how_it_works": "Core checks for ventoy-usb-gtk.py and the module icon. The desktop launcher checks GTK 3 Python support and passes --gui to the same command that terminal users run.",
+    "example": "rtd-ventoy-usb --gui",
+    "profiles": "Desktop and VDI add menu entries for graphical commands. Headless registration creates only command links.",
+    "maintenance": "Edit this source descriptor, not the installed links. Keep command names in sync with executable filenames."
+  },
   "rtd-ventoy-usb": {
     "name": "RTD Ventoy USB Creator",
     "args": [

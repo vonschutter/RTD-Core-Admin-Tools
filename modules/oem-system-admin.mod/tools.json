@@ -1,4 +1,12 @@
 {
+  "_documentation": {
+    "purpose": "Publish the Core file, archive, network, media and system maintenance commands without exposing their internal helpers.",
+    "used_by": "RTD-Core-Admin-Tools/core/rtd_install.py reads this during installation, updates and --register.",
+    "registration": "Each command key names an executable beside this file. Core creates a matching link in /usr/local/bin.",
+    "how_it_works": "Each empty object requests a command link only. Desktop adds its own launchers in desktop-tools.json in the same installed directory. Do not duplicate its command names here.",
+    "example": "rtd-7z-all-files-here --help",
+    "maintenance": "Edit this source descriptor, not the installed links. Keep command names in sync with executable filenames."
+  },
   "rtd-7z-all-files-here": {},
   "rtd-7z-encrypt-all-files-here": {},
   "rtd-7z-encrypt-this": {},

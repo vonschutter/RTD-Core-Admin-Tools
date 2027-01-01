@@ -1,3 +1,11 @@
 {
+  "_documentation": {
+    "purpose": "Register the terminal support menu and its offline handbook. Core checks for this command when validating a complete installation.",
+    "used_by": "RTD-Core-Admin-Tools/core/rtd_install.py reads this during installation, updates and --register.",
+    "registration": "Core links /usr/local/bin/rtd-simple-support-tool to the same-named executable beside this file.",
+    "how_it_works": "An empty object means command only: no desktop entry. Run the command separately to use the tool.",
+    "example": "rtd-simple-support-tool --manual",
+    "maintenance": "Edit this source descriptor, not the installed links. Keep command names in sync with executable filenames."
+  },
   "rtd-simple-support-tool": {}
 }

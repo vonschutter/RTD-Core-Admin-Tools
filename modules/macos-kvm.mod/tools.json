@@ -1,4 +1,13 @@
 {
+  "_documentation": {
+    "purpose": "Install both the macOS guest preparation command and its graphical launcher.",
+    "used_by": "RTD-Core-Admin-Tools/core/rtd_install.py reads this during installation, updates and --register.",
+    "registration": "Each command key names an executable beside this file. Core creates a matching link in /usr/local/bin.",
+    "how_it_works": "Only rtd-macos-kvm-gui gets a menu entry. Core checks macos-kvm-gtk.py at registration and gtk3-python at launch. The window builds commands for rtd-macos-kvm.",
+    "example": "rtd-macos-kvm-gui",
+    "profiles": "Desktop and VDI add menu entries for graphical commands. Headless registration creates only command links.",
+    "maintenance": "Edit this source descriptor, not the installed links. Keep command names in sync with executable filenames."
+  },
   "rtd-macos-kvm": {},
   "rtd-macos-kvm-gui": {
     "name": "RTD macOS KVM",

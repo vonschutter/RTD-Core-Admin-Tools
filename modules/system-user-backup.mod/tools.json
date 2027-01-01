@@ -1,4 +1,14 @@
 {
+  "_documentation": {
+    "purpose": "Register RTD User Backup as a command and a menu item. This file does not run or schedule backups.",
+    "used_by": "RTD-Core-Admin-Tools/core/rtd_install.py reads this during installation, updates and --register.",
+    "registration": "Core links /usr/local/bin/rtd-oem-backup-linux-config to the same-named executable beside this file.",
+    "profiles": "Headless installs only the command. Desktop and VDI also create /usr/share/applications/rtd-oem-backup-linux-config.desktop.",
+    "how_it_works": "The menu uses the name and icon fields. Core verifies the SVG and checks that the companion file listed in requires (user-backup-gtk.py) is present.",
+    "launch": "The RTD library checks the gtk3-python capability in needs, then passes --gui from args to the backup command.",
+    "example": "rtd-oem-backup-linux-config --gui",
+    "maintenance": "Edit this descriptor to change the launcher. Choose backup sources, destination and encryption in the backup tool itself."
+  },
   "rtd-oem-backup-linux-config": {
     "name": "RTD User Backup",
     "args": [
