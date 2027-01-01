@@ -1,3 +1,15 @@
+#:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+#::  _Chris-Titus-Post-Windows-Install-App.ps1 // Windows
+#:: Author(s):    Chris Titus
+#:: Version:      23.03.07
+#::
+#:: Purpose:      Open the bundled Windows 10/11 post-install utility.
+#:: Value:        Review application, service and user interface changes in one window.
+#:: Usage:        Use on Windows after reviewing the selected changes and administrative impact.
+#:: Examples:     .\_Chris-Titus-Post-Windows-Install-App.ps1
+#:: Dependencies: Windows PowerShell, WPF and the selected package managers.
+#:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+
 # :: --    --
 # ::                                         Windows Power-shell Script
 # ::
@@ -64,6 +76,7 @@ Function Get-WinUtilCheckBoxes {
 
     if($Group -eq "WPFInstall"){
         $CheckBoxes = get-variable | Where-Object {$psitem.name -like "WPFInstall*" -and $psitem.value.GetType().name -eq "CheckBox"}
+
         Foreach ($CheckBox in $CheckBoxes){
             if($CheckBox.value.ischecked -eq $true){
                 $sync.configs.applications.$($CheckBox.name).winget -split ";" | ForEach-Object {
@@ -75,9 +88,11 @@ Function Get-WinUtilCheckBoxes {
 
             }
         }
+
     }
     if($Group -eq "WPFTweaks"){
         $CheckBoxes = get-variable | Where-Object {$psitem.name -like "WPF*Tweaks*" -and $psitem.value.GetType().name -eq "CheckBox"}
+
         Foreach ($CheckBox in $CheckBoxes){
             if($CheckBox.value.ischecked -eq $true){
                 $Output.Add($Checkbox.Name)
@@ -87,6 +102,7 @@ Function Get-WinUtilCheckBoxes {
                 }
             }
         }
+
     }
 
     Write-Output $($Output | Select-Object -Unique)
@@ -394,6 +410,7 @@ function Set-WinUtilDNS {
                 Set-DnsClientServerAddress -InterfaceIndex $Adapter.ifIndex -ServerAddresses ("$($sync.configs.dns.$DNSProvider.Primary)", "$($sync.configs.dns.$DNSProvider.Secondary)")
             }
         }
+
     }
     Catch{
         Write-Warning "Unable to set DNS Provider due to an unhandled exception"
@@ -620,6 +637,7 @@ function Invoke-WPFButton {
 
 
     }
+
 }
 function Invoke-WPFControlPanel {
         <#
@@ -638,6 +656,7 @@ function Invoke-WPFControlPanel {
         "WPFPanelsystem"  {cmd /c sysdm.cpl}
         "WPFPaneluser"    {cmd /c "control userpasswords2"}
     }
+
 }
 Function Invoke-WPFDarkMode {
         <#
@@ -1083,6 +1102,7 @@ function Invoke-WPFRunspace {
 
     #Add functions
     $functions = Get-ChildItem function:\ | Where-Object {$_.name -like "*winutil*" -or $_.name -like "*WPF*"}
+
     foreach ($function in $functions){
       $functionDefinition = Get-Content function:\$($function.name)
       $functionEntry = New-Object System.Management.Automation.Runspaces.SessionStateFunctionEntry -ArgumentList $($function.name), $functionDefinition
@@ -1431,6 +1451,7 @@ function Invoke-WPFUpdatesdefault {
         Write-Host "Setting $service StartupType to Automatic"
         Get-Service -Name $service -ErrorAction SilentlyContinue | Set-Service -StartupType Automatic
     }
+
     Write-Host "Enabling driver offering through Windows Update..."
     Remove-ItemProperty -Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\Device Metadata" -Name "PreventDeviceMetadataFromNetwork" -ErrorAction SilentlyContinue
     Remove-ItemProperty -Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\DriverSearching" -Name "DontPromptForWindowsUpdate" -ErrorAction SilentlyContinue
@@ -1476,6 +1497,7 @@ function Invoke-WPFUpdatesdisable {
         Write-Host "Setting $service StartupType to Disabled"
         Get-Service -Name $service -ErrorAction SilentlyContinue | Set-Service -StartupType Disabled
     }
+
     Write-Host "================================="
     Write-Host "---  Updates ARE DISABLED     ---"
     Write-Host "================================="
@@ -3851,18 +3873,21 @@ $sync.configs.tweaks = '{
         [string] $additionalData
 
         WingetFailedInstall($Message) : base($Message) {}
+            # Report an unsuccessful Winget package installation.
     }
 
     class ChocoFailedInstall : Exception {
         [string] $additionalData
 
         ChocoFailedInstall($Message) : base($Message) {}
+            # Report an unsuccessful Chocolatey package installation.
     }
 
     class GenericException : Exception {
         [string] $additionalData
 
         GenericException($Message) : base($Message) {}
+            # Show an unexpected installer exception.
     }
 
 #endregion exception classes
@@ -3893,6 +3918,7 @@ catch {
 $xaml.SelectNodes("//*[@Name]") | ForEach-Object { Set-Variable -Name "WPF$($_.Name)" -Value $Form.FindName($_.Name) }
 
 $buttons = get-variable | Where-Object {$psitem.name -like "WPF*" -and $psitem.value -ne $null -and $psitem.value.GetType().name -eq "Button"}
+
 foreach ($button in $buttons){
     $button.value.Add_Click({
         [System.Object]$Sender = $args[0]

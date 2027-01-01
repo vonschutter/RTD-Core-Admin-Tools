@@ -1,3 +1,15 @@
+#:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+#::  test_native_package_policy.py // Linux
+#:: Author(s):    RTD team
+#:: Version:      Repository revision
+#::
+#:: Purpose:      Best-effort package requests and strict dependency enforcement.
+#:: Value:        Catch regressions in native package policy before deployment.
+#:: Usage:        Run from the checkout as a normal user, without sudo.
+#:: Examples:     python3 -B -m unittest discover -s core/tests -p test_native_package_policy.py
+#:: Dependencies: Python 3 unittest and the local RTD checkout; Bash for shell fixtures.
+#:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+
 """Best-effort package requests and strict dependency enforcement."""
 import os
 from pathlib import Path
@@ -10,6 +22,7 @@ from test_oem_themes import library_function
 
 class NativePackagePolicyTests(unittest.TestCase):
     def run_request(self, request):
+        # Run a native package request against the test package manager.
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             source = """
@@ -48,6 +61,7 @@ sudo() {
             return result, record.read_text() if record.exists() else ''
 
     def test_optional_requests_warn_and_continue_after_missing_and_failed_packages(self):
+        # Check optional requests warn and continue after missing and failed packages.
         result, events = self.run_request(
             'software::add_native_package present absent broken good'
         )
@@ -60,6 +74,7 @@ sudo() {
         ])
 
     def test_required_unavailable_package_fails_before_install(self):
+        # Check required unavailable package fails before install.
         result, events = self.run_request('software::check_native_package_dependency absent')
         self.assertNotEqual(result.returncode, 0)
         self.assertNotIn('FINISHED', result.stdout)
@@ -67,6 +82,8 @@ sudo() {
         self.assertEqual(events.splitlines(), ['check:absent'])
 
     def test_dependency_verifies_installed_state_after_best_effort_install(self):
+        # Check dependency verifies installed state after best effort install.
+
         for package, success in (('present', True), ('good', True),
                                  ('broken', False), ('ignored', False)):
             with self.subTest(package=package):
@@ -79,6 +96,8 @@ sudo() {
                     self.assertEqual(events, '')
 
     def test_missing_arguments_are_still_an_error(self):
+        # Check missing arguments are still an error.
+
         for helper in ('software::add_native_package',
                        'software::check_native_package_dependency'):
             with self.subTest(helper=helper):

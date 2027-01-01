@@ -1,4 +1,16 @@
 #!/usr/bin/env python3
+#:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+#::  test_install_media_cleanup.py // Linux
+#:: Author(s):    RTD team
+#:: Version:      Repository revision
+#::
+#:: Purpose:      Regression tests for removing installer and NoCloud media after VM installation.
+#:: Value:        Catch regressions in install media cleanup before deployment.
+#:: Usage:        Run from the checkout as a normal user, without sudo.
+#:: Examples:     python3 -B -m unittest discover -s core/tests -p test_install_media_cleanup.py
+#:: Dependencies: Python 3 unittest and the local RTD checkout; Bash for shell fixtures.
+#:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+
 """Regression tests for removing installer and NoCloud media after VM installation."""
 
 from __future__ import annotations
@@ -17,6 +29,7 @@ LIBRARY = CORE / "_rtd_library"
 class InstallMediaCleanupTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        # Load the media cleanup logic for the fixture.
         cls.library = LIBRARY.read_text()
         cls.cleanup_function = cls.library.split(
             "kvm::clone_template_vm::_remove_install_media_from_config() {", 1
@@ -26,6 +39,7 @@ class InstallMediaCleanupTests(unittest.TestCase):
         )[1].split("kvm::make_vm_now_from_microsoft() {", 1)[0]
 
     def _run_cleanup(self) -> list[str]:
+        # Run cleanup against synthetic guest state.
         function_source = (
             "kvm::clone_template_vm::_remove_install_media_from_config() {"
             + self.cleanup_function
@@ -66,6 +80,7 @@ class InstallMediaCleanupTests(unittest.TestCase):
             return calls.read_text().splitlines()
 
     def test_cleanup_only_removes_persistent_media_definitions(self):
+        # Check cleanup only removes persistent media definitions.
         calls = self._run_cleanup()
         self.assertIn("dumpxml Test_VM --inactive", calls)
         self.assertIn("detach-disk Test_VM sda --config", calls)
@@ -75,6 +90,7 @@ class InstallMediaCleanupTests(unittest.TestCase):
         self.assertFalse(any("--live" in call for call in calls))
 
     def test_modern_ubuntu_paths_remove_media_after_domain_definition(self):
+        # Check modern Ubuntu paths remove media after domain definition.
         self.assertEqual(
             self.ubuntu_builder.count("--wait=-1 --noautoconsole"), 3
         )
@@ -92,6 +108,7 @@ class InstallMediaCleanupTests(unittest.TestCase):
         )
         sections = self.ubuntu_builder.split(cleanup)
         self.assertEqual(len(sections), 4)
+
         for section in sections[:-1]:
             definition_position = section.rfind(definition)
             installer_position = section.rfind("--wait=-1 --noautoconsole")

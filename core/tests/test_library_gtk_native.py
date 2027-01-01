@@ -1,3 +1,15 @@
+#:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+#::  test_library_gtk_native.py // Linux
+#:: Author(s):    RTD team
+#:: Version:      Repository revision
+#::
+#:: Purpose:      Opt-in real GTK4/Zenity integration tests on a private Broadway display.
+#:: Value:        Catch regressions in library GTK native before deployment.
+#:: Usage:        Run from the checkout as a normal user, without sudo.
+#:: Examples:     python3 -B -m unittest discover -s core/tests -p test_library_gtk_native.py
+#:: Dependencies: Python 3 unittest and the local RTD checkout; Bash for shell fixtures.
+#:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+
 """Opt-in real GTK4/Zenity integration tests on a private Broadway display.
 
 Run with RTD_NATIVE_GTK_TESTS=1 where local Unix sockets are permitted. These
@@ -20,6 +32,7 @@ from test_library_loading import CORE, LibraryFixture
                      'Set RTD_NATIVE_GTK_TESTS=1 to run real GTK window tests')
 class NativeGtkHelpTests(LibraryFixture, unittest.TestCase):
     def setUp(self):
+        # Start a private display for the native dialog probe.
         super().setUp()
         tools = {name: shutil.which(name) for name in ('cc', 'gtk4-broadwayd', 'zenity')}
         if not all(tools.values()):
@@ -52,6 +65,7 @@ class NativeGtkHelpTests(LibraryFixture, unittest.TestCase):
             env=self.env, stdout=log, stderr=log,
         )
         self.addCleanup(self.stop_server, server)
+
         for _ in range(100):
             if server.poll() is not None:
                 log.seek(0)
@@ -61,6 +75,7 @@ class NativeGtkHelpTests(LibraryFixture, unittest.TestCase):
             time.sleep(.02)
         else:
             self.fail('Private GTK display did not become ready')
+
         wrapper_dir = self.root / 'native-bin'
         wrapper_dir.mkdir()
         wrapper = wrapper_dir / 'zenity'
@@ -72,6 +87,7 @@ class NativeGtkHelpTests(LibraryFixture, unittest.TestCase):
 
     @staticmethod
     def stop_server(server):
+        # Terminate the private display server.
         if server.poll() is None:
             server.terminate()
             try:
@@ -81,10 +97,12 @@ class NativeGtkHelpTests(LibraryFixture, unittest.TestCase):
                 server.wait(timeout=3)
 
     def read_window(self, path):
+        # Read the widget data captured by the native probe.
         fields = path.read_bytes().decode().split('\0')
         self.assertEqual(fields.pop(), '')
         window = {'columns': {}, 'rows': {}, 'text': []}
         index = 0
+
         while index < len(fields):
             tag = fields[index]
             index += 1
@@ -107,9 +125,11 @@ class NativeGtkHelpTests(LibraryFixture, unittest.TestCase):
                 index += 1
             else:
                 self.fail(f'Unknown native widget record: {tag}')
+
         return window
 
     def exercise_public_gtk_help(self, custom_records=''):
+        # Open the real GTK help dialog on the isolated display.
         result = self.run_shell('''
 source "$LIBRARY" "" || exit $?
 ''' + custom_records + '''
@@ -122,6 +142,7 @@ library::main --devhelp-gtk
         self.assertEqual(result.returncode, 0, result.stderr)
         cells = (self.root / 'expected-cells').read_bytes().decode().split('\0')[:-1]
         expected = [cells[index:index + 3] for index in range(0, len(cells), 3)]
+
         for args_file in self.probe_dir.glob('args.*.bin'):
             args = args_file.read_bytes().decode().split('\0')[:-1]
             if '--list' not in args:
@@ -129,30 +150,37 @@ library::main --devhelp-gtk
             self.assertNotIn('--', args)
             actual_cells = args[10:]
             self.assertEqual(len(actual_cells), len(cells))
+
             for index in range(0, len(cells), 3):
                 self.assertEqual(actual_cells[index:index + 2], cells[index:index + 2])
                 self.assertEqual(actual_cells[index + 2].strip(), cells[index + 2].strip())
+
         windows = [self.read_window(path) for path in self.probe_dir.glob('window-*.bin')]
         pickers = [window for window in windows if window['columns']]
         documents = [window for window in windows if window['text']]
         self.assertEqual(len(pickers), 2, windows)
         self.assertEqual(len(documents), 1, windows)
         self.assertEqual((self.probe_dir / 'picker-count').read_text().strip(), '2')
+
         for picker in pickers:
             self.assertEqual(picker['columns'], {0: 'Number', 1: 'Function', 2: 'Description'})
             self.assertEqual(picker['count'], len(expected), picker.get('model_type'))
             self.assertGreaterEqual(len(picker['rows']), min(2, len(expected)))
+
             for row, columns in picker['rows'].items():
                 self.assertEqual([columns[0], columns[1]], expected[row][:2])
                 self.assertEqual(columns[2].strip(), expected[row][2].strip())
+
         expected_doc = (self.root / 'expected-documentation').read_text().rstrip('\n')
         self.assertTrue(expected_doc)
         self.assertEqual('\n'.join(documents[0]['text']).rstrip('\n'), expected_doc)
 
     def test_full_catalog_columns_selection_documentation_and_return_to_picker(self):
+        # Check full catalog columns selection documentation and return to picker.
         self.exercise_public_gtk_help()
 
     def test_dash_prefixed_and_unicode_cells_keep_their_columns(self):
+        # Check dash prefixed and unicode cells keep their columns.
         self.exercise_public_gtk_help('''
 library::list_loaded_internal_functions() {
     functions_list=(

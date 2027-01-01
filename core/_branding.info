@@ -1,24 +1,16 @@
 #!/bin/bash
-#::                             S Y S T E M    B U I L D     C O M P O N E N T
-#::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
-#:::::::::::::::::::::::::::::::::::::::::::://   Setings File    //::::::::::::::::::::::::::::::::::// Linux //::::::::
+#:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+#::  _branding.info // Linux
+#:: Author(s):    SLS
+#:: Version:      1.0
 #::
-#:: Author:   	SLS
-#:: Version 	1.0
-#::
-#::
-#::	Purpose: To be a shared location for setings in regard to look, feel, and experience.
-#::
-#::
-#::
-#::
-#::
-#::
-#::
-#::
-#::
-#::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
-#::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+#:: Purpose:      Define the labels, colors and artwork used by RTD tools.
+#:: Value:        Keep branding consistent across terminal and graphical sessions.
+#:: Usage:        Source through the library so version and host information are available.
+#:: Examples:     source /opt/rtd/core/_rtd_library ""
+#:: Dependencies: Bash and the RTD library.
+#:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+
 
 
 
@@ -368,6 +360,3 @@ Nerd Font Glyphs
 
 
 ICONS
-
-
-

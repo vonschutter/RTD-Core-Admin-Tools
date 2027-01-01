@@ -1,3 +1,15 @@
+#:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+#::  test_media_resources.py // Linux
+#:: Author(s):    RTD team
+#:: Version:      Repository revision
+#::
+#:: Purpose:      Exercise Ventoy resource cleanup, safe destinations and atomic copying.
+#:: Value:        Catch regressions in media resources before deployment.
+#:: Usage:        Run from the checkout as a normal user, without sudo.
+#:: Examples:     python3 -B -m unittest discover -s core/tests -p test_media_resources.py
+#:: Dependencies: Python 3 unittest and the local RTD checkout; Bash for shell fixtures.
+#:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+
 """Exercise Ventoy resource cleanup, safe destinations and atomic copying.
 
 Run python3 -B -m unittest discover -s core/tests -p test_media_resources.py.
@@ -16,16 +28,20 @@ ROOT = Path(__file__).resolve().parents[2]
 
 class MediaResourceTests(unittest.TestCase):
     def run_shell(self, source, root, **env):
+        # Run the media workflow against synthetic mounts and devices.
         return subprocess.run(['bash', '--noprofile', '--norc', '-c', source], text=True,
                               capture_output=True, timeout=5,
                               env={**os.environ, 'TMPDIR': str(root), 'EVENTS': str(root / 'events'), **env})
 
     def test_ventoy_modes_and_owned_mount_cleanup_on_every_failure(self):
+        # Check Ventoy modes and owned mount cleanup on every failure.
         function = library_function('oem::ventoy::setup_usb')
+
         for mode in ('--recreate', '--update', '--sync-isos'):
             stages = ('', 'mount', 'brand', 'sync', 'unmount')
             stages += ('bios',) if mode != '--sync-isos' else ()
             stages += ('prepare', 'copy') if mode != '--update' else ()
+
             for failed in stages:
                 with self.subTest(mode=mode, failed=failed), tempfile.TemporaryDirectory() as directory:
                     root = Path(directory)
@@ -66,6 +82,7 @@ oem::ventoy::install_legacy_bios_fallback() { step bios; }
                             self.assertTrue(any('--force' in e for e in events if e.startswith('create:')))
 
     def test_linked_ventoy_destinations_refused_before_any_media_writes(self):
+        # Check linked Ventoy destinations refused before any media writes.
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             media = root / "usb"
@@ -85,6 +102,7 @@ oem::ventoy::prepare_folders() { echo write >> "$EVENTS"; }
 """ + library_function("oem::ventoy::setup_usb") + """
 oem::ventoy::setup_usb --device /dev/testdisk --sync-isos
 """
+
             for kind in ("directory", "file"):
                 if kind == "file":
                     (media / "ventoy").unlink()
@@ -96,6 +114,7 @@ oem::ventoy::setup_usb --device /dev/testdisk --sync-isos
                 self.assertFalse((root / "events").exists())
 
     def test_branding_merges_plugins_and_preserves_invalid_configuration(self):
+        # Check branding merges plugins and preserves invalid configuration.
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             path = root / 'ventoy/ventoy.json'
@@ -103,9 +122,11 @@ oem::ventoy::setup_usb --device /dev/testdisk --sync-isos
             path.write_text(json.dumps({'control': [{'CUSTOM': '1'}], 'persistence': ['mine'],
                                         'theme': {'custom': 'keep'}}))
             script = library_function('oem::ventoy::write_control_config') + 'oem::ventoy::write_control_config "$TMPDIR"'
+
             for _ in range(2):
                 result = self.run_shell(script, root)
                 self.assertEqual(result.returncode, 0, result.stderr)
+
             data = json.loads(path.read_text())
             self.assertEqual(data['persistence'], ['mine'])
             self.assertEqual(data['theme']['custom'], 'keep')
@@ -115,12 +136,15 @@ oem::ventoy::setup_usb --device /dev/testdisk --sync-isos
             self.assertEqual(path.read_text(), 'broken config')
 
     def test_ventoy_detection_never_guesses_from_size(self):
+        # Check Ventoy detection never guesses from size.
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
+
             for number in (1, 2):
                 disk = root / f'sdb{number}'
                 disk.mkdir()
                 (disk / 'partition').write_text(str(number))
+
             function = library_function('oem::ventoy::detect_data_partition')
             function = function.replace('/sys/class/block', directory).replace('[[ -b $device ]]', 'true')
             script = """
@@ -137,6 +161,7 @@ lsblk() {
             self.assertEqual(result.stdout, "/dev/sdb1")
 
     def test_borrowed_mount_and_caller_traps_are_preserved(self):
+        # Check borrowed mount and caller traps are preserved.
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             borrowed = root / 'borrowed mount'
@@ -165,6 +190,7 @@ if oem::ventoy::setup_usb --device /dev/testdisk --sync-isos; then exit 99; fi
             self.assertEqual((root / 'events').read_text().splitlines(), ['caller-exit'])
 
     def test_value_parsers_reject_missing_values_and_unknown_options_promptly(self):
+        # Check value parsers reject missing values and unknown options promptly.
         options = {
             'oem::ventoy::setup_usb': ('--device', '--version', '--dest', '--reserve-mib', '--source'),
             'oem::ventoy::create_usb': ('--device', '--ventoy-dir', '--reserve-mib'),
@@ -174,15 +200,20 @@ if oem::ventoy::setup_usb --device /dev/testdisk --sync-isos; then exit 99; fi
         }
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
+
             for helper, flags in options.items():
+
                 for args in ('--unknown', *(arg for flag in flags for arg in (flag, flag + ' --other'))):
                     with self.subTest(helper=helper, args=args):
                         result = self.run_shell('write_error() { :; }\n' + library_function(helper) + f'\n{helper} {args}', root)
                         self.assertEqual(result.returncode, 2, result.stderr)
 
     def test_download_atomic_publication_failure_cleanup_cache_and_backend_fallback(self):
+        # Check download atomic publication failure cleanup cache and backend fallback.
         function = library_function('oem::task::iso::download_url')
+
         for backend in ('curl', 'wget'):
+
             for mode in ('success', 'failure', 'empty', 'cached'):
                 with self.subTest(backend=backend, mode=mode), tempfile.TemporaryDirectory() as directory:
                     root = Path(directory)
@@ -224,6 +255,7 @@ trap 'echo caller-exit >> "$EVENTS"' EXIT
                     self.assertEqual((root / 'events').read_text().splitlines()[-1], 'caller-exit')
 
     def test_raw_entrypoint_forwards_supplied_iso(self):
+        # Check raw entrypoint forwards supplied ISO.
         script = (ROOT / 'modules/oem-system-admin.mod/rtd-make-bootable-usb-drive').read_text()
         tail = script[script.rindex('\nrtd::bootstrap_library '):]
         with tempfile.TemporaryDirectory() as directory:
@@ -236,8 +268,11 @@ create_physical_media_from_iso() { printf '<%s>' "$@"; return 0; }
             self.assertEqual(result.stdout, '<one image.iso>')
 
     def test_copy_helper_preserves_old_file_on_copy_ui_or_flush_failure(self):
+        # Check copy helper preserves old file on copy UI or flush failure.
         helper = library_function('dialog::copy_with_progress')
+
         for backend in ('cp', 'pv', 'gauge'):
+
             for failed in ('', 'copy', 'gauge', 'flush'):
                 if failed == 'gauge' and backend != 'gauge':
                     continue
@@ -270,8 +305,11 @@ sync() { [[ "$FAIL_STAGE" != flush ]] || return 9; }
                         self.assertEqual(dest.stat().st_mode & 0o777, 0o644)
 
     def test_existing_ventoy_copy_failure_returns_and_cleans_owned_mount(self):
+        # Check existing Ventoy copy failure returns and cleans owned mount.
         helper = library_function('util::add_iso_to_ventoy')
+
         for borrowed in (False, True):
+
             for failed in ('', 'copy', 'flush'):
                 with self.subTest(borrowed=borrowed, failed=failed), tempfile.TemporaryDirectory() as directory:
                     root = Path(directory)
@@ -318,8 +356,11 @@ exit "$rc"
                     self.assertTrue(existing.is_dir())
 
     def test_create_usb_recreate_update_confirmation_and_failure_routes(self):
+        # Check create USB recreate update confirmation and failure routes.
         helper = library_function('oem::ventoy::create_usb')
+
         for mode in ('--force --gpt --reserve-mib 08', '--update'):
+
             for failed in ('', 'payload', 'confirmation', 'installer', 'refresh'):
                 with self.subTest(mode=mode, failed=failed), tempfile.TemporaryDirectory() as directory:
                     root = Path(directory)
@@ -353,7 +394,9 @@ dialog() { [[ "$FAIL_STAGE" != confirmation ]]; }
                         self.assertIn('install:-u /dev/testdisk' if mode == '--update' else 'install:-I -g -r 8 /dev/testdisk', events)
 
     def test_copy_catalog_detects_same_size_corruption_and_reports_copy_failures(self):
+        # Check copy catalog detects same size corruption and reports copy failures.
         helper = library_function('oem::ventoy::copy_isos')
+
         for mode in ('identical', 'corrupt', 'failure'):
             with self.subTest(mode=mode), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)

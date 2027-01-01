@@ -5,7 +5,8 @@
 #::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
 #::::::::::::::::::::::::::::::::::::::://  RTD Management Tool   //::::::::::::::::::::::::::::::::::// Linux //::::::::
 #::
-#::  Author(s): RTD team   Version: 2.2
+#::  Author(s): RTD team
+#::  Version: 2.2
 #::  Value: Review sources, destination and encryption before writing an archive.
 #::  Examples: rtd-oem-backup-linux-config --gui; select Documents and Estimate.
 #::  Interactive only; KVM requests elevation. Secrets travel over stdin.
@@ -64,16 +65,20 @@ BACKEND = Path(os.environ.get("RTD_USER_BACKUP_BACKEND", APP_DIR / "rtd-oem-back
 #::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
 
 def human_size(size: int) -> str:
+    """Format the estimated archive size."""
     units = ("B", "KiB", "MiB", "GiB", "TiB")
     value = float(max(0, size))
     idx = 0
+
     while value >= 1024 and idx < len(units) - 1:
         value /= 1024
         idx += 1
+
     return f"{value:.1f} {units[idx]}" if idx else f"{int(value)} {units[idx]}"
 
 
 def run_text(args: List[str]) -> str:
+    """Capture textual output from the backup backend."""
     result = subprocess.run(args, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     return result.stdout
 
@@ -84,6 +89,7 @@ def run_text(args: List[str]) -> str:
 
 class BackupWindow(Gtk.Window):
     def __init__(self) -> None:
+        """Initialize backup selection and process state."""
         GLib.set_prgname("rtd-oem-backup-linux-config")
         super().__init__(title="RTD User Backup")
         self.set_default_size(1120, 760)
@@ -100,13 +106,16 @@ class BackupWindow(Gtk.Window):
 
         self.build_css()
         self.add(self.build_window())
+
         for entry in (self.destination_entry, self.passphrase, self.passphrase_confirm):
             entry.connect("changed", lambda *_: self.update_summary())
+
         self.load_profiles()
         self.update_summary()
         self.show_all()
 
     def build_css(self) -> None:
+        """Load the window styles."""
         provider = Gtk.CssProvider()
         provider.load_from_data(
             b"""
@@ -127,6 +136,7 @@ class BackupWindow(Gtk.Window):
             Gtk.StyleContext.add_provider_for_screen(screen, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
 
     def build_window(self) -> Gtk.Widget:
+        """Assemble the backup window."""
         outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         outer.pack_start(self.header(), False, False, 0)
         body = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=18)
@@ -151,6 +161,7 @@ class BackupWindow(Gtk.Window):
         return outer
 
     def header(self) -> Gtk.Widget:
+        """Build the application heading."""
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         box.get_style_context().add_class("header")
         title = Gtk.Label(label="User Backup   ·   RunTime Data")
@@ -164,12 +175,14 @@ class BackupWindow(Gtk.Window):
         return box
 
     def section_title(self, text: str) -> Gtk.Label:
+        """Create a label for a group of backup options."""
         label = Gtk.Label(label=text)
         label.set_halign(Gtk.Align.START)
         label.get_style_context().add_class("section-title")
         return label
 
     def profile_section(self) -> Gtk.Widget:
+        """Build the source profile picker."""
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         box.pack_start(self.section_title("1   What to back up"), False, False, 0)
         self.profile_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=5)
@@ -180,6 +193,7 @@ class BackupWindow(Gtk.Window):
         return box
 
     def destination_section(self) -> Gtk.Widget:
+        """Collect the archive destination."""
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         box.pack_start(self.section_title("2   Destination"), False, False, 0)
         row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
@@ -193,6 +207,7 @@ class BackupWindow(Gtk.Window):
         return box
 
     def encryption_section(self) -> Gtk.Widget:
+        """Collect encryption preferences separately from command arguments."""
         grid = Gtk.Grid(column_spacing=10, row_spacing=8)
         grid.attach(self.section_title("3   Encryption"), 0, 0, 2, 1)
         self.passphrase = Gtk.Entry()
@@ -213,12 +228,14 @@ class BackupWindow(Gtk.Window):
         return grid
 
     def add_row(self, grid: Gtk.Grid, row: int, label: str, widget: Gtk.Widget) -> None:
+        """Pair an option with its label."""
         text = Gtk.Label(label=label)
         text.set_halign(Gtk.Align.START)
         grid.attach(text, 0, row, 1, 1)
         grid.attach(widget, 1, row, 1, 1)
 
     def summary_section(self) -> Gtk.Widget:
+        """Display the selected sources and size estimate."""
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         box.pack_start(self.section_title("Backup plan"), False, False, 0)
         self.summary = Gtk.Label(label="Select profiles and destination.")
@@ -235,6 +252,7 @@ class BackupWindow(Gtk.Window):
         return box
 
     def output_section(self) -> Gtk.Widget:
+        """Build the scrolling backup log."""
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         self.status = Gtk.Label(label="Ready")
         self.status.set_halign(Gtk.Align.START)
@@ -253,6 +271,7 @@ class BackupWindow(Gtk.Window):
         return box
 
     def actions(self) -> Gtk.Widget:
+        """Connect estimate, backup and cancel controls."""
         box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         self.run_button = Gtk.Button(label="Start Backup")
         self.run_button.get_style_context().add_class("suggested-action")
@@ -265,11 +284,13 @@ class BackupWindow(Gtk.Window):
         return box
 
     def load_profiles(self) -> None:
+        """Read the available profiles from the backend."""
         try:
             output = run_text([str(BACKEND), "--no-gui", "--list-profiles"])
         except Exception as error:
             self.status.set_text(f"Unable to load profiles: {error}")
             return
+
         for line in output.splitlines():
             parts = line.split("\t")
             if len(parts) != 4:
@@ -288,9 +309,11 @@ class BackupWindow(Gtk.Window):
             check.connect("toggled", self.profile_changed)
             self.profile_checks[profile["id"]] = check
             self.profile_box.pack_start(check, False, False, 0)
+
         self.update_summary()
 
     def profile_changed(self, _button):
+        """Refresh the summary when a profile changes."""
         if self.process is None:
             self.progress.set_fraction(0)
             self.progress.set_text("Ready")
@@ -298,9 +321,11 @@ class BackupWindow(Gtk.Window):
         self.update_summary()
 
     def selected_profiles(self) -> List[str]:
+        """Collect the enabled profile identifiers."""
         return [pid for pid, check in self.profile_checks.items() if check.get_active()]
 
     def update_summary(self) -> None:
+        """Reflect the current backup plan in the summary."""
         profiles = self.selected_profiles()
         destination = self.destination_entry.get_text().strip()
         password = self.passphrase.get_text()
@@ -323,6 +348,7 @@ class BackupWindow(Gtk.Window):
         self.summary.set_text("\n".join(summary))
 
     def on_browse_destination(self, _button: Gtk.Button) -> None:
+        """Open a folder chooser for the destination."""
         dialog = Gtk.FileChooserDialog(title="Select Backup Destination", transient_for=self, action=Gtk.FileChooserAction.SELECT_FOLDER)
         dialog.add_buttons(Gtk.STOCK_CANCEL, Gtk.ResponseType.CANCEL, Gtk.STOCK_OPEN, Gtk.ResponseType.OK)
         try:
@@ -333,6 +359,7 @@ class BackupWindow(Gtk.Window):
             dialog.destroy()
 
     def base_backend_args(self) -> List[str]:
+        """Build arguments shared by estimation and backup."""
         profiles = ",".join(self.selected_profiles())
         return [
             str(BACKEND),
@@ -346,12 +373,15 @@ class BackupWindow(Gtk.Window):
         ]
 
     def on_estimate(self, _button):
+        """Request a size estimate without creating an archive."""
         self.start(True)
 
     def on_start_backup(self, _button):
+        """Validate the selection before starting a backup."""
         self.start(False)
 
     def start(self, estimate):
+        """Start a backend operation and monitor its output."""
         if self.process is not None:
             return
         cmd = self.base_backend_args()
@@ -391,10 +421,12 @@ class BackupWindow(Gtk.Window):
         threading.Thread(target=self.reader, args=(secret,), daemon=True).start()
 
     def pulse(self):
+        """Advance the activity indicator during unmeasured work."""
         self.progress.pulse()
         return True
 
     def append_output(self, text: str) -> None:
+        """Append a diagnostic to the backup log."""
         buffer = self.output.get_buffer()
         buffer.insert(buffer.get_end_iter(), text)
         mark = buffer.create_mark(None, buffer.get_end_iter(), False)
@@ -402,6 +434,7 @@ class BackupWindow(Gtk.Window):
         buffer.delete_mark(mark)
 
     def handle_progress(self, line: str) -> bool:
+        """Translate progress markers into interface updates."""
         if not line.startswith("RTD_PROGRESS "):
             return False
         fields = {}
@@ -409,10 +442,12 @@ class BackupWindow(Gtk.Window):
             parts = shlex.split(line)
         except ValueError:
             return False
+
         for part in parts[1:]:
             if "=" in part:
                 key, value = part.split("=", 1)
                 fields[key] = value
+
         try:
             pct = max(0, min(100, int(fields.get("percent", "0"))))
         except ValueError:
@@ -423,6 +458,7 @@ class BackupWindow(Gtk.Window):
         return True
 
     def reader(self, secret):
+        """Read backend output off the GTK thread."""
         process = self.process
         try:
             with process.stdin:
@@ -432,19 +468,23 @@ class BackupWindow(Gtk.Window):
         del secret
         size = None
         with process.stdout:
+
             for line in process.stdout:
                 if self.estimating and line.strip().isdecimal():
                     size = int(line)
                 else:
                     GLib.idle_add(self.on_line, line)
+
         GLib.idle_add(self.on_complete, process.wait(), size)
 
     def on_line(self, line):
+        """Handle one line from the worker."""
         if not self.handle_progress(line.strip()):
             self.append_output(line)
         return False
 
     def on_complete(self, rc, size):
+        """Restore controls and display the result."""
         GLib.source_remove(self.pulse_id)
         if rc == 0 and not self.estimating:
             status = "Backup complete"
@@ -467,6 +507,7 @@ class BackupWindow(Gtk.Window):
         return False
 
     def on_cancel(self, _button):
+        """Request cancellation of the running backup."""
         if self.process and self.process.poll() is None:
             try:
                 os.killpg(self.process.pid, signal.SIGTERM)
@@ -480,12 +521,14 @@ class BackupWindow(Gtk.Window):
             self.status.set_text("Cancelling…")
 
     def on_close(self, *_):
+        """Handle a close request while work is active."""
         if self.process:
             self.status.set_text("Cancel or wait for completion before closing.")
             return True
         return False
 
     def on_destroy(self, *_):
+        """Release the window and end the GTK loop."""
         Gtk.main_quit()
 
 
@@ -494,6 +537,7 @@ class BackupWindow(Gtk.Window):
 #::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
 
 def main() -> int:
+    """Launch the user backup interface."""
     BackupWindow()
     Gtk.main()
     return 0

@@ -1,3 +1,15 @@
+#:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+#::  test_suse_bootstrap.py // Linux
+#:: Author(s):    RTD team
+#:: Version:      Repository revision
+#::
+#:: Purpose:      Exercise AutoYaST and Agama first-boot registration without a network or sudo.
+#:: Value:        Catch regressions in SUSE bootstrap before deployment.
+#:: Usage:        Run from the checkout as a normal user, without sudo.
+#:: Examples:     python3 -B -m unittest discover -s core/tests -p test_suse_bootstrap.py
+#:: Dependencies: Python 3 unittest and the local RTD checkout; Bash for shell fixtures.
+#:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+
 """Exercise AutoYaST and Agama first-boot registration without a network or sudo.
 Run python3 -m unittest discover -s core/tests -p test_suse_bootstrap.py
 with Bash and Python 3; disposable mocks emulate failed downloads and retries.
@@ -15,6 +27,7 @@ from test_oem_themes import library_function
 
 class SuseBootstrapTests(unittest.TestCase):
     def test_installer_stages_bootstrap_for_installed_system_networking(self):
+        # Check installer stages bootstrap for installed system networking.
         with tempfile.TemporaryDirectory() as directory:
             target = Path(directory) / 'autoyast.xml'
             result = subprocess.run(
@@ -52,10 +65,12 @@ class SuseBootstrapTests(unittest.TestCase):
             self.assertIn('xorg-x11-server', packages)
 
     def test_agama_forwards_installer_and_guest_profile(self):
+        # Check agama forwards installer and guest profile.
         # The renderer contains a nested Python heredoc with column-zero
         # braces, so load the actual library instead of slicing one function.
         library = Path(__file__).resolve().parents[1] / "_rtd_library"
         with tempfile.TemporaryDirectory() as directory:
+
             for role, profile in (("server", "headless"), ("workstation", "vdi")):
                 dest = Path(directory) / "agama.json"
                 subprocess.run(["bash", "-c",
@@ -69,6 +84,7 @@ class SuseBootstrapTests(unittest.TestCase):
                 subprocess.run(["bash", "-n"], input=code, text=True, check=True)
 
     def test_server_installs_core_without_desktop_autologin(self):
+        # Check server installs core without desktop autologin.
         with tempfile.TemporaryDirectory() as directory:
             target = Path(directory) / "autoyast.xml"
             source = library_function("template::rtd_guest_install") + library_function("template::suse_bootstrap_stage") + library_function("template::AutoYast_xml")
@@ -82,10 +98,13 @@ class SuseBootstrapTests(unittest.TestCase):
             self.assertIn("RTD_BOOTSTRAP_PROFILE=headless", target.read_text())
 
     def test_offline_staging_then_clone_failure_retry_and_registration(self):
+        # Check offline staging then clone failure retry and registration.
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
+
             for path in ('etc/systemd/system', 'bin'):
                 (root / path).mkdir(parents=True)
+
             env = {**os.environ, 'PATH': f'{root}/bin:{os.environ["PATH"]}',
                    'GIT_RTD_SRC_URL': 'https://example.invalid/RTD.git',
                    'MOCK_ROOT': directory, 'CLONE_FAIL': '1'}
@@ -106,15 +125,19 @@ touch "$MOCK_ROOT/var/lib/rtd/template-autofinalize"
 REGISTER
 ''',
             }
+
             for name, contents in mocks.items():
                 command = root / 'bin' / name
                 command.write_text(contents)
                 command.chmod(0o755)
+
             code = subprocess.check_output(
                 ['bash', '-c', library_function('template::rtd_guest_install') + library_function('template::suse_bootstrap_stage') +
                  '\ntemplate::suse_bootstrap_stage'], env=env, text=True)
+
             for path in ('/usr/local/sbin', '/etc/', '/var/log/rtd', '/var/lib/rtd', '/opt/rtd'):
                 code = code.replace(path, directory + path)
+
             staged = subprocess.run(['bash'], input=code, text=True, env=env)
             self.assertEqual(staged.returncode, 0)
             self.assertFalse((root / 'git.log').exists(), 'staging must work without network')
@@ -135,6 +158,8 @@ REGISTER
                              'registration retry must reuse the successful clone')
 
     def test_reseal_arms_native_unit_and_rejects_missing_prerequisites(self):
+        # Check reseal arms native unit and rejects missing prerequisites.
+
         for packages, unit, user_step in ((0, 'YaST2-Firstboot.service', 'true'),
                                            (1, 'YaST2-Firstboot.service', 'true'),
                                            (0, 'missing', 'true'),
@@ -178,6 +203,7 @@ systemctl() {
                     self.assertIn('DisplayServer=wayland', wayland)
                     self.assertIn('CompositorCommand=kwin_wayland', wayland)
                     self.assertNotIn('[Autologin]', wayland)
+
                     for manager in ('display-manager.service', 'display-manager-legacy.service'):
                         dropin = (Path(directory) / f'systemd/{manager}.d/90-rtd-wayland.conf').read_text()
                         self.assertIn('Conflicts=getty@tty1.service', dropin)

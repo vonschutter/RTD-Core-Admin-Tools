@@ -1,3 +1,15 @@
+#:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+#::  test_user_backup.py // Linux
+#:: Author(s):    RTD team
+#:: Version:      Repository revision
+#::
+#:: Purpose:      Exercise the actual User Backup stream and fail-closed paths in a private home.
+#:: Value:        Catch regressions in user backup before deployment.
+#:: Usage:        Run from the checkout as a normal user, without sudo.
+#:: Examples:     python3 -B -m unittest discover -s core/tests -p test_user_backup.py
+#:: Dependencies: Python 3 unittest and the local RTD checkout; Bash for shell fixtures.
+#:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+
 """Exercise the actual User Backup stream and fail-closed paths in a private home.
 
 Run python3 -B -m unittest discover -s core/tests -p test_user_backup.py.
@@ -15,6 +27,7 @@ BACKEND = Path(__file__).resolve().parents[2] / "modules/system-user-backup.mod/
 
 class UserBackup(unittest.TestCase):
     def setUp(self):
+        # Create disposable backup sources and destinations.
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         home = self.home = Path(temp.name)
@@ -28,17 +41,22 @@ class UserBackup(unittest.TestCase):
         self.env.pop("SUDO_USER", None)
 
     def invoke(self, *args):
+        # Run the backup command with fixture paths.
         return subprocess.run([BACKEND, "--no-gui", "--profiles", "documents", *args],
                               env=self.env, input=b"example-only\n", capture_output=True, timeout=20)
 
     def test_bad_arguments_and_unknown_profiles(self):
+        # Check bad arguments and unknown profiles.
+
         for args in (("--profiles",), ("--backup", "--destination"),
                      ("--estimate", "--profiles", "documents,unknown")):
             self.assertNotEqual(self.invoke(*args).returncode, 0)
+
         self.assertEqual(self.invoke("--estimate").stdout.strip(), b"10")
 
     @unittest.skipUnless(all(shutil.which(x) for x in ("zstd", "gpg", "gpgconf", "tar")), "needs archive tools")
     def test_round_trip_and_failure_cleanup(self):
+        # Check round trip and failure cleanup.
         self.addCleanup(subprocess.run, ["gpgconf", "--kill", "gpg-agent"], env=self.env)
         args = ["--backup", "--passphrase-file", "-", "--destination"]
         self.assertNotEqual(self.invoke(*args, self.home / "Documents").returncode, 0)

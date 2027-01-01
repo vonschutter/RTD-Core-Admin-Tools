@@ -1,3 +1,15 @@
+#:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+#::  test_login_setup.py // Linux
+#:: Author(s):    RTD team
+#:: Version:      Repository revision
+#::
+#:: Purpose:      Test login repairs and per-user terminal greetings in disposable homes.
+#:: Value:        Catch regressions in login setup before deployment.
+#:: Usage:        Run from the checkout as a normal user, without sudo.
+#:: Examples:     python3 -B -m unittest discover -s core/tests -p test_login_setup.py
+#:: Dependencies: Python 3 unittest and the local RTD checkout; Bash for shell fixtures.
+#:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+
 """Test login repairs and per-user terminal greetings in disposable homes.
 
 Run python3 -B -m unittest discover -s core/tests -p test_login_setup.py.
@@ -22,6 +34,7 @@ QUOTES = "/opt/rtd/config/kens_quotes.txt"
 
 class LoginSetupTests(unittest.TestCase):
     def setUp(self):
+        # Prepare an isolated home and login configuration.
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
@@ -35,6 +48,7 @@ class LoginSetupTests(unittest.TestCase):
         self.motd.mkdir(parents=True)
 
     def install(self, family):
+        # Run login setup against the fixture root.
         subprocess.run(["bash", "-c",
             'source "$1"; rtd_login::install_motd "$HOME" "$2" "$3"',
             "fixture", str(HELPER), QUOTES, family],
@@ -45,6 +59,7 @@ class LoginSetupTests(unittest.TestCase):
         return path.read_text().replace(QUOTES, str(self.quotes))
 
     def interactive(self, code):
+        # Start an interactive shell with the test account.
         master, slave = pty.openpty()
         try:
             proc = subprocess.run(["bash", "--norc", "--noprofile", "-ic", code],
@@ -59,6 +74,7 @@ class LoginSetupTests(unittest.TestCase):
             os.close(master)
 
     def terminal_motd(self, action, shell="bash", success=True):
+        # Exercise the terminal greeting with fixture preferences.
         env = dict(self.env, SHELL=f"/bin/{shell}", XDG_CONFIG_HOME=str(self.root / "my config"),
                    ZDOTDIR=str(self.root / "zsh"))
         result = subprocess.run(["bash", "-c", 'source "$1" && rtd_login::terminal_motd "$2"',
@@ -67,6 +83,7 @@ class LoginSetupTests(unittest.TestCase):
 
     @unittest.skipIf(os.geteuid() == 0, "per-user shell settings")
     def test_terminal_greeting_is_interactive_idempotent_and_reversible(self):
+        # Check terminal greeting is interactive idempotent and reversible.
         rc = self.root / ".bashrc"
         original = b'export PS1="custom prompt"'
         rc.write_bytes(original)
@@ -96,6 +113,7 @@ class LoginSetupTests(unittest.TestCase):
 
     @unittest.skipIf(os.geteuid() == 0, "per-user shell settings")
     def test_zsh_greeting_preserves_links_and_hand_edited_sections(self):
+        # Check zsh greeting preserves links and hand edited sections.
         folder = self.root / "zsh"
         folder.mkdir()
         target = self.root / "mine"
@@ -113,6 +131,7 @@ class LoginSetupTests(unittest.TestCase):
         self.assertEqual(rc.read_text(), modified)
 
     def test_fedora_migrates_generated_files_only_and_is_quiet_for_commands(self):
+        # Check Fedora migrates generated files only and is quiet for commands.
         old = self.motd / "55-rtd-wisdom"
         old.write_text('#!/bin/bash\n# Displays a random quote from the specified file.\n\n'
                        f'readonly QuoteFile="{QUOTES}"\n')
@@ -134,6 +153,7 @@ class LoginSetupTests(unittest.TestCase):
         self.assertEqual(self.interactive(body), "")
 
     def test_non_rtd_content_and_symlinks_are_untouched(self):
+        # Check non RTD content and symlinks are untouched.
         user = self.motd / "55-rtd-wisdom"
         user.write_text("Custom greeting")
         link = self.motd / "50-rtd-neofetch"
@@ -143,6 +163,7 @@ class LoginSetupTests(unittest.TestCase):
         self.assertEqual(user.read_text(), "Custom greeting")
 
     def test_debian_runs_quote_generator_without_evaluating_data(self):
+        # Check Debian runs quote generator without evaluating data.
         (self.root / "etc/update-motd.d").mkdir()
         self.quotes.write_text("\n$(echo untrusted)\n\n")
         body = self.install("debian")
@@ -152,12 +173,15 @@ class LoginSetupTests(unittest.TestCase):
         self.assertFalse((self.root / "etc/profile.d/55-rtd-wisdom.sh").exists())
 
     def test_xhost_repair_and_new_installs_are_idempotent(self):
+        # Check xhost repair and new installs are idempotent.
         rc = self.root / ".bashrc"
         old = "echo kept\nxhost local:root >/dev/null\nxhost local:root\n"
         rc.write_text(old)
+
         for _ in range(2):
             subprocess.run(["bash", str(HELPER), "--user"], env=self.env,
                            check=True, capture_output=True)
+
         backups = list(self.root.glob(".bashrc.before-rtd.*"))
         self.assertEqual(len(backups), 1)
         self.assertEqual(backups[0].read_text(), old)
@@ -165,11 +189,14 @@ class LoginSetupTests(unittest.TestCase):
         self.assertEqual(original.count("RTD local X11"), 1)
         self.assertIn("echo kept", original)
         rc.unlink()
+
         for _ in range(2):
             subprocess.run(["bash", "-c", library_function("system::configure_local_xhost")
                             + '\nsystem::configure_local_xhost "$(id -un)"'],
                            env=dict(self.env, _OEM_DIR=str(CORE.parent)), check=True)
+
         self.assertEqual(rc.read_text().count("RTD local X11"), 1)
+
         for display, ssh, expected in (("", "", ""), (":0", "remote", ""),
                                        ("localhost:10.0", "remote", ""), (":1", "", "+SI:localuser:root")):
             proc = subprocess.run(["bash", "-c",

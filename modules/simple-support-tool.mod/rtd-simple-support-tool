@@ -4,9 +4,9 @@
 #::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
 #:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::// Linux //::::::::
 #:: Author(s):   	SLS, KLS, NB.  Buffalo Center, IA & Avarua, Cook Islands
-	RTD_Version=2.4.1
-:	${GIT_Profile:=vonschutter}
 #::
+#::
+#:: Version:      2.4.1
 #::
 #:: Purpose:      Inspect and maintain a local Linux system from a terminal.
 #:: Value:        One menu for read-only reports and confirmed administration.
@@ -17,9 +17,12 @@
 # The optional Python renderer owns terminal views only. Both frontends
 # share this catalog and the security worker shipped with Core.
 
+RTD_Version=2.4.1
+:	${GIT_Profile:=vonschutter}
+
 if (( BASH_VERSINFO[0] < 4 || (BASH_VERSINFO[0] == 4 && BASH_VERSINFO[1] < 4) )); then
-	echo "ERROR: RTD _rtd_library requires Bash 4.4 or newer. Current shell: Bash ${BASH_VERSION}." >&2
-	return 1 2>/dev/null || exit 1
+        echo "ERROR: RTD _rtd_library requires Bash 4.4 or newer. Current shell: Bash ${BASH_VERSION}." >&2
+        return 1 2>/dev/null || exit 1
 fi
 
 #::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
@@ -80,222 +83,260 @@ _LOGFILE="${LOGFILE}"
 # that actually do the work requested.
 
 rtd::bootstrap_library() {
-	# Generated from core/rtd-bootstrap-library.sh by core/sync-module-bootstraps.py.
-	# Arguments: [library basename] [minimum RTD version] [--version VERSION] [--check FUNCTION]...
-	if (( BASH_VERSINFO[0] < 4 || (BASH_VERSINFO[0] == 4 && BASH_VERSINFO[1] < 4) )); then
-		printf 'ERROR: RTD requires Bash 4.4 or newer (current: %s).\n' "$BASH_VERSION" >&2
-		return 1
-	fi
-	local library_name="_rtd_library" minimum_version="" path base script_dir src_url tmp="" rc=0 check source_path
-	local -a checks=() paths=()
-	if [[ $# -gt 0 && "$1" != --* ]]; then library_name="$1"; shift; fi
-	if [[ $# -gt 0 && "$1" != --* ]]; then minimum_version="$1"; shift; fi
-	while (( $# )); do
-		case "$1" in
-			--version|--check)
-				[[ $# -ge 2 && -n "$2" && "$2" != --* ]] || { printf 'Missing value for %s\n' "$1" >&2; return 2; }
-				if [[ "$1" == --version ]]; then minimum_version="$2"; else checks+=("$2"); fi
-				shift 2 ;;
-			*) printf 'Unknown bootstrap option: %s\n' "$1" >&2; return 2 ;;
-		esac
-	done
-	[[ "$library_name" =~ ^[a-zA-Z_][a-zA-Z_0-9.-]*$ ]] || { printf 'Invalid library basename: %s\n' "$library_name" >&2; return 2; }
-	[[ -z "$minimum_version" || "$minimum_version" =~ ^[0-9]+(\.[0-9]+)*$ ]] || return 2
-	for check in "${checks[@]}"; do
-		[[ "$check" =~ ^[a-zA-Z_][a-zA-Z_0-9:.-]*$ ]] || return 2
-	done
-	rtd::bootstrap_library::ok() {
-		if [[ "$library_name" == _rtd_library ]]; then
-			declare -F library::is_ready >/dev/null 2>&1 || return 1
-			library::is_ready "$minimum_version" "${checks[@]}" || return 1
-		else
-			for check in "${checks[@]}"; do declare -F -- "$check" >/dev/null 2>&1 || return 1; done
-		fi
-		return 0
-	}
-	if [[ "$library_name" == _rtd_library ]] && rtd::bootstrap_library::ok; then return 0; fi
+        # Load the first readable library and check its version and required functions.
+        # Generated from core/rtd-bootstrap-library.sh by core/sync-module-bootstraps.py.
+        # Arguments: [library basename] [minimum RTD version] [--version VERSION] [--check FUNCTION]...
+        if (( BASH_VERSINFO[0] < 4 || (BASH_VERSINFO[0] == 4 && BASH_VERSINFO[1] < 4) )); then
+                printf 'ERROR: RTD requires Bash 4.4 or newer (current: %s).\n' "$BASH_VERSION" >&2
+                return 1
+        fi
+        local library_name="_rtd_library" minimum_version="" path base script_dir src_url tmp="" rc=0 check source_path
+        local -a checks=() paths=()
+        if [[ $# -gt 0 && "$1" != --* ]]; then library_name="$1"; shift; fi
+        if [[ $# -gt 0 && "$1" != --* ]]; then minimum_version="$1"; shift; fi
 
-	source_path="${BASH_SOURCE[0]}"
-	if [[ -f "$source_path" ]]; then
-		source_path=$(readlink -f -- "$source_path") || return 1
-		script_dir="${source_path%/*}"
-	else
-		script_dir="$PWD"
-	fi
-	for base in "$script_dir" "${SCRIPT_DIR:-}" "${_script_dir:-}"; do
-		[[ -n "$base" ]] || continue
-		paths+=("$base/$library_name" "$base/../core/$library_name" "$base/../../core/$library_name" "$base/../../../RTD-Core-Admin-Tools/core/$library_name")
-	done
-	paths+=("/opt/${_TLA:-${_tla:-rtd}}/core/$library_name" "/opt/rtd/core/$library_name"
-		"${HOME:-}/GIT/RTD-Core-Admin-Tools/core/$library_name" "${HOME:-}/RTD-Core-Admin-Tools/core/$library_name")
-	for path in "${paths[@]}"; do
-		[[ -f "$path" && -r "$path" ]] || continue
-		bash -n -- "$path" || return "$?"
-		# shellcheck source=/dev/null
-		if source "$path" ""; then :; else return "$?"; fi
-		if rtd::bootstrap_library::ok; then return 0; fi
-		printf 'Loaded %s, but initialization, version or required functions failed.\n' "$path" >&2
-		return 1
-	done
+        while (( $# )); do
 
-	src_url="https://github.com/${_GIT_PROFILE:-${GIT_Profile:-vonschutter}}/RTD-Core-Admin-Tools/raw/main/core/$library_name"
-	tmp=$(mktemp "${TMPDIR:-/tmp}/${library_name}.XXXXXX") || return 1
-	if command -v curl >/dev/null 2>&1; then
-		curl -fsSL "$src_url" -o "$tmp" || rc=$?
-	elif command -v wget >/dev/null 2>&1; then
-		wget -qO "$tmp" "$src_url" || rc=$?
-	else
-		rc=1
-	fi
-	if (( rc == 0 )); then bash -n -- "$tmp" || rc=$?; fi
-	if (( rc == 0 )); then
-		# shellcheck source=/dev/null
-		if source "$tmp" ""; then :; else rc=$?; fi
-	fi
-	rm -f -- "$tmp" || { (( rc != 0 )) || rc=1; }
-	(( rc == 0 )) || return "$rc"
-	if rtd::bootstrap_library::ok; then return 0; fi
-	printf 'Downloaded %s did not initialize or meet the requested capabilities/version.\n' "$library_name" >&2
-	return 1
+                case "$1" in
+                        --version|--check)
+                                [[ $# -ge 2 && -n "$2" && "$2" != --* ]] || { printf 'Missing value for %s\n' "$1" >&2; return 2; }
+                                if [[ "$1" == --version ]]; then minimum_version="$2"; else checks+=("$2"); fi
+                                shift 2 ;;
+                        *) printf 'Unknown bootstrap option: %s\n' "$1" >&2; return 2 ;;
+                esac
+
+        done
+
+        [[ "$library_name" =~ ^[a-zA-Z_][a-zA-Z_0-9.-]*$ ]] || { printf 'Invalid library basename: %s\n' "$library_name" >&2; return 2; }
+        [[ -z "$minimum_version" || "$minimum_version" =~ ^[0-9]+(\.[0-9]+)*$ ]] || return 2
+
+        for check in "${checks[@]}"; do
+                [[ "$check" =~ ^[a-zA-Z_][a-zA-Z_0-9:.-]*$ ]] || return 2
+        done
+
+        rtd::bootstrap_library::ok() {
+                # Check the loaded functions before reusing a library or accepting a download.
+                if [[ "$library_name" == _rtd_library ]]; then
+                        declare -F library::is_ready >/dev/null 2>&1 || return 1
+                        library::is_ready "$minimum_version" "${checks[@]}" || return 1
+                else
+
+                        for check in "${checks[@]}"; do declare -F -- "$check" >/dev/null 2>&1 || return 1; done
+
+                fi
+                return 0
+        }
+        if [[ "$library_name" == _rtd_library ]] && rtd::bootstrap_library::ok; then return 0; fi
+
+        source_path="${BASH_SOURCE[0]}"
+        if [[ -f "$source_path" ]]; then
+                source_path=$(readlink -f -- "$source_path") || return 1
+                script_dir="${source_path%/*}"
+        else
+                script_dir="$PWD"
+        fi
+
+        for base in "$script_dir" "${SCRIPT_DIR:-}" "${_script_dir:-}"; do
+                [[ -n "$base" ]] || continue
+                paths+=("$base/$library_name" "$base/../core/$library_name" "$base/../../core/$library_name" "$base/../../../RTD-Core-Admin-Tools/core/$library_name")
+        done
+
+        paths+=("/opt/${_TLA:-${_tla:-rtd}}/core/$library_name" "/opt/rtd/core/$library_name"
+                "${HOME:-}/GIT/RTD-Core-Admin-Tools/core/$library_name" "${HOME:-}/RTD-Core-Admin-Tools/core/$library_name")
+
+        for path in "${paths[@]}"; do
+                [[ -f "$path" && -r "$path" ]] || continue
+                bash -n -- "$path" || return "$?"
+                # shellcheck source=/dev/null
+                if source "$path" ""; then :; else return "$?"; fi
+                if rtd::bootstrap_library::ok; then return 0; fi
+                printf 'Loaded %s, but initialization, version or required functions failed.\n' "$path" >&2
+                return 1
+        done
+
+        src_url="https://github.com/${_GIT_PROFILE:-${GIT_Profile:-vonschutter}}/RTD-Core-Admin-Tools/raw/main/core/$library_name"
+        tmp=$(mktemp "${TMPDIR:-/tmp}/${library_name}.XXXXXX") || return 1
+        if command -v curl >/dev/null 2>&1; then
+                curl -fsSL "$src_url" -o "$tmp" || rc=$?
+        elif command -v wget >/dev/null 2>&1; then
+                wget -qO "$tmp" "$src_url" || rc=$?
+        else
+                rc=1
+        fi
+        if (( rc == 0 )); then bash -n -- "$tmp" || rc=$?; fi
+        if (( rc == 0 )); then
+                # shellcheck source=/dev/null
+                if source "$tmp" ""; then :; else rc=$?; fi
+        fi
+        rm -f -- "$tmp" || { (( rc != 0 )) || rc=1; }
+        (( rc == 0 )) || return "$rc"
+        if rtd::bootstrap_library::ok; then return 0; fi
+        printf 'Downloaded %s did not initialize or meet the requested capabilities/version.\n' "$library_name" >&2
+        return 1
 }
 
 # Choose the renderer once, before the first prompt. The library's dialog
 # adapters and our own widgets use the same return codes and descriptors.
 rtd_support_widget() {
-    python3 -I "$RTD_SUPPORT_UI" --widget "$@"
+        # Route a widget request to the active terminal renderer.
+        python3 -I "$RTD_SUPPORT_UI" --widget "$@"
 }
 
 # Apply the classic dimensions at the renderer boundary, including widgets
 # from shared workers. Read the controlling terminal even for piped reports.
 rtd_support_dialog() {
-    local -a args=("$@")
-    local height=$HEIGHT width=$WIDTH rows=$LIST_HEIGHT lines columns i rc=0
-    if read -r lines columns < <(stty size 2>/dev/null </dev/tty); then
-        (( lines > 4 && lines - 3 < height )) && height=$((lines - 3))
-        (( columns > 4 && columns - 2 < width )) && width=$((columns - 2))
-    fi
-    (( rows + 8 > height )) && rows=$((height > 8 ? height - 8 : 1))
+        # Display a dialog widget with the support tool settings.
+        local -a args=("$@")
+        local height=$HEIGHT width=$WIDTH rows=$LIST_HEIGHT lines columns i rc=0
+        if read -r lines columns < <(stty size 2>/dev/null </dev/tty); then
+                (( lines > 4 && lines - 3 < height )) && height=$((lines - 3))
+                (( columns > 4 && columns - 2 < width )) && width=$((columns - 2))
+        fi
+        (( rows + 8 > height )) && rows=$((height > 8 ? height - 8 : 1))
 
-    # Dialog expects: widget, prompt (or filename), height, width, [list height].
-    # Stop at the widget so item names and field contents are never rewritten.
-    for ((i=0; i<${#args[@]}; i++)); do
-        case ${args[i]} in
-            --menu|--checklist|--radiolist)
-                args[i+4]=$rows ;;
-            --msgbox|--yesno|--inputbox|--passwordbox|--textbox|--infobox|--gauge|\
-            --form|--mixedform|--fselect|--dselect|--programbox|--progressbox)
-                ;;
-            *) continue ;;
-        esac
-        args[i+2]=$height
-        args[i+3]=$width
-        break
-    done
-    if declare -F dialog::run >/dev/null; then
-        dialog::run dialog "${args[@]}"
-        return
-    fi
-    # --help can open this widget before the library has been loaded.
-    { printf '\033[H\033[2J' >/dev/tty; } 2>/dev/null || :
-    command dialog "${args[@]}" || rc=$?
-    { printf '\033[H\033[2J' >/dev/tty; } 2>/dev/null || :
-    return "$rc"
+        # Dialog expects: widget, prompt (or filename), height, width, [list height].
+        # Stop at the widget so item names and field contents are never rewritten.
+
+        for ((i=0; i<${#args[@]}; i++)); do
+
+                case ${args[i]} in
+                        --menu|--checklist|--radiolist)
+                                args[i+4]=$rows ;;
+                        --msgbox|--yesno|--inputbox|--passwordbox|--textbox|--infobox|--gauge|\
+                                        --form|--mixedform|--fselect|--dselect|--programbox|--progressbox)
+                        ;;
+                        *) continue ;;
+                esac
+
+                args[i+2]=$height
+                args[i+3]=$width
+                break
+        done
+
+        if declare -F dialog::run >/dev/null; then
+                dialog::run dialog "${args[@]}"
+                return
+        fi
+        # --help can open this widget before the library has been loaded.
+        { printf '\033[H\033[2J' >/dev/tty; } 2>/dev/null || :
+        command dialog "${args[@]}" || rc=$?
+        { printf '\033[H\033[2J' >/dev/tty; } 2>/dev/null || :
+        return "$rc"
 }
 
 rtd_support_select_ui() {
-    local script
-    script=$(readlink -f -- "${BASH_SOURCE[0]}") || return 1
-    RTD_SUPPORT_UI="${script%/*}/support_menu.py"
-    export RTD_UI_BACKEND=dialog
-    if [[ $1 != --dialog && -t 0 && -t 1 && ${TERM:-dumb} != dumb && -r $RTD_SUPPORT_UI ]] &&
-       command -v python3 >/dev/null && python3 -I "$RTD_SUPPORT_UI" --probe 2>/dev/null; then
-        RTD_GUI=rtd_support_widget
-        # These overrides are local to the support process. Some shared
-        # helpers call dialog directly or check for an external executable.
-        dialog() { rtd_support_widget "$@"; }
-        dialog::ensure_menu_command() { return 0; }
-        rtd_ui::backend() { printf '%s\n' dialog; }
-        pause::for_input() {
-            [[ $1 == 0 ]] && return 0
-            shift
-            rtd_support_widget --msgbox "${*:-Press Enter to continue.}" 0 0
-        }
-    elif type -P dialog >/dev/null; then
-        RTD_GUI=dialog
-        HEIGHT=$RTD_SUPPORT_HEIGHT
-        WIDTH=$RTD_SUPPORT_WIDTH
-        LIST_HEIGHT=$RTD_SUPPORT_LIST_HEIGHT
-        dialog() { rtd_support_dialog "$@"; }
-    else
-        printf 'Simple Support needs dialog or Python 3 with curses and an interactive terminal.\n' >&2
-        return 1
-    fi
+        # Choose the terminal interface for this session.
+        local script
+        script=$(readlink -f -- "${BASH_SOURCE[0]}") || return 1
+        RTD_SUPPORT_UI="${script%/*}/support_menu.py"
+        export RTD_UI_BACKEND=dialog
+        if [[ $1 != --dialog && -t 0 && -t 1 && ${TERM:-dumb} != dumb && -r $RTD_SUPPORT_UI ]] &&
+                        command -v python3 >/dev/null && python3 -I "$RTD_SUPPORT_UI" --probe 2>/dev/null; then
+                RTD_GUI=rtd_support_widget
+                # These overrides are local to the support process. Some shared
+                # helpers call dialog directly or check for an external executable.
+                dialog() {
+                        # Forward widget arguments and preserve the dialog exit status.
+                        rtd_support_widget "$@";
+                }
+                dialog::ensure_menu_command() {
+                        # Check the dialog command before opening a widget.
+                        return 0;
+                }
+                rtd_ui::backend() {
+                        # Report the selected support UI backend.
+                        printf '%s\n' dialog;
+                }
+                pause::for_input() {
+                        # Wait for acknowledgement before restoring the menu.
+                        [[ $1 == 0 ]] && return 0
+                        shift
+                        rtd_support_widget --msgbox "${*:-Press Enter to continue.}" 0 0
+                }
+        elif type -P dialog >/dev/null; then
+                RTD_GUI=dialog
+                HEIGHT=$RTD_SUPPORT_HEIGHT
+                WIDTH=$RTD_SUPPORT_WIDTH
+                LIST_HEIGHT=$RTD_SUPPORT_LIST_HEIGHT
+                dialog() {
+                        # Forward widget arguments and preserve the dialog exit status.
+                        rtd_support_dialog "$@";
+                }
+        else
+                printf 'Simple Support needs dialog or Python 3 with curses and an interactive terminal.\n' >&2
+                return 1
+        fi
 }
 
 # Render reports through a pipe, not command-line arguments. This also lets
 # large package searches and logs exceed the operating system argument limit.
 rtd_support_report() {
-    local title=$1
-    shift
-    "$@" 2>&1 | $RTD_GUI --programbox "$title" "$HEIGHT" "$WIDTH"
-    return "${PIPESTATUS[0]}"
+        # Show command output as a support report.
+        local title=$1
+        shift
+        "$@" 2>&1 | $RTD_GUI --programbox "$title" "$HEIGHT" "$WIDTH"
+        return "${PIPESTATUS[0]}"
 }
 
 rtd_support_execute() {
-    local rc=0
-    "$@" || rc=$?
-    printf '\nCommand exited with status %s.\n' "$rc"
-    return "$rc"
+        # Run the requested support action.
+        local rc=0
+        "$@" || rc=$?
+        printf '\nCommand exited with status %s.\n' "$rc"
+        return "$rc"
 }
 
 # Keep package-manager questions and PAM prompts on a terminal. The
 # application, not the renderer, decides whether keystrokes are echoed.
 rtd_support_console() {
-    local title=$1 rc=0
-    shift
-    # execvp in the PTY can run programs, not functions in this Bash process.
-    if [[ $RTD_GUI == rtd_support_widget ]] && ! declare -F "$1" >/dev/null; then
-        python3 -I "$RTD_SUPPORT_UI" --console "$title" "$@"
-    else
-        clear
-        rtd_support_execute "$@" || rc=$?
-        read -r -p "Press Enter to continue: "
-        return "$rc"
-    fi
+        # Open a console for the selected task.
+        local title=$1 rc=0
+        shift
+        # execvp in the PTY can run programs, not functions in this Bash process.
+        if [[ $RTD_GUI == rtd_support_widget ]] && ! declare -F "$1" >/dev/null; then
+                python3 -I "$RTD_SUPPORT_UI" --console "$title" "$@"
+        else
+                clear
+                rtd_support_execute "$@" || rc=$?
+                read -r -p "Press Enter to continue: "
+                return "$rc"
+        fi
 }
 
 # The selector calls this presenter with channel names; update-all passes none.
 # shellcheck disable=SC2120
 rtd_support_updates() {
-    local title="Update all software" library=${_RTD_LIBRARY_SOURCE:-}
-    (( $# == 0 )) || title="Update selected software"
-    # Use the same library as the menu. A standalone bootstrap may already
-    # have deleted its temporary download; use the loaded function in that case.
-    if [[ $RTD_GUI == rtd_support_widget && ${library##*/} == _rtd_library && -r $library ]]; then
-        rtd_support_console "$title" bash -c '
+        # Offer system update actions.
+        local title="Update all software" library=${_RTD_LIBRARY_SOURCE:-}
+        (( $# == 0 )) || title="Update selected software"
+        # Use the same library as the menu. A standalone bootstrap may already
+        # have deleted its temporary download; use the loaded function in that case.
+        if [[ $RTD_GUI == rtd_support_widget && ${library##*/} == _rtd_library && -r $library ]]; then
+                rtd_support_console "$title" bash -c '
             _LOGFILE=$2
             source "$1" "" >/dev/null || exit 1
             shift 2
             software::stream_updates "$@"
         ' "$0" "$library" "$_LOGFILE" "$@"
-    else
-        rtd_support_console "$title" software::stream_updates "$@"
-    fi
+        else
+                rtd_support_console "$title" software::stream_updates "$@"
+        fi
 }
 
 rtd_support_follow() {
-    local title=$1 fd pid
-    shift
-    if [[ $RTD_GUI == dialog ]]; then
-        (trap 'exit 0' INT; "$@")
-        return
-    fi
-    exec {fd}< <(exec "$@" 2>&1)
-    pid=$!
-    rtd_support_widget --follow "$title" 0 0 <&"$fd"
-    exec {fd}<&-
-    kill "$pid" 2>/dev/null || :
-    wait "$pid" 2>/dev/null || :
+        # Follow live output in the terminal.
+        local title=$1 fd pid
+        shift
+        if [[ $RTD_GUI == dialog ]]; then
+                (trap 'exit 0' INT; "$@")
+                return
+        fi
+        exec {fd}< <(exec "$@" 2>&1)
+        pid=$!
+        rtd_support_widget --follow "$title" 0 0 <&"$fd"
+        exec {fd}<&-
+        kill "$pid" 2>/dev/null || :
+        wait "$pid" 2>/dev/null || :
 }
 
 #::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
@@ -317,7 +358,8 @@ BRANDING="$BRAND"
 
 
 display_notice() {
-    $RTD_GUI --title "About Simple Support" --msgbox "RTD Simple Support  ·  $RTD_Version
+        # Display an informational notice.
+        $RTD_GUI --title "About Simple Support" --msgbox "RTD Simple Support  ·  $RTD_Version
 
 Manage accounts, services, software and virtual machines locally or over SSH.
 
@@ -329,359 +371,400 @@ Start with --dialog to use the classic Bash interface. If SSH disconnects, recon
 # Dialog has a searchable file viewer but no chapter index. Derive the
 # chapters from the same plain-text headings as the ncurses reader.
 rtd_support_manual() (
-    local script file line choice previous=all page
-    local -a chapters=(all "Full manual")
-    script=$(readlink -f -- "${BASH_SOURCE[0]}") || return 1
-    file="${script%/*}/doc/manual.txt"
-    if [[ ! -s $file || ! -r $file ]]; then
-        file=/opt/rtd/modules/simple-support-tool.mod/doc/manual.txt
-    fi
-    if [[ ! -s $file || ! -r $file ]]; then
-        local message="Manual unavailable. Run rtd-self-update or copy doc/manual.txt next to the Simple Support launcher."
-        if [[ -t 0 && -t 1 && $RTD_GUI != text ]]; then
-            $RTD_GUI --msgbox "$message" 0 0
-        else
-            printf '%s\n' "$message" >&2
+        # Browse the bundled manual by chapter.
+        local script file line choice previous=all page
+        local -a chapters=(all "Full manual")
+        script=$(readlink -f -- "${BASH_SOURCE[0]}") || return 1
+        file="${script%/*}/doc/manual.txt"
+        if [[ ! -s $file || ! -r $file ]]; then
+                file=/opt/rtd/modules/simple-support-tool.mod/doc/manual.txt
         fi
-        return 1
-    fi
-    if [[ ! -t 0 || ! -t 1 ]]; then
-        cat -- "$file"
-        return
-    fi
-    if [[ $RTD_GUI == text ]]; then
-        # A minimal SSH host can read the guide before installing either UI.
-        if type -P less >/dev/null; then less -- "$file"
-        elif type -P more >/dev/null; then more "$file"
-        else cat -- "$file"; fi
-        return
-    fi
-    if [[ $RTD_GUI == rtd_support_widget ]]; then
-        python3 -I "$RTD_SUPPORT_UI" --manual "$file"
-        return
-    fi
-    while IFS= read -r line; do
-        [[ $line == '# '* ]] && chapters+=("$((${#chapters[@]} / 2))" "${line#\# }")
-    done < "$file"
-    page=$(mktemp) || return 1
-    trap 'rm -f -- "$page"' EXIT
-    while choice=$(rtd_admin_select --no-tags --title "User manual" --cancel-button Back \
-            --default-item "$previous" --menu "Choose a chapter or read the full manual." 0 0 8 "${chapters[@]}"); do
-        previous=$choice
-        awk -v chapter="$choice" '/^# / {n++} chapter == "all" || n == chapter' "$file" > "$page" || return 1
-        dialog --title "User manual · / Search · Enter Back" --textbox "$page" 0 0
-    done
+        if [[ ! -s $file || ! -r $file ]]; then
+                local message="Manual unavailable. Run rtd-self-update or copy doc/manual.txt next to the Simple Support launcher."
+                if [[ -t 0 && -t 1 && $RTD_GUI != text ]]; then
+                        $RTD_GUI --msgbox "$message" 0 0
+                else
+                        printf '%s\n' "$message" >&2
+                fi
+                return 1
+        fi
+        if [[ ! -t 0 || ! -t 1 ]]; then
+                cat -- "$file"
+                return
+        fi
+        if [[ $RTD_GUI == text ]]; then
+                # A minimal SSH host can read the guide before installing either UI.
+                if type -P less >/dev/null; then less -- "$file"
+                elif type -P more >/dev/null; then more "$file"
+                else cat -- "$file"; fi
+                return
+        fi
+        if [[ $RTD_GUI == rtd_support_widget ]]; then
+                python3 -I "$RTD_SUPPORT_UI" --manual "$file"
+                return
+        fi
+
+        while IFS= read -r line; do
+                [[ $line == '# '* ]] && chapters+=("$((${#chapters[@]} / 2))" "${line#\# }")
+        done < "$file"
+
+        page=$(mktemp) || return 1
+        trap 'rm -f -- "$page"' EXIT
+
+        while choice=$(rtd_admin_select --no-tags --title "User manual" --cancel-button Back \
+                        --default-item "$previous" --menu "Choose a chapter or read the full manual." 0 0 8 "${chapters[@]}"); do
+                previous=$choice
+                awk -v chapter="$choice" '/^# / {n++} chapter == "all" || n == chapter' "$file" > "$page" || return 1
+                dialog --title "User manual · / Search · Enter Back" --textbox "$page" 0 0
+        done
+
 )
 
 show_notice_on_fist_run() {
-    local marker="$HOME/.config/rtd/rtd-first-run-$RTD_Version"
-    [[ -f $marker ]] && return 0
-    $RTD_GUI --title "Welcome to Simple Support" --msgbox "Your work runs inside a detachable terminal session. If SSH disconnects, reconnect as the same user and run byobu to resume.
+        # Show introductory guidance on the first run.
+        local marker="$HOME/.config/rtd/rtd-first-run-$RTD_Version"
+        [[ -f $marker ]] && return 0
+        $RTD_GUI --title "Welcome to Simple Support" --msgbox "Your work runs inside a detachable terminal session. If SSH disconnects, reconnect as the same user and run byobu to resume.
 
 Review the selected host and action before making changes." 0 0 || return
-    mkdir -p -- "${marker%/*}" && touch -- "$marker"
+        mkdir -p -- "${marker%/*}" && touch -- "$marker"
 }
 
 rtd_setup_choices_cli_workstation () {
-	# Function to display legacy installation options. This will install software that is useful
-	# on a really old system, or a remote system only accessible via SSH. This may be a good
-	# use case if you happen to be in an oppressed geographic location where your only option is
-	# to ssh to a remote server and access email and web that way. Performance in these cases
-	# may be very poor over the internet (as for example with the great firewall of China). In
-	# Such a case it would be useful to have the good old CLI software! :)
-	# List Options to be available for choice in the RTD System Confgurator...
-	local choices choice i
-    local -a options cmd=("$RTD_GUI" --backtitle "$BRANDING" --title "Terminal tools"
-        --separate-output --checklist "Select tools to install." "$HEIGHT" "$WIDTH" "$LIST_HEIGHT")
-	options=(1 "Base RTD OEM Software (basic admin tools usually needed)" on
-		 2 "Alpine email client" off
-		 3 "Vim text editor" on
-		 4 "Finch multi protocol chat" off
-		 5 "Word Grinder word processor" off
-		 6 "Spreadsheet Calculator" off
-		 7 "TPP Presentation Program" off
-		 8 "Midnight Commander file manager (Norton Commander)" on
-		 9 "Cmus Music Player" off
-		 10 "Byobu Terminal Window Manager" off
-		 11 "W3M web Browser" off
-		 12 "LYNX Web Browser (Browse the web directly in the terminal)" off
-		 13 "Mega.nz command line tools (Mega-CMD)" off
-		 14 "Rtorrent torrent download software" off
-		 15 "Install the OpenVPN client software" off
-		 16 "Games: Freesweep mine sweep game" off
-		 17 "Games: Bastet Tetris Game" off
-		)
+        # Function to display legacy installation options. This will install software that is useful
+        # on a really old system, or a remote system only accessible via SSH. This may be a good
+        # use case if you happen to be in an oppressed geographic location where your only option is
+        # to ssh to a remote server and access email and web that way. Performance in these cases
+        # may be very poor over the internet (as for example with the great firewall of China). In
+        # Such a case it would be useful to have the good old CLI software! :)
+        # List Options to be available for choice in the RTD System Confgurator...
+        local choices choice i
+        local -a options cmd=("$RTD_GUI" --backtitle "$BRANDING" --title "Terminal tools"
+                --separate-output --checklist "Select tools to install." "$HEIGHT" "$WIDTH" "$LIST_HEIGHT")
+        options=(1 "Base RTD OEM Software (basic admin tools usually needed)" on
+                2 "Alpine email client" off
+                3 "Vim text editor" on
+                4 "Finch multi protocol chat" off
+                5 "Word Grinder word processor" off
+                6 "Spreadsheet Calculator" off
+                7 "TPP Presentation Program" off
+                8 "Midnight Commander file manager (Norton Commander)" on
+                9 "Cmus Music Player" off
+                10 "Byobu Terminal Window Manager" off
+                11 "W3M web Browser" off
+                12 "LYNX Web Browser (Browse the web directly in the terminal)" off
+                13 "Mega.nz command line tools (Mega-CMD)" off
+                14 "Rtorrent torrent download software" off
+                15 "Install the OpenVPN client software" off
+                16 "Games: Freesweep mine sweep game" off
+                17 "Games: Bastet Tetris Game" off
+        )
 
-		choices=$("${cmd[@]}" "${options[@]}" 2>&1 >/dev/tty) || return 0
-		for choice in $choices
-		do
-			case $choice in
-			1) for i in wine-stable ffmpeg netstat nmcli htop powertop iftop monit nethogs bmon darkstat ss mtr glances nmap iostat multitail ncdu multitail ; do software::check_native_package_dependency "$i" ; done ;;
-			2) software::check_native_package_dependency alpine ;;
-			3) software::check_native_package_dependency vim ;;
-			4) software::check_native_package_dependency finch ;;
-			5) software::check_native_package_dependency wordgrinder ;;
-			6) software::check_native_package_dependency sc ;;
-			7) software::check_native_package_dependency tpp ;;
-			8) software::check_native_package_dependency mc ;;
-			9) software::check_native_package_dependency cmus ;;
-			10) software::check_native_package_dependency byobu ;;
-			11) software::check_native_package_dependency w3m ;;
-			12) software::check_native_package_dependency lynx ;;
-			13) dl https://mega.nz/linux/MEGAsync/xUbuntu_19.04/amd64/ megacmd-*.deb ;;
-			14) software::check_native_package_dependency rtorrent ;;
-			15) software::check_native_package_dependency openvpn ;;
-			16) software::check_native_package_dependency freesweep ;;
-			17) software::check_native_package_dependency bastet ;;
-			esac
-		done
+        choices=$("${cmd[@]}" "${options[@]}" 2>&1 >/dev/tty) || return 0
+
+        for choice in $choices
+                do
+
+                case $choice in
+
+                        1) for i in wine-stable ffmpeg netstat nmcli htop powertop iftop monit nethogs bmon darkstat ss mtr glances nmap iostat multitail ncdu multitail ; do software::check_native_package_dependency "$i" ; done ;;
+
+                        2) software::check_native_package_dependency alpine ;;
+                        3) software::check_native_package_dependency vim ;;
+                        4) software::check_native_package_dependency finch ;;
+                        5) software::check_native_package_dependency wordgrinder ;;
+                        6) software::check_native_package_dependency sc ;;
+                        7) software::check_native_package_dependency tpp ;;
+                        8) software::check_native_package_dependency mc ;;
+                        9) software::check_native_package_dependency cmus ;;
+                        10) software::check_native_package_dependency byobu ;;
+                        11) software::check_native_package_dependency w3m ;;
+                        12) software::check_native_package_dependency lynx ;;
+                        13) dl https://mega.nz/linux/MEGAsync/xUbuntu_19.04/amd64/ megacmd-*.deb ;;
+                        14) software::check_native_package_dependency rtorrent ;;
+                        15) software::check_native_package_dependency openvpn ;;
+                        16) software::check_native_package_dependency freesweep ;;
+                        17) software::check_native_package_dependency bastet ;;
+                esac
+
+        done
+
 }
 
 
 # ISO workers own post-build prompts and workspace cleanup.
 rtd_support_media() {
-    local kind=$1 choice previous=1
-    local -a entries
-    if [[ $kind == server ]]; then
-        entries=(1 "Ubuntu Server" 2 "Ubuntu graphical server" 3 "Debian graphical server"
-                 4 "Debian minimal server" 5 "Minecraft server")
-    else
-        entries=(1 "Ubuntu Desktop" 2 "Debian Desktop" 3 "Debian Cinnamon"
-                 4 "Debian Plasma" 5 "Zorin OS Core" 6 "Windows 11")
-    fi
-    while choice=$(rtd_admin_select --default-item "$previous" --title "Create $kind installation media" \
-        --menu "Choose an operating system" "$HEIGHT" "$WIDTH" 6 "${entries[@]}"); do
-        previous=$choice
-        case "$kind:$choice" in
-            server:1) oem::task::auto_install_iso_ubuntu openssh-server server ;;
-            server:2) oem::task::auto_install_iso_ubuntu xubuntu-core server ;;
-            server:3) oem::task::auto_install_iso_debian --role server --server_role openssh-server --DE lxde-desktop ;;
-            server:4) oem::task::auto_install_iso_debian --role server --server_role openssh-server ;;
-            server:5) oem::task::auto_install_iso_debian --role server --server_role MinecraftServer ;;
-            desktop:1) oem::task::auto_install_iso_ubuntu --distro ubuntu --role workstation --DE ubuntu-desktop --ask YES ;;
-            desktop:2) oem::task::auto_install_iso_debian --distro debian --role workstation --DE gnome-desktop --ask YES ;;
-            desktop:3) oem::task::auto_install_iso_debian --distro debian --role workstation --DE cinnamon-desktop --ask YES ;;
-            desktop:4) oem::task::auto_install_iso_debian --distro debian --role workstation --DE kde-desktop --ask YES ;;
-            desktop:5) oem::task::auto_install_iso_zorin --edition Core --ask YES ;;
-            desktop:6) oem::task::auto_install_iso_windows --winver win11 ;;
-        esac
-    done
+        # Offer installation media operations.
+        local kind=$1 choice previous=1
+        local -a entries
+        if [[ $kind == server ]]; then
+                entries=(1 "Ubuntu Server" 2 "Ubuntu graphical server" 3 "Debian graphical server"
+                        4 "Debian minimal server" 5 "Minecraft server")
+        else
+                entries=(1 "Ubuntu Desktop" 2 "Debian Desktop" 3 "Debian Cinnamon"
+                        4 "Debian Plasma" 5 "Zorin OS Core" 6 "Windows 11")
+        fi
+
+        while choice=$(rtd_admin_select --default-item "$previous" --title "Create $kind installation media" \
+                        --menu "Choose an operating system" "$HEIGHT" "$WIDTH" 6 "${entries[@]}"); do
+                previous=$choice
+
+                case "$kind:$choice" in
+                        server:1) oem::task::auto_install_iso_ubuntu openssh-server server ;;
+                        server:2) oem::task::auto_install_iso_ubuntu xubuntu-core server ;;
+                        server:3) oem::task::auto_install_iso_debian --role server --server_role openssh-server --DE lxde-desktop ;;
+                        server:4) oem::task::auto_install_iso_debian --role server --server_role openssh-server ;;
+                        server:5) oem::task::auto_install_iso_debian --role server --server_role MinecraftServer ;;
+                        desktop:1) oem::task::auto_install_iso_ubuntu --distro ubuntu --role workstation --DE ubuntu-desktop --ask YES ;;
+                        desktop:2) oem::task::auto_install_iso_debian --distro debian --role workstation --DE gnome-desktop --ask YES ;;
+                        desktop:3) oem::task::auto_install_iso_debian --distro debian --role workstation --DE cinnamon-desktop --ask YES ;;
+                        desktop:4) oem::task::auto_install_iso_debian --distro debian --role workstation --DE kde-desktop --ask YES ;;
+                        desktop:5) oem::task::auto_install_iso_zorin --edition Core --ask YES ;;
+                        desktop:6) oem::task::auto_install_iso_windows --winver win11 ;;
+                esac
+
+        done
+
 }
 
 
 rtd::find_vm_tool() {
-	local script_dir candidate command_path
+        # Locate the installed VM management tool.
+        local script_dir candidate command_path
 
-	script_dir="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
+        script_dir="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
 
-	for candidate in \
-		"${RTD_VM_TOOL:-}" \
-		"${script_dir}/../vm-tool.mod/rtd-vm-tool" \
-		"${script_dir}/rtd-vm-tool" \
-		"/opt/${_TLA:-rtd}/modules/vm-tool.mod/rtd-vm-tool" \
-		"/opt/rtd/modules/vm-tool.mod/rtd-vm-tool" \
-		"/opt/${_TLA:-rtd}/modules/rtd-vm-tool" \
-		"${HOME:-}/bin/rtd-vm-tool" \
-		"${HOME:-}/GIT/RTD-Core-Admin-Tools/modules/vm-tool.mod/rtd-vm-tool" \
-		"${HOME:-}/RTD-Core-Admin-Tools/modules/vm-tool.mod/rtd-vm-tool"; do
-		if [[ -n "$candidate" && -r "$candidate" ]]; then
-			printf '%s\n' "$candidate"
-			return 0
-		fi
-	done
+        for candidate in \
+                        "${RTD_VM_TOOL:-}" \
+                        "${script_dir}/../vm-tool.mod/rtd-vm-tool" \
+                        "${script_dir}/rtd-vm-tool" \
+                        "/opt/${_TLA:-rtd}/modules/vm-tool.mod/rtd-vm-tool" \
+                        "/opt/rtd/modules/vm-tool.mod/rtd-vm-tool" \
+                        "/opt/${_TLA:-rtd}/modules/rtd-vm-tool" \
+                        "${HOME:-}/bin/rtd-vm-tool" \
+                        "${HOME:-}/GIT/RTD-Core-Admin-Tools/modules/vm-tool.mod/rtd-vm-tool" \
+                        "${HOME:-}/RTD-Core-Admin-Tools/modules/vm-tool.mod/rtd-vm-tool"; do
+                if [[ -n "$candidate" && -r "$candidate" ]]; then
+                        printf '%s\n' "$candidate"
+                        return 0
+                fi
+        done
 
-	command_path="$(command -v rtd-vm-tool 2>/dev/null || true)"
-	if [[ -n "$command_path" ]]; then
-		printf '%s\n' "$command_path"
-		return 0
-	fi
+        command_path="$(command -v rtd-vm-tool 2>/dev/null || true)"
+        if [[ -n "$command_path" ]]; then
+                printf '%s\n' "$command_path"
+                return 0
+        fi
 
-	return 1
+        return 1
 }
 
 
 show_manage_vm_gui () {
-	local vm_tool exit_status
+        # Open the VM management interface.
+        local vm_tool exit_status
 
-	if ! vm_tool="$(rtd::find_vm_tool)"; then
-		dialog::display_error "The RTD VM Tool could not be found. Install rtd-vm-tool or set RTD_VM_TOOL to its full path."
-		return 1
-	fi
+        if ! vm_tool="$(rtd::find_vm_tool)"; then
+                dialog::display_error "The RTD VM Tool could not be found. Install rtd-vm-tool or set RTD_VM_TOOL to its full path."
+                return 1
+        fi
 
-	clear
-	if [[ -z ${RTD_VM_TOOL:-} ]] && grep -q '^vmtool::show_main_menu()' "$vm_tool"; then
-        # The bundled VM module is sourceable. Isolate its settings and exits
-        # but inherit the active renderer instead of opening a second session.
-        (
-            # shellcheck source=/dev/null
-            source "$vm_tool" || exit 1
-            export RTD_VM_TOOL_UI_MODE=tui
-            vmtool::refresh_backtitle
-            vmtool::show_main_menu
-        )
-    elif [[ -x "$vm_tool" ]]; then
-		"$vm_tool" --tui
-	else
-		bash "$vm_tool" --tui
-	fi
-	exit_status=$?
-	clear
+        clear
+        if [[ -z ${RTD_VM_TOOL:-} ]] && grep -q '^vmtool::show_main_menu()' "$vm_tool"; then
+                # The bundled VM module is sourceable. Isolate its settings and exits
+                # but inherit the active renderer instead of opening a second session.
+                (
+                        # shellcheck source=/dev/null
+                        source "$vm_tool" || exit 1
+                        export RTD_VM_TOOL_UI_MODE=tui
+                        vmtool::refresh_backtitle
+                        vmtool::show_main_menu
+                )
+        elif [[ -x "$vm_tool" ]]; then
+                "$vm_tool" --tui
+        else
+                bash "$vm_tool" --tui
+        fi
+        exit_status=$?
+        clear
 
-	if [[ "$exit_status" -ne 0 ]]; then
-		dialog::display_error "The RTD VM Tool exited with status $exit_status."
-	fi
+        if [[ "$exit_status" -ne 0 ]]; then
+                dialog::display_error "The RTD VM Tool exited with status $exit_status."
+        fi
 
-	return 0
+        return 0
 }
 
 
 rtd_support_summary() {
-    if command -v neofetch >/dev/null; then
-        neofetch --stdout --memory_display barinfo
-    else
-        hostnamectl
-        uptime
-        free -h
-    fi
-    ip -br addr
+        # Collect a short overview of this host.
+        if command -v neofetch >/dev/null; then
+                neofetch --stdout --memory_display barinfo
+        else
+                hostnamectl
+                uptime
+                free -h
+        fi
+        ip -br addr
 }
 
 rtd_support_information() {
-    local choice previous=1 result
-    while choice=$(rtd_admin_select --title "System information" --default-item "$previous" --menu "" \
-        "$HEIGHT" "$WIDTH" "$LIST_HEIGHT" \
-        1 "System summary" 2 "Operating system" 3 "Windows product key in firmware" \
-        4 "Storage utilization" 5 "Home directory usage" 6 "Usage by directory" \
-        7 "Temperatures" 8 "Processor" 9 "PCI devices" 10 "USB devices" \
-        11 "Public IP and location" 12 "Local weather" 13 "File descriptor limits"); do
-        previous=$choice
-        case $choice in
-            1) rtd_support_report "System summary" rtd_support_summary ;;
-            2) rtd_support_report "Operating system" hostnamectl ;;
-            3) rtd_support_report "Windows product key" system::get_Windows_Product_Key ;;
-            4) rtd_support_report "Storage utilization" df -h -x squashfs -x tmpfs ;;
-            5|6)
-                local path=/
-                [[ $choice == 5 ]] && path=/home
-                system::generate_report_disk_space_used_by_directory "$path"
-                dialog::display_result "Disk usage: $path" ;;
-            7)
-                if ! command -v sensors >/dev/null; then
-                    $RTD_GUI --defaultno --yesno "Install lm-sensors to read system temperatures?" 0 0 || continue
-                    software::check_native_package_dependency lm-sensors || continue
-                fi
-                rtd_support_report "Temperatures" sensors ;;
-            8) rtd_support_report "Processor" lscpu ;;
-            9) rtd_support_report "PCI devices" lspci ;;
-            10) rtd_support_report "USB devices" lsusb ;;
-            11) rtd_support_report "Public IP and location" network::whats_my_ipinfo ;;
-            12) rtd_support_report "Local weather" curl -fsSL 'https://wttr.in/?T' ;;
-            13) rtd_support_report "File descriptor limits" system::check_file_limits ;;
-        esac
-    done
+        # Offer system information reports.
+        local choice previous=1 result
+
+        while choice=$(rtd_admin_select --title "System information" --default-item "$previous" --menu "" \
+                                "$HEIGHT" "$WIDTH" "$LIST_HEIGHT" \
+                                1 "System summary" 2 "Operating system" 3 "Windows product key in firmware" \
+                                4 "Storage utilization" 5 "Home directory usage" 6 "Usage by directory" \
+                                7 "Temperatures" 8 "Processor" 9 "PCI devices" 10 "USB devices" \
+                        11 "Public IP and location" 12 "Local weather" 13 "File descriptor limits"); do
+                previous=$choice
+
+                case $choice in
+                        1) rtd_support_report "System summary" rtd_support_summary ;;
+                        2) rtd_support_report "Operating system" hostnamectl ;;
+                        3) rtd_support_report "Windows product key" system::get_Windows_Product_Key ;;
+                        4) rtd_support_report "Storage utilization" df -h -x squashfs -x tmpfs ;;
+                        5|6)
+                                local path=/
+                                [[ $choice == 5 ]] && path=/home
+                                system::generate_report_disk_space_used_by_directory "$path"
+                                dialog::display_result "Disk usage: $path" ;;
+                        7)
+                                if ! command -v sensors >/dev/null; then
+                                        $RTD_GUI --defaultno --yesno "Install lm-sensors to read system temperatures?" 0 0 || continue
+                                        software::check_native_package_dependency lm-sensors || continue
+                                fi
+                                rtd_support_report "Temperatures" sensors ;;
+                        8) rtd_support_report "Processor" lscpu ;;
+                        9) rtd_support_report "PCI devices" lspci ;;
+                        10) rtd_support_report "USB devices" lsusb ;;
+                        11) rtd_support_report "Public IP and location" network::whats_my_ipinfo ;;
+                        12) rtd_support_report "Local weather" curl -fsSL 'https://wttr.in/?T' ;;
+                        13) rtd_support_report "File descriptor limits" system::check_file_limits ;;
+                esac
+
+        done
+
 }
 
 rtd_support_monitor() {
-    local choice previous=1 tool
-    local -a monitors=("" bashtop nethogs glances bmon)
-    while choice=$(rtd_admin_select --title "Performance and logs" --default-item "$previous" --menu "" \
-        "$HEIGHT" "$WIDTH" 6 1 "Activity and load · bashtop" 2 "Network by application · nethogs" \
-        3 "Resources · glances" 4 "Network traffic · bmon" 5 "Follow kernel messages" 6 "Follow system log"); do
-        previous=$choice
-        case $choice in
-            1|2|3|4)
-                tool=${monitors[choice]}
-                if ! command -v "$tool" >/dev/null; then
-                    $RTD_GUI --defaultno --yesno "Install $tool to open this monitor?" 0 0 || continue
-                    software::check_native_package_dependency "$tool" || continue
-                fi
-                "$tool" ;;
-            5) rtd_support_follow "Kernel messages" dmesg --human --follow ;;
-            6)
-                if [[ -e /var/log/syslog ]]; then
-                    rtd_support_follow "System log" tail -f /var/log/syslog
-                elif [[ -e /var/log/messages ]]; then
-                    rtd_support_follow "System log" tail -f /var/log/messages
-                else
-                    rtd_support_follow "System journal" journalctl --no-pager -f
-                fi ;;
-        esac
-    done
+        # Select a live system monitor.
+        local choice previous=1 tool
+        local -a monitors=("" bashtop nethogs glances bmon)
+
+        while choice=$(rtd_admin_select --title "Performance and logs" --default-item "$previous" --menu "" \
+                                "$HEIGHT" "$WIDTH" 6 1 "Activity and load · bashtop" 2 "Network by application · nethogs" \
+                        3 "Resources · glances" 4 "Network traffic · bmon" 5 "Follow kernel messages" 6 "Follow system log"); do
+                previous=$choice
+
+                case $choice in
+                        1|2|3|4)
+                                tool=${monitors[choice]}
+                                if ! command -v "$tool" >/dev/null; then
+                                        $RTD_GUI --defaultno --yesno "Install $tool to open this monitor?" 0 0 || continue
+                                        software::check_native_package_dependency "$tool" || continue
+                                fi
+                                "$tool" ;;
+                        5) rtd_support_follow "Kernel messages" dmesg --human --follow ;;
+                        6)
+                                if [[ -e /var/log/syslog ]]; then
+                                        rtd_support_follow "System log" tail -f /var/log/syslog
+                                elif [[ -e /var/log/messages ]]; then
+                                        rtd_support_follow "System log" tail -f /var/log/messages
+                                else
+                                        rtd_support_follow "System journal" journalctl --no-pager -f
+                                fi ;;
+                esac
+
+        done
+
 }
 
 rtd_support_ppa() {
-    local dist_info result
-    dist_info=$(hostnamectl)
-    if [[ $dist_info != *buntu* && $dist_info != *Pop!_OS* ]]; then
-        result="Personal Package Archives are supported on Ubuntu-based systems only."
-        dialog::display_result "Functionality Not Supported"
-    elif [[ $1 == cleanup ]]; then
-        $RTD_GUI --defaultno --yesno "Remove unused package repositories?" 0 0 || return
-        software::rtd_ppa_checker --delete | $RTD_GUI --programbox "Personal Package Archive Check:" "$HEIGHT" "$WIDTH"
-    else
-        # dialog::display_result reads the caller’s local result.
-        # shellcheck disable=SC2034
-        result=$(software::rtd_ppa_checker)
-        dialog::display_result "Packages Installed from Personal Package Archives"
-    fi
+        # Offer Ubuntu repository maintenance.
+        local dist_info result
+        dist_info=$(hostnamectl)
+        if [[ $dist_info != *buntu* && $dist_info != *Pop!_OS* ]]; then
+                result="Personal Package Archives are supported on Ubuntu-based systems only."
+                dialog::display_result "Functionality Not Supported"
+        elif [[ $1 == cleanup ]]; then
+                $RTD_GUI --defaultno --yesno "Remove unused package repositories?" 0 0 || return
+                software::rtd_ppa_checker --delete | $RTD_GUI --programbox "Personal Package Archive Check:" "$HEIGHT" "$WIDTH"
+        else
+                # dialog::display_result reads the caller’s local result.
+                # shellcheck disable=SC2034
+                result=$(software::rtd_ppa_checker)
+                dialog::display_result "Packages Installed from Personal Package Archives"
+        fi
 }
 
 
 # Validate names before passing them to a worker as a single argument.
 rtd_admin_prompt() {
-    local value
-    value=$(rtd_admin_select --inputbox "$1" 0 0) || return 1
-    [[ -n "$value" && "$value" != -* && "$value" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.@:+-]*$ ]] || {
-        dialog::display_error "Invalid or empty name."; return 1;
-    }
-    REPLY=$value
+        # Request input for an administrative operation.
+        local value
+        value=$(rtd_admin_select --inputbox "$1" 0 0) || return 1
+        [[ -n "$value" && "$value" != -* && "$value" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.@:+-]*$ ]] || {
+                dialog::display_error "Invalid or empty name."; return 1;
+        }
+        REPLY=$value
 }
 
 rtd_admin_run() {
-    local description=$1; shift
-    $RTD_GUI --backtitle "$BRANDING" --defaultno --yesno "$description?" 0 0 || return 0
-    case $1 in
-        passwd|apt-get|zypper) rtd_support_console "$description" "$@" ;;
-        *) rtd_support_report "$description" rtd_support_execute "$@" ;;
-    esac
+        # Run the selected administrative command.
+        local description=$1; shift
+        $RTD_GUI --backtitle "$BRANDING" --defaultno --yesno "$description?" 0 0 || return 0
+
+        case $1 in
+                passwd|apt-get|zypper) rtd_support_console "$description" "$@" ;;
+                *) rtd_support_report "$description" rtd_support_execute "$@" ;;
+        esac
+
 }
 
 # Keep the widget on the terminal and capture only its selected tag.
 rtd_admin_select() {
-    $RTD_GUI --output-fd 3 --backtitle "$BRANDING" "$@" 3>&1 1>&2
+        # Ask the user to select an administrative target.
+        $RTD_GUI --output-fd 3 --backtitle "$BRANDING" "$@" 3>&1 1>&2
 }
 
 # One tab-separated name and summary per row. Never display password fields.
 rtd_admin_rows() {
-    local installed loaded
-    case $1 in
-        users) awk -F: 'NF >= 7 {print $1 "\tUID " $3 "   " $7}' /etc/passwd ;;
-        groups) awk -F: 'NF >= 4 {print $1 "\tGID " $3}' /etc/group ;;
-        services)
-            # Include stopped unit files as well as running instances and transient units.
-            loaded=$(LC_ALL=C systemctl --no-pager --no-legend --plain --full list-units --all --type=service) || return 1
-            installed=$(LC_ALL=C systemctl --no-pager --no-legend --full list-unit-files --type=service) || return 1
-            awk '
+        # Build the rows for the administration browser.
+        local installed loaded
+
+        case $1 in
+                users) awk -F: 'NF >= 7 {print $1 "\tUID " $3 "   " $7}' /etc/passwd ;;
+                groups) awk -F: 'NF >= 4 {print $1 "\tGID " $3}' /etc/group ;;
+                services)
+                        # Include stopped unit files as well as running instances and transient units.
+                        loaded=$(LC_ALL=C systemctl --no-pager --no-legend --plain --full list-units --all --type=service) || return 1
+                        installed=$(LC_ALL=C systemctl --no-pager --no-legend --full list-unit-files --type=service) || return 1
+                        awk '
                 $1 !~ /[.]service$/ {next}
                 FILENAME == ARGV[1] {if ($2 != "not-found") state[$1]=$3; next}
                 {boot[$1]=$2; if (!($1 in state)) state[$1]="unloaded"}
                 END {for (unit in state) print unit "\t" state[unit] "  " boot[unit]}
             ' <(printf '%s\n' "$loaded") <(printf '%s\n' "$installed")
-            ;;
-    esac
+                ;;
+        esac
+
 }
 
 rtd_admin_details() {
-    local kind=$1 name=$2 report
-    report=$(mktemp) || return 1
-    case $kind in
-        users)
-            awk -F: -v user="$name" '$1 == user {
+        # Show details for the selected item.
+        local kind=$1 name=$2 report
+        report=$(mktemp) || return 1
+
+        case $kind in
+                users)
+                        awk -F: -v user="$name" '$1 == user {
                 printf "User: %s\nUID: %s\nPrimary GID: %s\nName: %s\nHome: %s\nShell: %s\n", $1,$3,$4,$5,$6,$7
             }' /etc/passwd > "$report"
-            id -- "$name" >> "$report" 2>&1 ;;
-        groups)
-            awk -F: -v group="$name" 'FILENAME == "/etc/group" {
+                        id -- "$name" >> "$report" 2>&1 ;;
+                groups)
+                        awk -F: -v group="$name" 'FILENAME == "/etc/group" {
                 if ($1 == group) {
                     gid=$3; print "Group: " $1 "   GID: " gid "\n\nExplicit members:"
                     n=split($4, members, ","); for (i=1; i<=n; i++) print members[i]
@@ -689,650 +772,744 @@ rtd_admin_details() {
                 }
                 next
             } gid != "" && $4 == gid {print $1}' /etc/group /etc/passwd > "$report" ;;
-        services)
-            # Nonzero status is normal for inactive services.
-            systemctl --no-pager --full status -- "$name" > "$report" 2>&1 || : ;;
-    esac
-    $RTD_GUI --title "$name" --textbox "$report" 0 0
-    rm -f -- "$report"
+                services)
+                        # Nonzero status is normal for inactive services.
+                        systemctl --no-pager --full status -- "$name" > "$report" 2>&1 || : ;;
+        esac
+
+        $RTD_GUI --title "$name" --textbox "$report" 0 0
+        rm -f -- "$report"
 }
 
 rtd_admin_actions() {
-    local kind=$1 name=$2 action
-    local -a actions
-    case $kind in
-        users) actions=(details "Account details" password "Change password" delete "Delete user (keep home)") ;;
-        groups) actions=(details "Group members" delete "Delete group") ;;
-        services) actions=(details "Service status" start "Start" stop "Stop" restart "Restart"
-                           enable "Enable at boot" disable "Disable at boot") ;;
-    esac
-    action=$(rtd_admin_select --cancel-button Back --menu "$name" 0 0 "$((${#actions[@]} / 2))" "${actions[@]}") || return 0
-    case "$kind:$action" in
-        *:details) rtd_admin_details "$kind" "$name" ;;
-        users:password) rtd_admin_run "Change password for $name" passwd -- "$name" ;;
-        users:delete) rtd_admin_run "Delete local user $name and keep its home directory" userdel -- "$name" ;;
-        groups:delete) rtd_admin_run "Delete local group $name" groupdel -- "$name" ;;
-        services:start) rtd_admin_run "Start $name" systemctl start -- "$name" ;;
-        services:stop|services:restart)
-            rtd_admin_run "${action^} $name (this may disconnect remote sessions)" systemctl "$action" -- "$name" ;;
-        services:enable|services:disable)
-            rtd_admin_run "${action^} $name at boot" systemctl "$action" -- "$name" ;;
-    esac
+        # List operations applicable to this selection.
+        local kind=$1 name=$2 action
+        local -a actions
+
+        case $kind in
+                users) actions=(details "Account details" password "Change password" delete "Delete user (keep home)") ;;
+                groups) actions=(details "Group members" delete "Delete group") ;;
+                services) actions=(details "Service status" start "Start" stop "Stop" restart "Restart"
+                                enable "Enable at boot" disable "Disable at boot") ;;
+        esac
+
+        action=$(rtd_admin_select --cancel-button Back --menu "$name" 0 0 "$((${#actions[@]} / 2))" "${actions[@]}") || return 0
+
+        case "$kind:$action" in
+                *:details) rtd_admin_details "$kind" "$name" ;;
+                users:password) rtd_admin_run "Change password for $name" passwd -- "$name" ;;
+                users:delete) rtd_admin_run "Delete local user $name and keep its home directory" userdel -- "$name" ;;
+                groups:delete) rtd_admin_run "Delete local group $name" groupdel -- "$name" ;;
+                services:start) rtd_admin_run "Start $name" systemctl start -- "$name" ;;
+                services:stop|services:restart)
+                        rtd_admin_run "${action^} $name (this may disconnect remote sessions)" systemctl "$action" -- "$name" ;;
+                services:enable|services:disable)
+                        rtd_admin_run "${action^} $name at boot" systemctl "$action" -- "$name" ;;
+        esac
+
 }
 
 rtd_admin_browse() {
-    local kind=$1 title=$2 rows name summary choice filter="" previous=/filter query
-    local height width limit label count row list_height refresh=yes
-    local -a items
-    while true; do
-        if [[ $refresh == yes ]]; then
-            if ! rows=$(rtd_admin_rows "$kind"); then
-                dialog::display_error "Could not read $title. Check access and system availability."
-                return 1
-            fi
-            refresh=no
-        fi
-        read -r height width < <(stty size 2>/dev/null) || { height=24; width=80; }
-        (( height > 4 && width > 4 )) || { height=24; width=80; }
-        height=$((height - 3))
-        list_height=$((height > 10 ? height - 8 : 1))
-        width=$((width > 122 ? 120 : width - 2))
-        [[ $RTD_GUI == dialog ]] && (( width > WIDTH )) && width=$WIDTH
-        limit=$((width - 37))
-        (( limit >= 12 )) || limit=12
-        items=(/filter "Filter by name: ${filter:-all}")
-        [[ $kind == services ]] && items+=(/manual "Enter a service name or instance")
-        count=0
-        while IFS=$'\t' read -r name summary; do
-            [[ -n $name && $name != -* && $name != */* && ${name,,} == *"${filter,,}"* ]] || continue
-            label=$name
-            if (( ${#name} > limit )); then label="${name:0:limit-3}..."; fi
-            # The hidden tag always carries the complete name, never the clipped label.
-            printf -v row '%-*s  %s' "$limit" "$label" "$summary"
-            items+=("$name" "$row")
-            [[ -n $previous ]] || previous=$name
-            count=$((count + 1))
-        done < <(LC_ALL=C sort -f <<< "$rows")
-        choice=$(rtd_admin_select --no-tags --scrollbar --default-item "${previous:-/filter}" \
-            --title "$title ($count)" --cancel-button Back \
-            --menu "PgUp/PgDn: scroll   Enter: select" "$height" "$width" "$list_height" "${items[@]}") || return 0
-        case $choice in
-            /filter)
-                query=$(rtd_admin_select --inputbox "Name contains (empty shows all):" 0 0 "$filter") || continue
-                filter=$query
-                previous="" ;;
-            /manual)
-                rtd_admin_prompt "Systemd service unit name:" || continue
-                rtd_admin_actions services "$REPLY"
-                refresh=yes ;;
-            *)
-                previous=$choice
-                rtd_admin_actions "$kind" "$choice"
-                refresh=yes ;;
-        esac
-    done
+        # Browse available packages or services.
+        local kind=$1 title=$2 rows name summary choice filter="" previous=/filter query
+        local height width limit label count row list_height refresh=yes
+        local -a items
+
+        while true; do
+                if [[ $refresh == yes ]]; then
+                        if ! rows=$(rtd_admin_rows "$kind"); then
+                                dialog::display_error "Could not read $title. Check access and system availability."
+                                return 1
+                        fi
+                        refresh=no
+                fi
+                read -r height width < <(stty size 2>/dev/null) || { height=24; width=80; }
+                (( height > 4 && width > 4 )) || { height=24; width=80; }
+                height=$((height - 3))
+                list_height=$((height > 10 ? height - 8 : 1))
+                width=$((width > 122 ? 120 : width - 2))
+                [[ $RTD_GUI == dialog ]] && (( width > WIDTH )) && width=$WIDTH
+                limit=$((width - 37))
+                (( limit >= 12 )) || limit=12
+                items=(/filter "Filter by name: ${filter:-all}")
+                [[ $kind == services ]] && items+=(/manual "Enter a service name or instance")
+                count=0
+
+                while IFS=$'\t' read -r name summary; do
+                        [[ -n $name && $name != -* && $name != */* && ${name,,} == *"${filter,,}"* ]] || continue
+                        label=$name
+                        if (( ${#name} > limit )); then label="${name:0:limit-3}..."; fi
+                        # The hidden tag always carries the complete name, never the clipped label.
+                        printf -v row '%-*s  %s' "$limit" "$label" "$summary"
+                        items+=("$name" "$row")
+                        [[ -n $previous ]] || previous=$name
+                        count=$((count + 1))
+                done < <(LC_ALL=C sort -f <<< "$rows")
+
+                choice=$(rtd_admin_select --no-tags --scrollbar --default-item "${previous:-/filter}" \
+                                --title "$title ($count)" --cancel-button Back \
+                        --menu "PgUp/PgDn: scroll   Enter: select" "$height" "$width" "$list_height" "${items[@]}") || return 0
+
+                case $choice in
+                        /filter)
+                                query=$(rtd_admin_select --inputbox "Name contains (empty shows all):" 0 0 "$filter") || continue
+                                filter=$query
+                                previous="" ;;
+                        /manual)
+                                rtd_admin_prompt "Systemd service unit name:" || continue
+                                rtd_admin_actions services "$REPLY"
+                                refresh=yes ;;
+                        *)
+                                previous=$choice
+                                rtd_admin_actions "$kind" "$choice"
+                                refresh=yes ;;
+                esac
+
+        done
+
 }
 
 rtd_admin_services() {
-    command -v systemctl >/dev/null 2>&1 || { dialog::display_error "systemctl is unavailable."; return 1; }
-    rtd_admin_browse services "System services"
+        # Select and manage a system service.
+        command -v systemctl >/dev/null 2>&1 || { dialog::display_error "systemctl is unavailable."; return 1; }
+        rtd_admin_browse services "System services"
 }
 
 rtd_admin_packages() {
-    local choice name manager
-    if command -v zypper >/dev/null 2>&1; then manager=zypper
-    elif command -v apt-cache >/dev/null 2>&1 && command -v apt-get >/dev/null 2>&1; then manager=apt
-    else dialog::display_error "Package administration currently supports Zypper and APT."; return; fi
-    while choice=$(rtd_admin_select --title "Native packages ($manager)" --menu "" 15 75 4 \
-        1 "Search packages" 2 "Package information" 3 "Install package" 4 "Remove package"); do
-        rtd_admin_prompt "Package name or search term:" || continue; name=$REPLY
-        case $choice in
-            1) if [[ $manager == zypper ]]; then rtd_support_report "Search: $name" zypper search "$name"
-               else rtd_support_report "Search: $name" apt-cache search -- "$name"; fi ;;
-            2) if [[ $manager == zypper ]]; then rtd_support_report "Package: $name" zypper info "$name"
-               else rtd_support_report "Package: $name" apt-cache show -- "$name"; fi ;;
-            3) if [[ $manager == zypper ]]; then rtd_admin_run "Install $name using Zypper" zypper install -- "$name"; else rtd_admin_run "Install $name using APT" apt-get install -- "$name"; fi ;;
-            4) if [[ $manager == zypper ]]; then rtd_admin_run "Remove $name using Zypper" zypper remove -- "$name"; else rtd_admin_run "Remove $name using APT" apt-get remove -- "$name"; fi ;;
-        esac
-    done
+        # Select and manage a software package.
+        local choice name manager
+        if command -v zypper >/dev/null 2>&1; then manager=zypper
+        elif command -v apt-cache >/dev/null 2>&1 && command -v apt-get >/dev/null 2>&1; then manager=apt
+        else dialog::display_error "Package administration currently supports Zypper and APT."; return; fi
+
+        while choice=$(rtd_admin_select --title "Native packages ($manager)" --menu "" 15 75 4 \
+                        1 "Search packages" 2 "Package information" 3 "Install package" 4 "Remove package"); do
+                rtd_admin_prompt "Package name or search term:" || continue; name=$REPLY
+
+                case $choice in
+                        1) if [[ $manager == zypper ]]; then rtd_support_report "Search: $name" zypper search "$name"
+                                else rtd_support_report "Search: $name" apt-cache search -- "$name"; fi ;;
+                        2) if [[ $manager == zypper ]]; then rtd_support_report "Package: $name" zypper info "$name"
+                                else rtd_support_report "Package: $name" apt-cache show -- "$name"; fi ;;
+                        3) if [[ $manager == zypper ]]; then rtd_admin_run "Install $name using Zypper" zypper install -- "$name"; else rtd_admin_run "Install $name using APT" apt-get install -- "$name"; fi ;;
+                        4) if [[ $manager == zypper ]]; then rtd_admin_run "Remove $name using Zypper" zypper remove -- "$name"; else rtd_admin_run "Remove $name using APT" apt-get remove -- "$name"; fi ;;
+                esac
+
+        done
+
 }
 
 # Security actions share the renderer, confirmation policy and installed Core worker.
 rtd_security_confirm() {
-    $RTD_GUI --title "Review security change" --defaultno --yesno "$1" 0 0
+        # Confirm the proposed security change.
+        $RTD_GUI --title "Review security change" --defaultno --yesno "$1" 0 0
 }
 
 rtd_security_choose() {
-    local title=$1
-    shift
-    rtd_admin_select --no-tags --title "$title" --cancel-button Back --menu "" 0 0 "$(( $# / 2 ))" "$@"
+        # Read a selection from the security menu.
+        local title=$1
+        shift
+        rtd_admin_select --no-tags --title "$title" --cancel-button Back --menu "" 0 0 "$(( $# / 2 ))" "$@"
 }
 
 rtd_security_require() {
-    local tool=$1 package=$2
-    shift 2
-    type -P "$tool" >/dev/null && return 0
-    rtd_security_confirm "This action needs $tool. Install $package $* through the system package manager and continue?" || return 1
-    rtd_support_report "Install $package" software::check_native_package_dependency "$package" "$@" || return 1
-    type -P "$tool" >/dev/null || {
-        dialog::display_error "$tool is still unavailable. Check the package manager report."
-        return 1
-    }
+        # Check prerequisites for the selected security action.
+        local tool=$1 package=$2
+        shift 2
+        type -P "$tool" >/dev/null && return 0
+        rtd_security_confirm "This action needs $tool. Install $package $* through the system package manager and continue?" || return 1
+        rtd_support_report "Install $package" software::check_native_package_dependency "$package" "$@" || return 1
+        type -P "$tool" >/dev/null || {
+                dialog::display_error "$tool is still unavailable. Check the package manager report."
+                return 1
+        }
 }
 
 rtd_security_view() {
-    local title=$1 report rc
-    shift
-    if [[ $RTD_GUI == rtd_support_widget ]]; then
-        rtd_support_report "$title" python3 -I "$worker" "$@"
-    else
-        # The classic programbox only shows the last screen. Keep a scrollable copy.
-        report=$(mktemp) || return 1
-        python3 -I "$worker" "$@" 2>&1 | tee "$report" | dialog --progressbox "$title" 0 0
-        rc=${PIPESTATUS[0]}
-        dialog --title "$title" --textbox "$report" 0 0
-        rm -f -- "$report"
-        return "$rc"
-    fi
+        # Display the security worker report.
+        local title=$1 report rc
+        shift
+        if [[ $RTD_GUI == rtd_support_widget ]]; then
+                rtd_support_report "$title" python3 -I "$worker" "$@"
+        else
+                # The classic programbox only shows the last screen. Keep a scrollable copy.
+                report=$(mktemp) || return 1
+                python3 -I "$worker" "$@" 2>&1 | tee "$report" | dialog --progressbox "$title" 0 0
+                rc=${PIPESTATUS[0]}
+                dialog --title "$title" --textbox "$report" 0 0
+                rm -f -- "$report"
+                return "$rc"
+        fi
 }
 
 rtd_security_firewall() {
-    local action source port proto minutes
-    while action=$(rtd_security_choose "Firewall" rules "Review active rules and zones" \
-            grant "Allow temporary access from a trusted source"); do
-        case $action in
-            rules) rtd_security_view "Local firewall policy" firewall ;;
-            grant)
-                source=$(rtd_admin_select --inputbox "Trusted source IP or network (CIDR):" 0 0) || continue
-                port=$(rtd_admin_select --inputbox "Destination port (1–65535):" 0 0) || continue
-                proto=$(rtd_security_choose "Protocol" tcp TCP udp UDP) || continue
-                minutes=$(rtd_security_choose "Expire automatically" 15 "15 minutes" 60 "One hour") || continue
-                rtd_security_confirm "Allow incoming $proto/$port from $source for $minutes minutes? UFW prepends a rule; firewalld uses the default zone. This can override existing restrictions." || continue
-                rtd_security_view "Temporary access" grant "$source" "$port" "$proto" "$minutes" ;;
-        esac
-    done
+        # Review firewall state and confirmed changes.
+        local action source port proto minutes
+
+        while action=$(rtd_security_choose "Firewall" rules "Review active rules and zones" \
+                        grant "Allow temporary access from a trusted source"); do
+
+                case $action in
+                        rules) rtd_security_view "Local firewall policy" firewall ;;
+                        grant)
+                                source=$(rtd_admin_select --inputbox "Trusted source IP or network (CIDR):" 0 0) || continue
+                                port=$(rtd_admin_select --inputbox "Destination port (1–65535):" 0 0) || continue
+                                proto=$(rtd_security_choose "Protocol" tcp TCP udp UDP) || continue
+                                minutes=$(rtd_security_choose "Expire automatically" 15 "15 minutes" 60 "One hour") || continue
+                                rtd_security_confirm "Allow incoming $proto/$port from $source for $minutes minutes? UFW prepends a rule; firewalld uses the default zone. This can override existing restrictions." || continue
+                                rtd_security_view "Temporary access" grant "$source" "$port" "$proto" "$minutes" ;;
+                esac
+
+        done
+
 }
 
 rtd_security_ssh() {
-    local action token decision description
-    while action=$(rtd_security_choose "SSH access policy" status "Review effective global settings" \
-            root "Disallow root login" keys "Require public keys" tries "Limit authentication attempts to four"); do
-        case $action in
-            status) rtd_security_view "SSH access policy" ssh; continue ;;
-            root) description="Disallow direct SSH root login" ;;
-            keys) description="Require public keys; disable password and keyboard-interactive login (including keyboard MFA)" ;;
-            tries) description="Set MaxAuthTries to 4" ;;
-            *) continue ;;
-        esac
-        rtd_security_confirm "$description? First verify a separate non-root key login and recovery access. This reloads SSH and arms a three-minute automatic rollback." || continue
-        if ! token=$(python3 -I "$worker" trial "$action" 2>&1); then
-            dialog::display_error "$token"
-            continue
-        fi
-        decision=undo
-        rtd_security_confirm "Open a NEW SSH connection and test login and sudo. Keep this policy only if that succeeded. No or Esc reverts immediately; otherwise rollback runs after three minutes." && decision=keep
-        rtd_security_view "SSH policy" finish "$token" "$decision"
-    done
+        # Inspect SSH configuration and offer maintenance.
+        local action token decision description
+
+        while action=$(rtd_security_choose "SSH access policy" status "Review effective global settings" \
+                        root "Disallow root login" keys "Require public keys" tries "Limit authentication attempts to four"); do
+
+                case $action in
+                        status) rtd_security_view "SSH access policy" ssh; continue ;;
+                        root) description="Disallow direct SSH root login" ;;
+                        keys) description="Require public keys; disable password and keyboard-interactive login (including keyboard MFA)" ;;
+                        tries) description="Set MaxAuthTries to 4" ;;
+                        *) continue ;;
+                esac
+
+                rtd_security_confirm "$description? First verify a separate non-root key login and recovery access. This reloads SSH and arms a three-minute automatic rollback." || continue
+                if ! token=$(python3 -I "$worker" trial "$action" 2>&1); then
+                        dialog::display_error "$token"
+                        continue
+                fi
+                decision=undo
+                rtd_security_confirm "Open a NEW SSH connection and test login and sudo. Keep this policy only if that succeeded. No or Esc reverts immediately; otherwise rollback runs after three minutes." && decision=keep
+                rtd_security_view "SSH policy" finish "$token" "$decision"
+        done
+
 }
 
 rtd_security_refresh() {
-    local package=clamav
-    if type -P apt-get >/dev/null || type -P dnf >/dev/null; then package=clamav-freshclam; fi
-    rtd_security_require freshclam "$package" || return 1
-    rtd_security_confirm "Contact ClamAV mirrors and update the virus database?" || return 1
-    if systemctl is-active --quiet clamav-freshclam.service 2>/dev/null; then
-        rtd_support_report "Request signature refresh" rtd_support_execute systemctl kill --kill-whom=main --signal=USR1 clamav-freshclam.service
-    else
-        rtd_support_console "Update signatures" freshclam
-    fi
+        # Refresh the security report after changes.
+        local package=clamav
+        if type -P apt-get >/dev/null || type -P dnf >/dev/null; then package=clamav-freshclam; fi
+        rtd_security_require freshclam "$package" || return 1
+        rtd_security_confirm "Contact ClamAV mirrors and update the virus database?" || return 1
+        if systemctl is-active --quiet clamav-freshclam.service 2>/dev/null; then
+                rtd_support_report "Request signature refresh" rtd_support_execute systemctl kill --kill-whom=main --signal=USR1 clamav-freshclam.service
+        else
+                rtd_support_console "Update signatures" freshclam
+        fi
 }
 
 rtd_security_scanner() {
-    local attempt
-    rtd_security_require clamscan clamav || return 1
-    clamscan --version 2>/dev/null | grep -q '/[0-9]' && return 0
-    rtd_security_refresh || return 1
-    for ((attempt=0; attempt<30; attempt++)); do
+        # Choose the malware scanner operation.
+        local attempt
+        rtd_security_require clamscan clamav || return 1
         clamscan --version 2>/dev/null | grep -q '/[0-9]' && return 0
-        sleep 1
-    done
-    dialog::display_error "No signature database detected yet. Check the freshclam log and retry after the first download finishes."
-    return 1
+        rtd_security_refresh || return 1
+
+        for ((attempt=0; attempt<30; attempt++)); do
+                clamscan --version 2>/dev/null | grep -q '/[0-9]' && return 0
+                sleep 1
+        done
+
+        dialog::display_error "No signature database detected yet. Check the freshclam log and retry after the first download finishes."
+        return 1
 }
 
 rtd_security_av() {
-    local action dir mode file account home
-    account=${SUDO_USER:-$(id -un)}
-    home=$(getent passwd "$account" | cut -d: -f6)
-    while action=$(rtd_security_choose "ClamAV" quick "Scan my Downloads (report only)" \
-            scan "Scan a directory (report only)" full "Scan root filesystem (report only)" \
-            version "Engine and signature version" refresh "Update signatures" \
-            quarantine "Scan a directory and move detections" list "Review quarantine" release "Release for manual review"); do
-        case $action in
-            list) rtd_security_view "Quarantine" quarantine; continue ;;
-            release)
-                file=$(rtd_admin_select --inputbox "Quarantined batch/file from the list:" 0 0) || continue
-                rtd_security_confirm "Move $file to private review storage? It will NOT be restored to its original path." &&
-                    rtd_security_view "Release" release "$file"
-                continue ;;
-            refresh) rtd_security_refresh; continue ;;
-            version)
-                rtd_security_require clamscan clamav && rtd_support_report "ClamAV version" clamscan --version
-                continue ;;
-            quick) [[ -n $home ]] || continue; dir=$home/Downloads ;;
-            full) dir=/ ;;
-            scan|quarantine)
-                dir=$(rtd_admin_select --inputbox "Absolute directory to scan:" 0 0 "$home") || continue
-                [[ -n $dir ]] || continue ;;
-            *) continue ;;
-        esac
-        mode=report
-        if [[ $action == quarantine ]]; then
-            rtd_security_confirm "Scan $dir and MOVE detected files into private quarantine? This can break applications. Run a report-only scan first." || continue
-            mode=quarantine
-        else
-            rtd_security_confirm "Scan $dir without moving or deleting files? Large scans may take a long time." || continue
-        fi
-        rtd_security_scanner || continue
-        rtd_security_view "ClamAV · $mode" scan "$dir" "$mode"
-    done
+        # Manage antivirus checks and updates.
+        local action dir mode file account home
+        account=${SUDO_USER:-$(id -un)}
+        home=$(getent passwd "$account" | cut -d: -f6)
+
+        while action=$(rtd_security_choose "ClamAV" quick "Scan my Downloads (report only)" \
+                                scan "Scan a directory (report only)" full "Scan root filesystem (report only)" \
+                                version "Engine and signature version" refresh "Update signatures" \
+                        quarantine "Scan a directory and move detections" list "Review quarantine" release "Release for manual review"); do
+
+                case $action in
+                        list) rtd_security_view "Quarantine" quarantine; continue ;;
+                        release)
+                                file=$(rtd_admin_select --inputbox "Quarantined batch/file from the list:" 0 0) || continue
+                                rtd_security_confirm "Move $file to private review storage? It will NOT be restored to its original path." &&
+                                        rtd_security_view "Release" release "$file"
+                                continue ;;
+                        refresh) rtd_security_refresh; continue ;;
+                        version)
+                                rtd_security_require clamscan clamav && rtd_support_report "ClamAV version" clamscan --version
+                                continue ;;
+                        quick) [[ -n $home ]] || continue; dir=$home/Downloads ;;
+                        full) dir=/ ;;
+                        scan|quarantine)
+                                dir=$(rtd_admin_select --inputbox "Absolute directory to scan:" 0 0 "$home") || continue
+                                [[ -n $dir ]] || continue ;;
+                        *) continue ;;
+                esac
+
+                mode=report
+                if [[ $action == quarantine ]]; then
+                        rtd_security_confirm "Scan $dir and MOVE detected files into private quarantine? This can break applications. Run a report-only scan first." || continue
+                        mode=quarantine
+                else
+                        rtd_security_confirm "Scan $dir without moving or deleting files? Large scans may take a long time." || continue
+                fi
+                rtd_security_scanner || continue
+                rtd_security_view "ClamAV · $mode" scan "$dir" "$mode"
+        done
+
 }
 
 rtd_security_bans() {
-    local action jail address
-    rtd_security_require fail2ban-client fail2ban || return
-    while action=$(rtd_security_choose "Fail2Ban" status "Status and active jails" jail "Jail and banned addresses" \
-            unban "Unban a trusted address" start "Enable and start the service"); do
-        case $action in
-            status) rtd_security_view "Fail2Ban" bans ;;
-            start) rtd_admin_run "Enable Fail2Ban at boot and start configured jails" systemctl enable --now fail2ban.service ;;
-            jail|unban)
-                jail=$(rtd_admin_select --inputbox "Jail name:" 0 0 sshd) || continue
-                if [[ $action == jail ]]; then
-                    rtd_security_view "Fail2Ban jail" jail "$jail"
-                else
-                    address=$(rtd_admin_select --inputbox "IP address to unban:" 0 0) || continue
-                    rtd_security_confirm "Remove the ban on $address in $jail?" &&
-                        rtd_security_view "Unban" jail "$jail" "$address"
-                fi ;;
-        esac
-    done
+        # Review blocked addresses and ban controls.
+        local action jail address
+        rtd_security_require fail2ban-client fail2ban || return
+
+        while action=$(rtd_security_choose "Fail2Ban" status "Status and active jails" jail "Jail and banned addresses" \
+                        unban "Unban a trusted address" start "Enable and start the service"); do
+
+                case $action in
+                        status) rtd_security_view "Fail2Ban" bans ;;
+                        start) rtd_admin_run "Enable Fail2Ban at boot and start configured jails" systemctl enable --now fail2ban.service ;;
+                        jail|unban)
+                                jail=$(rtd_admin_select --inputbox "Jail name:" 0 0 sshd) || continue
+                                if [[ $action == jail ]]; then
+                                        rtd_security_view "Fail2Ban jail" jail "$jail"
+                                else
+                                        address=$(rtd_admin_select --inputbox "IP address to unban:" 0 0) || continue
+                                        rtd_security_confirm "Remove the ban on $address in $jail?" &&
+                                                rtd_security_view "Unban" jail "$jail" "$address"
+                                fi ;;
+                esac
+
+        done
+
 }
 
 rtd_security_schedule() {
-    local action frequency
-    while action=$(rtd_security_choose "Security checks" timers "Show scheduled jobs" \
-            latest "Last automatic assessment" scanlog "Last automatic antivirus log" \
-            check "Schedule or remove security assessment" av "Schedule or remove /home antivirus scan"); do
-        case $action in
-            timers|latest|scanlog) rtd_security_view "Scheduled security checks" "$action" ;;
-            check|av)
-                frequency=$(rtd_security_choose "Systemd timer · $action" daily Daily weekly Weekly off "Remove timer") || continue
-                rtd_security_confirm "Set RTD $action schedule to $frequency? Scheduled checks run as root using a private worker copy. Scans are report-only. Existing timers must be removed before replacement." || continue
-                if [[ $action == av && $frequency != off ]]; then
-                    rtd_security_scanner || continue
-                fi
-                rtd_security_view "Security schedule" schedule "$action" "$frequency" ;;
-        esac
-    done
+        # Configure the requested scan schedule.
+        local action frequency
+
+        while action=$(rtd_security_choose "Security checks" timers "Show scheduled jobs" \
+                                latest "Last automatic assessment" scanlog "Last automatic antivirus log" \
+                        check "Schedule or remove security assessment" av "Schedule or remove /home antivirus scan"); do
+
+                case $action in
+                        timers|latest|scanlog) rtd_security_view "Scheduled security checks" "$action" ;;
+                        check|av)
+                                frequency=$(rtd_security_choose "Systemd timer · $action" daily Daily weekly Weekly off "Remove timer") || continue
+                                rtd_security_confirm "Set RTD $action schedule to $frequency? Scheduled checks run as root using a private worker copy. Scans are report-only. Existing timers must be removed before replacement." || continue
+                                if [[ $action == av && $frequency != off ]]; then
+                                        rtd_security_scanner || continue
+                                fi
+                                rtd_security_view "Security schedule" schedule "$action" "$frequency" ;;
+                esac
+
+        done
+
 }
 
 rtd_security_overview() {
-    local summary stamp key label advice choice last=0 i
-    local -a entries keys notes
-    while true; do
-        if ! summary=$(python3 -I "$worker" dashboard 2>&1); then
-            dialog::display_error "$summary"
-            return 1
-        fi
-        stamp=${summary%%$'\n'*}
-        entries=() keys=() notes=()
-        while IFS=$'\t' read -r key label advice; do
-            [[ -n $label ]] || continue
-            i=${#keys[@]}
-            entries+=("$i" "$label")
-            keys+=("$key")
-            notes+=("$advice")
-        done <<<"${summary#*$'\n'}"
-        entries+=(refresh "↻  Refresh observations")
-        choice=$(rtd_admin_select --no-tags --title "Security overview" --default-item "$last" \
-            --cancel-button Back --menu "$stamp · Enter for details" 0 0 12 "${entries[@]}") || return 0
-        [[ $choice != refresh ]] || continue
-        [[ $choice =~ ^[0-9]+$ && $choice -lt ${#keys[@]} ]] || return 1
-        last=$choice
-        $RTD_GUI --title "Security overview" --msgbox "${entries[choice*2+1]}
+        # Display a summary of local security settings.
+        local summary stamp key label advice choice last=0 i
+        local -a entries keys notes
+
+        while true; do
+                if ! summary=$(python3 -I "$worker" dashboard 2>&1); then
+                        dialog::display_error "$summary"
+                        return 1
+                fi
+                stamp=${summary%%$'\n'*}
+                entries=() keys=() notes=()
+
+                while IFS=$'\t' read -r key label advice; do
+                        [[ -n $label ]] || continue
+                        i=${#keys[@]}
+                        entries+=("$i" "$label")
+                        keys+=("$key")
+                        notes+=("$advice")
+                done <<<"${summary#*$'\n'}"
+
+                entries+=(refresh "↻  Refresh observations")
+                choice=$(rtd_admin_select --no-tags --title "Security overview" --default-item "$last" \
+                        --cancel-button Back --menu "$stamp · Enter for details" 0 0 12 "${entries[@]}") || return 0
+                [[ $choice != refresh ]] || continue
+                [[ $choice =~ ^[0-9]+$ && $choice -lt ${#keys[@]} ]] || return 1
+                last=$choice
+                $RTD_GUI --title "Security overview" --msgbox "${entries[choice*2+1]}
 
 ${notes[choice]}" 0 0 || continue
-        rtd_security_action "${keys[choice]}"
-    done
+                rtd_security_action "${keys[choice]}"
+        done
+
 }
 
 # Standalone launchers may have bootstrapped a temporary Bash library without
 # the Python companion. Only accept the exact worker shipped with this script.
 rtd_security_standalone() (
-    local worker checksum=c2ef1fa661126fd18961bdb384fb6f599f048bb6c5eb9ec6a98d753a4e003a24
-    rtd_security_confirm "The Core security worker is missing. Fetch a checksum-verified temporary copy from RTD Core on GitHub for this action?" || return 1
-    rtd_security_require curl curl || return 1
-    rtd_security_require sha256sum coreutils || return 1
-    worker=$(mktemp) || return 1
-    trap 'rm -f -- "$worker"' EXIT
-    if ! curl -fsSL --max-time 45 --proto '=https' --proto-redir '=https' \
-            https://raw.githubusercontent.com/vonschutter/RTD-Core-Admin-Tools/main/modules/simple-support-tool.mod/rtd_support_security.py \
-            -o "$worker" || ! printf '%s  %s\n' "$checksum" "$worker" | sha256sum --status -c -; then
-        dialog::display_error "Could not verify the matching security worker. Update RTD Core or use a complete checkout."
-        return 1
-    fi
-    rtd_security_action "$1"
+        # Obtain a temporary worker with consent and verify it before use.
+        local worker checksum=13143f3d6dce08a2ca41b29f1702d003c8f1ce59af219695f41c88578a38767c
+        rtd_security_confirm "The Core security worker is missing. Fetch a checksum-verified temporary copy from RTD Core on GitHub for this action?" || return 1
+        rtd_security_require curl curl || return 1
+        rtd_security_require sha256sum coreutils || return 1
+        worker=$(mktemp) || return 1
+        trap 'rm -f -- "$worker"' EXIT
+        if ! curl -fsSL --max-time 45 --proto '=https' --proto-redir '=https' \
+                        https://raw.githubusercontent.com/vonschutter/RTD-Core-Admin-Tools/main/modules/simple-support-tool.mod/rtd_support_security.py \
+                        -o "$worker" || ! printf '%s  %s\n' "$checksum" "$worker" | sha256sum --status -c -; then
+                dialog::display_error "Could not verify the matching security worker. Update RTD Core or use a complete checkout."
+                return 1
+        fi
+        rtd_security_action "$1"
 )
 
 rtd_support_security() {
-    local worker="" path
-    rtd_security_require python3 python3 || return 1
-    local -a paths=(/opt/rtd/modules/simple-support-tool.mod)
-    if [[ ${RTD_SUPPORT_UI:-} == */modules/simple-support-tool.mod/support_menu.py ]]; then
-        paths=("${RTD_SUPPORT_UI%/*}" "${paths[@]}")
-    fi
-    if [[ ${_RTD_LIBRARY_SOURCE:-} == */core/_rtd_library ]]; then
-        paths=("${_RTD_LIBRARY_SOURCE%/core/*}/modules/simple-support-tool.mod" "${paths[@]}")
-    fi
-    for path in "${paths[@]}"; do
-        [[ -r $path/rtd_support_security.py && -f $path/rtd_support_security.py ]] || continue
-        worker=$path/rtd_support_security.py
-        rtd_security_action "$1"
-        return
-    done
-    rtd_security_standalone "$1"
+        # Open the security maintenance menu.
+        local worker="" path
+        rtd_security_require python3 python3 || return 1
+        local -a paths=(/opt/rtd/modules/simple-support-tool.mod)
+        if [[ ${RTD_SUPPORT_UI:-} == */modules/simple-support-tool.mod/support_menu.py ]]; then
+                paths=("${RTD_SUPPORT_UI%/*}" "${paths[@]}")
+        fi
+        if [[ ${_RTD_LIBRARY_SOURCE:-} == */core/_rtd_library ]]; then
+                paths=("${_RTD_LIBRARY_SOURCE%/core/*}/modules/simple-support-tool.mod" "${paths[@]}")
+        fi
+
+        for path in "${paths[@]}"; do
+                [[ -r $path/rtd_support_security.py && -f $path/rtd_support_security.py ]] || continue
+                worker=$path/rtd_support_security.py
+                rtd_security_action "$1"
+                return
+        done
+
+        rtd_security_standalone "$1"
 }
 
 rtd_security_action() {
-    local action profile format selected
-    case $1 in
-        overview) rtd_security_overview ;;
-        firewall) rtd_security_firewall ;;
-        hardening|export)
-            profile=$(rtd_security_choose "Assessment profile" server "Server" desktop "Desktop workstation" \
-                public "Internet-facing server" vm "Virtualization host" custom "Custom policy review") || return
-            if [[ $profile == custom ]]; then
-                selected=$(rtd_admin_select --no-tags --separate-output --checklist "Include in report" 0 0 10 \
-                    firewall Firewall on ssh SSH on patches Updates on av Antivirus on bans Fail2Ban on \
-                    logs "Login and audit" on hardening "Kernel and access controls" on disks Encryption on \
-                    accounts Accounts on integrity Integrity on) || return
-                [[ -n $selected ]] || return 0
-                profile="custom:${selected//$'\n'/,}"
-            fi
-            if [[ $1 == hardening ]]; then
-                rtd_security_view "Hardening recommendations" hardening "$profile"
-            else
-                format=$(rtd_security_choose "Sanitized report" txt "Plain text" json JSON html HTML) || return
-                rtd_security_confirm "Save a private $format report in /var/lib/rtd-support-security/reports? No raw logs, addresses or account names are exported." &&
-                    rtd_security_view "Security report" export "$format" "$profile"
-            fi ;;
-        av) rtd_security_av ;;
-        patches) rtd_security_view "Cached security advisories" patches ;;
-        ssh) rtd_security_ssh ;;
-        accounts) rtd_security_view "Local privileges" accounts ;;
-        logs)
-            while action=$(rtd_security_choose "Security logs" ssh "SSH logins and failures · 24 h" \
-                    sessions "Current sessions" audit "Recent audit records" live "Follow SSH authentication log"); do
-                case $action in
-                    ssh) rtd_security_view "SSH logins" logs ;;
-                    sessions) rtd_support_report "Logged-in users" who ;;
-                    audit) rtd_support_report "Audit log" journalctl --no-pager -n 100 _TRANSPORT=audit ;;
-                    live) rtd_support_follow "SSH log" journalctl --no-pager -f -n 25 _COMM=sshd + _COMM=sshd-session ;;
-                esac
-            done ;;
-        bans) rtd_security_bans ;;
-        integrity)
-            while action=$(rtd_security_choose "Configuration integrity" compare "Compare with saved baseline" \
-                    baseline "Accept current configuration as baseline"); do
-                case $action in
-                    compare) rtd_security_view "Configuration changes" integrity ;;
-                    baseline) rtd_security_confirm "Replace the saved baseline with current system file hashes and permissions? Only accept a known-good configuration." &&
-                        rtd_security_view "Configuration baseline" baseline ;;
-                esac
-            done ;;
-        disks) rtd_security_view "Disk encryption" disks ;;
-        schedule) rtd_security_schedule ;;
-        history) rtd_security_view "RTD security changes" history ;;
-        *) return 1 ;;
-    esac
+        # Dispatch the selected security operation.
+        local action profile format selected
+
+        case $1 in
+                overview) rtd_security_overview ;;
+                firewall) rtd_security_firewall ;;
+                hardening|export)
+                        profile=$(rtd_security_choose "Assessment profile" server "Server" desktop "Desktop workstation" \
+                                public "Internet-facing server" vm "Virtualization host" custom "Custom policy review") || return
+                        if [[ $profile == custom ]]; then
+                                selected=$(rtd_admin_select --no-tags --separate-output --checklist "Include in report" 0 0 10 \
+                                        firewall Firewall on ssh SSH on patches Updates on av Antivirus on bans Fail2Ban on \
+                                                logs "Login and audit" on hardening "Kernel and access controls" on disks Encryption on \
+                                        accounts Accounts on integrity Integrity on) || return
+                                [[ -n $selected ]] || return 0
+                                profile="custom:${selected//$'\n'/,}"
+                        fi
+                        if [[ $1 == hardening ]]; then
+                                rtd_security_view "Hardening recommendations" hardening "$profile"
+                        else
+                                format=$(rtd_security_choose "Sanitized report" txt "Plain text" json JSON html HTML) || return
+                                rtd_security_confirm "Save a private $format report in /var/lib/rtd-support-security/reports? No raw logs, addresses or account names are exported." &&
+                                        rtd_security_view "Security report" export "$format" "$profile"
+                        fi ;;
+                av) rtd_security_av ;;
+                patches) rtd_security_view "Cached security advisories" patches ;;
+                ssh) rtd_security_ssh ;;
+                accounts) rtd_security_view "Local privileges" accounts ;;
+                logs)
+
+                        while action=$(rtd_security_choose "Security logs" ssh "SSH logins and failures · 24 h" \
+                                        sessions "Current sessions" audit "Recent audit records" live "Follow SSH authentication log"); do
+
+                                case $action in
+                                        ssh) rtd_security_view "SSH logins" logs ;;
+                                        sessions) rtd_support_report "Logged-in users" who ;;
+                                        audit) rtd_support_report "Audit log" journalctl --no-pager -n 100 _TRANSPORT=audit ;;
+                                        live) rtd_support_follow "SSH log" journalctl --no-pager -f -n 25 _COMM=sshd + _COMM=sshd-session ;;
+                                esac
+
+                        done ;;
+
+                bans) rtd_security_bans ;;
+                integrity)
+
+                        while action=$(rtd_security_choose "Configuration integrity" compare "Compare with saved baseline" \
+                                        baseline "Accept current configuration as baseline"); do
+
+                                case $action in
+                                        compare) rtd_security_view "Configuration changes" integrity ;;
+                                        baseline) rtd_security_confirm "Replace the saved baseline with current system file hashes and permissions? Only accept a known-good configuration." &&
+                                                        rtd_security_view "Configuration baseline" baseline ;;
+                                esac
+
+                        done ;;
+
+                disks) rtd_security_view "Disk encryption" disks ;;
+                schedule) rtd_security_schedule ;;
+                history) rtd_security_view "RTD security changes" history ;;
+                *) return 1 ;;
+        esac
+
 }
 
 # Each @ tag starts a category. Both launchers use the same ordered pairs;
 # only the fixed dispatch table below can invoke an administration command.
 rtd_support_catalog() {
-    support_items=(
-        @system    "⚙  System"
-        info       "ⓘ  System information"
-        monitor    "▥  Performance and logs"
-        services   "⚙  Manage system services"
+        # Describe the available support actions for both renderers.
+        support_items=(
+                @system    "⚙  System"
+                info       "ⓘ  System information"
+                monitor    "▥  Performance and logs"
+                services   "⚙  Manage system services"
 
-        @accounts  "♟  Users & groups"
-        users      "♙  Browse local users"
-        groups     "♟  Browse local groups"
-        new_user   "+  Create a user"
-        new_group  "+  Create a group"
+                @accounts  "♟  Users & groups"
+                users      "♙  Browse local users"
+                groups     "♟  Browse local groups"
+                new_user   "+  Create a user"
+                new_group  "+  Create a group"
 
-        @software  "▦  Software"
-        packages   "▦  Search, install or remove packages"
-        update     "↻  Choose software updates"
-        update_all "⇈  Update all software"
-        terminal   "›  Install terminal tools"
-        ppa        "☷  View Ubuntu PPAs"
-        cleanup    "−  Remove unused Ubuntu PPAs"
-        fonts      "−  Remove non-Western fonts"
-        upgrade    "⇧  Upgrade the operating system"
+                @software  "▦  Software"
+                packages   "▦  Search, install or remove packages"
+                update     "↻  Choose software updates"
+                update_all "⇈  Update all software"
+                terminal   "›  Install terminal tools"
+                ppa        "☷  View Ubuntu PPAs"
+                cleanup    "−  Remove unused Ubuntu PPAs"
+                fonts      "−  Remove non-Western fonts"
+                upgrade    "⇧  Upgrade the operating system"
 
-        @security  "◇  Security"
-        sec_overview  "◉  Security overview"
-        sec_firewall  "◇  Firewall rules and temporary access"
-        sec_hardening "✓  Hardening assessment"
-        sec_av        "◇  Antivirus and quarantine"
-        sec_patches   "↻  Security updates and advisories"
-        sec_ssh       "◇  SSH access policy"
-        sec_accounts  "♟  Local privileges"
-        sec_logs      "▤  Authentication and audit logs"
-        sec_bans      "◇  Fail2Ban management"
-        sec_integrity "✓  Configuration integrity"
-        sec_disks     "◆  Disk encryption status"
-        sec_schedule  "◷  Scheduled security checks"
-        sec_export    "↓  Export security report"
-        sec_history   "▤  Security change history"
-        password   "◇  Change my password"
-        breach     "✓  Check a password for breaches"
-        disk_key   "◆  Change disk encryption passphrase"
+                @security  "◇  Security"
+                sec_overview  "◉  Security overview"
+                sec_firewall  "◇  Firewall rules and temporary access"
+                sec_hardening "✓  Hardening assessment"
+                sec_av        "◇  Antivirus and quarantine"
+                sec_patches   "↻  Security updates and advisories"
+                sec_ssh       "◇  SSH access policy"
+                sec_accounts  "♟  Local privileges"
+                sec_logs      "▤  Authentication and audit logs"
+                sec_bans      "◇  Fail2Ban management"
+                sec_integrity "✓  Configuration integrity"
+                sec_disks     "◆  Disk encryption status"
+                sec_schedule  "◷  Scheduled security checks"
+                sec_export    "↓  Export security report"
+                sec_history   "▤  Security change history"
+                password   "◇  Change my password"
+                breach     "✓  Check a password for breaches"
+                disk_key   "◆  Change disk encryption passphrase"
 
-        @media     "▣  VMs & media"
-        vms        "▣  Manage virtual machines"
-        server     "◉  Create server installation media"
-        desktop    "◉  Create desktop installation media"
+                @media     "▣  VMs & media"
+                vms        "▣  Manage virtual machines"
+                server     "◉  Create server installation media"
+                desktop    "◉  Create desktop installation media"
 
-        @help      "ⓘ  Help"
-        manual     "▤  User manual"
-        reconnect  "↩  Reconnect over SSH"
-        about      "ⓘ  About Simple Support"
-    )
+                @help      "ⓘ  Help"
+                manual     "▤  User manual"
+                reconnect  "↩  Reconnect over SSH"
+                about      "ⓘ  About Simple Support"
+        )
 }
 
 rtd_support_dialog_menu() {
-    local previous=$1 category="" current="" tag label i
-    local -a categories=() actions=()
-    for ((i=0; i<${#support_items[@]}; i+=2)); do
-        tag=${support_items[i]}
-        if [[ $tag == @* ]]; then
-            current=$tag
-            categories+=("$tag" "${support_items[i+1]}")
-        elif [[ $tag == "$previous" ]]; then
-            category=$current
-        fi
-    done
-    current=@system
-    while true; do
-        if [[ -z $category ]]; then
-            category=$(rtd_admin_select --no-tags --cancel-button Exit --default-item "${current:-@system}" \
-                --menu "Simple Support" 0 0 6 "${categories[@]}") || return 1
-        fi
-        actions=()
+        # Render the action catalog with dialog.
+        local previous=$1 category="" current="" tag label i
+        local -a categories=() actions=()
+
         for ((i=0; i<${#support_items[@]}; i+=2)); do
-            tag=${support_items[i]}
-            if [[ $tag == @* ]]; then
-                current=$tag
-                [[ $tag == "$category" ]] && label=${support_items[i+1]}
-            elif [[ $current == "$category" ]]; then
-                actions+=("$tag" "${support_items[i+1]}")
-            fi
+                tag=${support_items[i]}
+                if [[ $tag == @* ]]; then
+                        current=$tag
+                        categories+=("$tag" "${support_items[i+1]}")
+                elif [[ $tag == "$previous" ]]; then
+                        category=$current
+                fi
         done
-        rtd_admin_select --no-tags --cancel-button Back --default-item "${previous:-${actions[0]}}" \
-            --menu "$label" 0 0 "$((${#actions[@]} / 2))" "${actions[@]}" && return 0
-        current=$category
-        category=""
-        previous=""
-    done
+
+        current=@system
+
+        while true; do
+                if [[ -z $category ]]; then
+                        category=$(rtd_admin_select --no-tags --cancel-button Exit --default-item "${current:-@system}" \
+                                --menu "Simple Support" 0 0 6 "${categories[@]}") || return 1
+                fi
+                actions=()
+
+                for ((i=0; i<${#support_items[@]}; i+=2)); do
+                        tag=${support_items[i]}
+                        if [[ $tag == @* ]]; then
+                                current=$tag
+                                [[ $tag == "$category" ]] && label=${support_items[i+1]}
+                        elif [[ $current == "$category" ]]; then
+                                actions+=("$tag" "${support_items[i+1]}")
+                        fi
+                done
+
+                rtd_admin_select --no-tags --cancel-button Back --default-item "${previous:-${actions[0]}}" \
+                        --menu "$label" 0 0 "$((${#actions[@]} / 2))" "${actions[@]}" && return 0
+                current=$category
+                category=""
+                previous=""
+        done
+
 }
 
 rtd_support_dispatch() {
-    case $1 in
-        info) rtd_support_information ;;
-        monitor) rtd_support_monitor ;;
-        services) rtd_admin_services ;;
-        users) rtd_admin_browse users "Local users" ;;
-        groups) rtd_admin_browse groups "Local groups" ;;
-        new_user)
-            rtd_admin_prompt "New local user name:" || return
-            rtd_admin_run "Create local user $REPLY with a home directory" useradd -m -- "$REPLY" ;;
-        new_group)
-            rtd_admin_prompt "New local group name:" || return
-            rtd_admin_run "Create local group $REPLY" groupadd -- "$REPLY" ;;
-        packages) rtd_admin_packages ;;
-        update) software::update_all_ui rtd_support_updates ;;
-        update_all) rtd_support_updates ;;
-        terminal) rtd_setup_choices_cli_workstation ;;
-        ppa|cleanup) rtd_support_ppa "$1" ;;
-        fonts) rtd_admin_run "Remove all configured non-Western fonts" oem::remove_non_western_latin_fonts ;;
-        upgrade)
-            $RTD_GUI --defaultno --yesno "Start the operating system upgrade? This can change repositories and reboot the host." 0 0 &&
-                oem::distro_release_upgrade --interactive ;;
-        sec_*) rtd_support_security "${1#sec_}" ;;
-        password) rtd_support_console "Change password" passwd -- "${SUDO_USER:-$(id -un)}" ;;
-        breach) security::check_if_password_pOwned ;;
-        disk_key)
-            local device
-            local -a disks=()
-            while IFS= read -r device; do
-                disks+=("$device" "$device")
-            done < <(blkid -t TYPE=crypto_LUKS -o device)
-            if (( ! ${#disks[@]} )); then
-                dialog::display_error "No LUKS devices found."
-                return 1
-            fi
-            device=$(rtd_admin_select --no-tags --menu "Select the encrypted device" 0 0 0 "${disks[@]}") || return
-            $RTD_GUI --defaultno --yesno "Change the disk passphrase on $device?" 0 0 &&
-                rtd_support_console "Change passphrase: $device" cryptsetup luksChangeKey "$device" ;;
-        vms) show_manage_vm_gui ;;
-        server|desktop) rtd_support_media "$1" ;;
-        manual) rtd_support_manual ;;
-        reconnect) $RTD_GUI --title "Reconnect over SSH" --msgbox \
-            "If SSH disconnects, sign in again as the same user and run byobu. Select the existing RTD session to resume your work." 0 0 ;;
-        about) display_notice ;;
-        *) return 1 ;;
-    esac
+        # Route the selected catalog entry to its implementation.
+
+        case $1 in
+                info) rtd_support_information ;;
+                monitor) rtd_support_monitor ;;
+                services) rtd_admin_services ;;
+                users) rtd_admin_browse users "Local users" ;;
+                groups) rtd_admin_browse groups "Local groups" ;;
+                new_user)
+                        rtd_admin_prompt "New local user name:" || return
+                        rtd_admin_run "Create local user $REPLY with a home directory" useradd -m -- "$REPLY" ;;
+                new_group)
+                        rtd_admin_prompt "New local group name:" || return
+                        rtd_admin_run "Create local group $REPLY" groupadd -- "$REPLY" ;;
+                packages) rtd_admin_packages ;;
+                update) software::update_all_ui rtd_support_updates ;;
+                update_all) rtd_support_updates ;;
+                terminal) rtd_setup_choices_cli_workstation ;;
+                ppa|cleanup) rtd_support_ppa "$1" ;;
+                fonts) rtd_admin_run "Remove all configured non-Western fonts" oem::remove_non_western_latin_fonts ;;
+                upgrade)
+                        $RTD_GUI --defaultno --yesno "Start the operating system upgrade? This can change repositories and reboot the host." 0 0 &&
+                                oem::distro_release_upgrade --interactive ;;
+                sec_*) rtd_support_security "${1#sec_}" ;;
+                password) rtd_support_console "Change password" passwd -- "${SUDO_USER:-$(id -un)}" ;;
+                breach) security::check_if_password_pOwned ;;
+                disk_key)
+                        local device
+                        local -a disks=()
+
+                        while IFS= read -r device; do
+                                disks+=("$device" "$device")
+                        done < <(blkid -t TYPE=crypto_LUKS -o device)
+
+                        if (( ! ${#disks[@]} )); then
+                                dialog::display_error "No LUKS devices found."
+                                return 1
+                        fi
+                        device=$(rtd_admin_select --no-tags --menu "Select the encrypted device" 0 0 0 "${disks[@]}") || return
+                        $RTD_GUI --defaultno --yesno "Change the disk passphrase on $device?" 0 0 &&
+                                rtd_support_console "Change passphrase: $device" cryptsetup luksChangeKey "$device" ;;
+                vms) show_manage_vm_gui ;;
+                server|desktop) rtd_support_media "$1" ;;
+                manual) rtd_support_manual ;;
+                reconnect) $RTD_GUI --title "Reconnect over SSH" --msgbox \
+                                "If SSH disconnects, sign in again as the same user and run byobu. Select the existing RTD session to resume your work." 0 0 ;;
+                about) display_notice ;;
+                *) return 1 ;;
+        esac
+
 }
 
 show_main_menu() {
-    local choice previous=""
-    local -a support_items
-    rtd_support_catalog
-    while true; do
-        if [[ $RTD_GUI == rtd_support_widget ]]; then
-            choice=$(python3 -I "$RTD_SUPPORT_UI" --home "$previous" "${support_items[@]}") || return 1
-            [[ -n $choice ]] || break
-        else
-            choice=$(rtd_support_dialog_menu "$previous") || break
-        fi
-        previous=$choice
-        rtd_support_dispatch "$choice"
-    done
-    clear
-    return 0
+        # Display the main support categories.
+        local choice previous=""
+        local -a support_items
+        rtd_support_catalog
+
+        while true; do
+                if [[ $RTD_GUI == rtd_support_widget ]]; then
+                        choice=$(python3 -I "$RTD_SUPPORT_UI" --home "$previous" "${support_items[@]}") || return 1
+                        [[ -n $choice ]] || break
+                else
+                        choice=$(rtd_support_dialog_menu "$previous") || break
+                fi
+                previous=$choice
+                rtd_support_dispatch "$choice"
+        done
+
+        clear
+        return 0
 }
 
 # Start the multiplexer as the login user, before elevation. The session
 # marker survives sudo even when sudo filters TMUX, STY and BYOBU_BACKEND.
 rtd_support_session() {
-    local script=$1 session="RTD Simple Server Support Tools"
-    shift
-    [[ ${1:-} == --dialog ]] && session+=" (Dialog)"
-    local -a byobu_command=(byobu)
-    if command -v byobu-tmux >/dev/null && command -v tmux >/dev/null; then
-        byobu_command=(byobu-tmux)
-    elif command -v byobu-screen >/dev/null && command -v screen >/dev/null; then
-        byobu-screen -S "${session// /-}" -R bash "$script" --in-session "$@"
-        return
-    fi
-    "${byobu_command[@]}" new-session -A -s "$session" bash "$script" --in-session "$@"
+        # Run the interactive menu until the user exits.
+        local script=$1 session="RTD Simple Server Support Tools"
+        shift
+        [[ ${1:-} == --dialog ]] && session+=" (Dialog)"
+        local -a byobu_command=(byobu)
+        if command -v byobu-tmux >/dev/null && command -v tmux >/dev/null; then
+                byobu_command=(byobu-tmux)
+        elif command -v byobu-screen >/dev/null && command -v screen >/dev/null; then
+                byobu-screen -S "${session// /-}" -R bash "$script" --in-session "$@"
+                return
+        fi
+        "${byobu_command[@]}" new-session -A -s "$session" bash "$script" --in-session "$@"
 }
 
 rtd_support_main() {
-    local script arg in_session=no about=no manual=no
-    local -a options=()
-    script=$(readlink -f -- "${BASH_SOURCE[0]}") || return 1
-    for arg in "$@"; do
-        case $arg in
-            --dialog) options=(--dialog) ;;
-            --in-session) in_session=yes ;;
-            --manual) manual=yes ;;
-            about|--about|--help|-h) about=yes ;;
-            *) printf 'Usage: %s [--dialog] [--manual | --help]\n' "${0##*/}" >&2; return 2 ;;
-        esac
-    done
-    if [[ $manual == yes ]]; then
-        if [[ -t 0 && -t 1 ]]; then
-            rtd_support_select_ui "${options[0]:-}" 2>/dev/null || RTD_GUI=text
+        # Select the interface and start the requested support workflow.
+        local script arg in_session=no about=no manual=no
+        local -a options=()
+        script=$(readlink -f -- "${BASH_SOURCE[0]}") || return 1
+
+        for arg in "$@"; do
+
+                case $arg in
+                        --dialog) options=(--dialog) ;;
+                        --in-session) in_session=yes ;;
+                        --manual) manual=yes ;;
+                        about|--about|--help|-h) about=yes ;;
+                        *) printf 'Usage: %s [--dialog] [--manual | --help]\n' "${0##*/}" >&2; return 2 ;;
+                esac
+
+        done
+
+        if [[ $manual == yes ]]; then
+                if [[ -t 0 && -t 1 ]]; then
+                        rtd_support_select_ui "${options[0]:-}" 2>/dev/null || RTD_GUI=text
+                fi
+                rtd_support_manual
+                return
         fi
-        rtd_support_manual
-        return
-    fi
-    if [[ $about == yes && ( ! -t 0 || ! -t 1 ) ]]; then
-        printf 'Usage: %s [--dialog] [--manual | --help]\nUse --manual for the offline user manual or --dialog for the classic interface.\n' "${0##*/}"
-        return 0
-    fi
-    if [[ $about == yes ]]; then
+        if [[ $about == yes && ( ! -t 0 || ! -t 1 ) ]]; then
+                printf 'Usage: %s [--dialog] [--manual | --help]\nUse --manual for the offline user manual or --dialog for the classic interface.\n' "${0##*/}"
+                return 0
+        fi
+        if [[ $about == yes ]]; then
+                rtd_support_select_ui "${options[0]:-}" || return 1
+                display_notice
+                return
+        fi
+        if [[ $in_session != yes && -z ${TMUX:-}${STY:-} && -z ${BYOBU_BACKEND:-} ]]; then
+                if ! command -v byobu >/dev/null; then
+                        # Install only the missing session dependency, then launch it
+                        # under the original user, not under sudo.
+                        if (( EUID )); then
+                                sudo -H bash "$script" --install-byobu || return 1
+                        else
+                                rtd::bootstrap_library _rtd_library >/dev/null || return 1
+                                software::check_native_package_dependency byobu || return 1
+                        fi
+                fi
+                rtd_support_session "$script" "${options[@]}"
+                return
+        fi
+        if (( EUID )); then
+                sudo -H bash "$script" --in-session "${options[@]}"
+                return
+        fi
+        rtd::bootstrap_library _rtd_library >/dev/null || {
+                printf 'Failed to load _rtd_library\n' >&2
+                return 1
+        }
+        BRANDING=$(dialog::build_backtitle "Simple Support Tool" "$RTD_Version")
         rtd_support_select_ui "${options[0]:-}" || return 1
-        display_notice
-        return
-    fi
-    if [[ $in_session != yes && -z ${TMUX:-}${STY:-} && -z ${BYOBU_BACKEND:-} ]]; then
-        if ! command -v byobu >/dev/null; then
-            # Install only the missing session dependency, then launch it
-            # under the original user, not under sudo.
-            if (( EUID )); then
-                sudo -H bash "$script" --install-byobu || return 1
-            else
-                rtd::bootstrap_library _rtd_library >/dev/null || return 1
-                software::check_native_package_dependency byobu || return 1
-            fi
-        fi
-        rtd_support_session "$script" "${options[@]}"
-        return
-    fi
-    if (( EUID )); then
-        sudo -H bash "$script" --in-session "${options[@]}"
-        return
-    fi
-    rtd::bootstrap_library _rtd_library >/dev/null || {
-        printf 'Failed to load _rtd_library\n' >&2
-        return 1
-    }
-    BRANDING=$(dialog::build_backtitle "Simple Support Tool" "$RTD_Version")
-    rtd_support_select_ui "${options[0]:-}" || return 1
-    show_notice_on_fist_run
-    show_main_menu
+        show_notice_on_fist_run
+        show_main_menu
 }
 
 if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
-    if [[ ${1:-} == --install-byobu && $EUID == 0 ]]; then
-        rtd::bootstrap_library _rtd_library >/dev/null && software::check_native_package_dependency byobu
-    else
-        rtd_support_main "$@"
-    fi
+        if [[ ${1:-} == --install-byobu && $EUID == 0 ]]; then
+                rtd::bootstrap_library _rtd_library >/dev/null && software::check_native_package_dependency byobu
+        else
+                rtd_support_main "$@"
+        fi
 fi

@@ -1,3 +1,15 @@
+#:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+#::  test_compression_recipe.py // Linux
+#:: Author(s):    RTD team
+#:: Version:      Repository revision
+#::
+#:: Purpose:      Keep unavailable RAR extras from preventing Debian OEM finalization.
+#:: Value:        Catch regressions in compression recipe before deployment.
+#:: Usage:        Run from the checkout as a normal user, without sudo.
+#:: Examples:     python3 -B -m unittest discover -s core/tests -p test_compression_recipe.py
+#:: Dependencies: Python 3 unittest and the local RTD checkout; Bash for shell fixtures.
+#:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+
 """Keep unavailable RAR extras from preventing Debian OEM finalization."""
 import os
 from pathlib import Path
@@ -9,6 +21,7 @@ CORE = Path(__file__).resolve().parents[1]
 
 class CompressionRecipeTests(unittest.TestCase):
     def test_core_failures_remain_fatal_and_optional_codecs_do_not_block(self):
+        # Check core failures remain fatal and optional codecs do not block.
         name = 'recipe:_ADM:_Compression_Tools () {'
         function = name + (CORE / '_rtd_recipies.info').read_text().split(
             name, 1
@@ -23,6 +36,7 @@ software::check_native_package_dependency() { echo "required:$*"; return "$CORE_
 software::add_native_package() { echo "optional:$*"; return 0; }
 dependency::command_exists() { return "$COMMAND_RESULT"; }
 """ + function + '\nrecipe:_ADM:_Compression_Tools'
+
         for core, flatpak, command in ((0, 0, 0), (1, 0, 0), (0, 1, 0), (0, 0, 1)):
             with self.subTest(core=core, flatpak=flatpak, command=command):
                 result = subprocess.run(
@@ -37,6 +51,7 @@ dependency::command_exists() { return "$COMMAND_RESULT"; }
                 self.assertIn('optional:zip rar 7zip-rar', result.stdout)
 
     def test_fedora_accepts_existing_7z_without_obsolete_package_names(self):
+        # Check Fedora accepts existing 7z without obsolete package names.
         name = 'recipe:_ADM:_Compression_Tools () {'
         function = name + (CORE / '_rtd_recipies.info').read_text().split(
             name, 1

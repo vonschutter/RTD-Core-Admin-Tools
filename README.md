@@ -103,3 +103,5 @@ flowchart LR
 Several RTD tools intentionally make system-level changes. In particular, review the prompts before using disk-writing, network-routing, security-hardening, backup, virtual-machine, or operating-system configuration commands. Module documentation identifies the expected effects and requirements for these workflows.
 
 Contributions and corrections are welcome; see the repository license for terms.
+
+[Configuration files and command registration](docs/CONFIGURATION_FILES.md)

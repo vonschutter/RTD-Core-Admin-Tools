@@ -1,3 +1,15 @@
+#:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+#::  bundle_manager.py // Linux
+#:: Author(s):    RTD team
+#:: Version:      Repository revision
+#::
+#:: Purpose:      Browse and review RTD software choices with GTK 3 and PyGObject.
+#:: Value:        Review software changes before authorizing package operations.
+#:: Usage:        Open the picker as a desktop user through the bundle manager.
+#:: Examples:     rtd-oem-bundle-manager
+#:: Dependencies: Python 3, GTK 3, PyGObject and the bundle worker.
+#:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+
 """Browse and review RTD software choices with GTK 3 and PyGObject.
 
 Run rtd-oem-bundle-manager --install-menu as a desktop user. The Bash worker
@@ -32,10 +44,12 @@ class App:
 
     @property
     def source(self):
+        """Identify the package source shown in the picker."""
         kind, package = self.key.split(":", 1)
         return STORES[kind] + ("  ·  " + package if kind != "setup" else "  ·  Cannot be undone")
 
     def eligible(self, remove):
+        """Check whether an item can participate in the current operation."""
         if remove:
             return self.state == "installed" and not self.key.startswith("extension:")
         return self.state in ("missing", "action")
@@ -51,17 +65,21 @@ class Bundle:
 
     @property
     def action(self):
+        """Determine the requested package state transition."""
         return self.apps[0].state == "action"
 
     def matches(self, query, remove):
+        """Match a search query against the catalog entry."""
         whole = query in f"{self.name} {self.category} {self.description}".casefold()
         return [app for app in self.apps if (not remove or app.eligible(True))
                 and (whole or query in f"{app.name} {app.key}".casefold())]
 
 
 def parse_catalog(lines):
+    """Decode the worker’s inventory into picker records."""
     bundles = []
     keys = set()
+
     for line in lines:
         if line.startswith("@"):
             bundles.append(Bundle(*line[1:].split("|")))
@@ -72,6 +90,7 @@ def parse_catalog(lines):
                 raise ValueError(f"Invalid inventory row: {line}")
             keys.add(app.key)
             bundles[-1].apps.append(app)
+
     if not bundles or any(not item.apps for item in bundles):
         raise ValueError("No complete bundles found.")
     return bundles
@@ -80,6 +99,7 @@ def parse_catalog(lines):
 class Selection:
     """Search never changes a pending request, including across bundles."""
     def __init__(self, bundles, remove=False):
+        """Initialize selection and filtering state."""
         self.bundles = bundles
         self.remove = remove
         self.baskets = {False: set(), True: set()}
@@ -88,14 +108,17 @@ class Selection:
 
     @property
     def selected(self):
+        """Return the current package selection."""
         return self.setup if self.oem else self.baskets[self.remove]
 
     def filtered(self, text):
+        """List entries matching the active filters."""
         query = text.strip().casefold()
         return [(bundle, matches) for bundle in self.bundles if bundle.action == self.oem
                 if (matches := bundle.matches(query, self.remove))]
 
     def toggle(self, apps):
+        """Change the selection of one catalog item."""
         eligible = {app.key for app in apps if app.eligible(self.remove)
                     and (app.state == "action") == self.oem}
         if self.oem:
@@ -110,12 +133,16 @@ class Selection:
             self.selected.update(eligible)
 
     def plan(self):
+        """Collect the requested operations for review."""
         # A shared app (for example GIMP in two recipes) is a single change.
         unique = {}
+
         for bundle in self.bundles:
+
             for app in bundle.apps:
                 if app.key in self.selected and app.eligible(self.remove):
                     unique.setdefault(app.key, app)
+
         items = list(unique.values())
         # e.g. remove selected plug-ins before their parent application.
         return list(reversed(items)) if self.remove else items
@@ -177,6 +204,7 @@ progressbar progress {background: linear-gradient(to right,#0069c1,#00a6d9);}
 
 
 def box(parent, name="", gap=0, row=False, expand=False):
+    """Create a layout container with consistent spacing."""
     widget = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL if row else Gtk.Orientation.VERTICAL, spacing=gap)
     widget.set_name(name)
     parent.pack_start(widget, expand, True, 0)
@@ -184,6 +212,7 @@ def box(parent, name="", gap=0, row=False, expand=False):
 
 
 def label(parent, text, name="hint", expand=False, wrap=False):
+    """Create a label with the requested text alignment."""
     widget = Gtk.Label(label=text, xalign=0)
     widget.set_name(name)
     if wrap:
@@ -196,6 +225,7 @@ def label(parent, text, name="hint", expand=False, wrap=False):
 
 
 def icon(parent, name, style="muted", large=False):
+    """Resolve a catalog icon for display."""
     theme = Gtk.IconTheme.get_default()
     symbol = next((candidate for candidate in (name + "-symbolic", name, "application-x-executable-symbolic")
                    if theme.has_icon(candidate)), "application-x-executable")
@@ -207,6 +237,7 @@ def icon(parent, name, style="muted", large=False):
 
 
 def button(parent, text, callback, style="", small=False):
+    """Build a button and connect its handler."""
     widget = Gtk.Button(label=text) if text else Gtk.Button()
     if style:
         widget.set_name(style)
@@ -219,11 +250,14 @@ def button(parent, text, callback, style="", small=False):
 
 
 def clear(parent):
+    """Remove the current child widgets."""
+
     for child in parent.get_children():
         child.destroy()
 
 
 def scrollbox(parent, gap=6):
+    """Wrap long content in a scrolling viewport."""
     scroll = Gtk.ScrolledWindow()
     scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
     parent.pack_start(scroll, True, True, 0)
@@ -235,16 +269,19 @@ def scrollbox(parent, gap=6):
 
 class Panel(Gtk.Box):
     def do_get_preferred_width(self):
+        """Report the widget width needed for the current layout."""
         minimum, _ = Gtk.Box.do_get_preferred_width(self)
         return minimum, max(966, minimum)
 
     def do_get_preferred_height_for_width(self, width):
+        """Measure the content at the available width."""
         minimum, _ = Gtk.Box.do_get_preferred_height_for_width(self, width)
         return minimum, max(724, minimum)
 
 
 class Manager(Gtk.Window):
     def __init__(self, option):
+        """Initialize the application window and inventory controls."""
         GLib.set_prgname("rtd-oem-bundle-manager")
         super().__init__(title="RTD Software Bundles")
         css = Gtk.CssProvider()
@@ -288,6 +325,7 @@ class Manager(Gtk.Window):
             GLib.idle_add(self.about)
 
     def fit(self, widget, allocation):
+        """Fit the window to the available work area."""
         style = self.get_style_context()
         if allocation.height < 705 or allocation.width < 850:
             style.add_class("compact")
@@ -296,6 +334,7 @@ class Manager(Gtk.Window):
         self.badge.set_visible(allocation.width >= 580)
 
     def window_state(self, widget, event):
+        """Track changes in window presentation."""
         self.full = bool(event.new_window_state & Gdk.WindowState.FULLSCREEN)
         wide = self.full or event.new_window_state & Gdk.WindowState.MAXIMIZED
         style = self.get_style_context()
@@ -313,12 +352,14 @@ class Manager(Gtk.Window):
         self.mode.set_tooltip_text("Exit full screen (Esc)" if self.full else "Full screen (F11)")
 
     def toggle_fullscreen(self):
+        """Switch between normal and full-screen browsing."""
         if self.full:
             self.unfullscreen()
         else:
             self.fullscreen()
 
     def key(self, widget, event):
+        """Handle keyboard shortcuts in the picker."""
         if event.keyval == Gdk.KEY_Escape:
             self.unfullscreen()
         elif event.keyval == Gdk.KEY_F11:
@@ -330,6 +371,7 @@ class Manager(Gtk.Window):
         return True
 
     def close_window(self, *_):
+        """Handle a close request without losing active work."""
         if self.running:
             self.hide()
         else:
@@ -337,6 +379,7 @@ class Manager(Gtk.Window):
         return True
 
     def about(self):
+        """Display bundle manager information."""
         dialog = Gtk.MessageDialog(transient_for=self, modal=True, buttons=Gtk.ButtonsType.CLOSE,
                                    text="RTD Software Bundles")
         dialog.format_secondary_text("Choose an entire capability or just the titles you need. "
@@ -347,6 +390,7 @@ class Manager(Gtk.Window):
         return False
 
     def page(self, title):
+        """Switch to the requested view."""
         self.search = None
         clear(self.body)
         clear(self.foot)
@@ -355,6 +399,7 @@ class Manager(Gtk.Window):
         return row
 
     def refresh(self):
+        """Request a fresh catalog from the worker."""
         self.page("Checking installed software")
         label(self.body, "Reading system packages, Flatpaks and Snaps…")
         button(self.foot, "Close", self.close_window)
@@ -363,6 +408,7 @@ class Manager(Gtk.Window):
         self.run(["/bin/bash", LAUNCHER, "--catalog"], lines.append, lambda code: self.loaded(code, lines))
 
     def loaded(self, code, lines):
+        """Reconcile worker output with the displayed inventory."""
         try:
             if code:
                 raise ValueError("\n".join(lines[-5:]) or "The software inventory could not be read.")
@@ -380,12 +426,15 @@ class Manager(Gtk.Window):
             self.model.oem = previous.oem
             self.model.setup = {a.key for b in bundles if b.action for a in b.apps
                                 if a.key in previous.setup}
+
             for mode, keys in previous.baskets.items():
                 self.model.baskets[mode] = {app.key for bundle in bundles for app in bundle.apps
                                             if app.key in keys and app.eligible(mode)}
+
         self.browse()
 
     def browse(self):
+        """Show the catalog browsing view."""
         row = self.page("Software bundles")
         self.add_tab = button(row, "Add software", lambda: self.change_mode(False))
         self.remove_tab = button(row, "Remove software", lambda: self.change_mode(True))
@@ -410,6 +459,7 @@ class Manager(Gtk.Window):
             self.nav_rows[self.active][0].grab_focus()
 
     def change_mode(self, remove, oem=False):
+        """Switch the picker between package operations."""
         if remove == self.remove and self.model.oem == oem:
             return
         self.remove = self.model.remove = remove
@@ -419,19 +469,24 @@ class Manager(Gtk.Window):
         self.populate()
 
     def search_changed(self, entry):
+        """Update filtering from the search field."""
         self.query = entry.get_text()
         self.populate()
 
     def populate(self):
+        """Populate the current category with matching entries."""
         clear(self.nav)
         self.nav_rows = {}
         self.matches = self.model.filtered(self.query)
+
         for tab in (self.add_tab, self.remove_tab, self.oem_tab):
             tab.get_style_context().remove_class("selected")
             tab.get_style_context().remove_class("minus")
+
         tab = self.oem_tab if self.model.oem else self.remove_tab if self.remove else self.add_tab
         tab.get_style_context().add_class("minus" if self.remove else "selected")
         category = None
+
         for bundle, apps in self.matches:
             if category != bundle.category:
                 category = bundle.category
@@ -446,6 +501,7 @@ class Manager(Gtk.Window):
             count = label(content, "", "meta")
             item.set_tooltip_text(bundle.description + "  ·  Count: installed / total")
             self.nav_rows[bundle.name] = (item, count)
+
         self.nav.show_all()
         if self.active not in self.nav_rows:
             self.active = next((b.name for b, apps in self.matches if any(a.eligible(self.remove) for a in apps)),
@@ -453,6 +509,7 @@ class Manager(Gtk.Window):
         self.show_bundle(self.active)
 
     def show_bundle(self, name):
+        """Display the applications in a bundle."""
         self.active = name
         clear(self.detail)
         self.app_rows = {}
@@ -470,6 +527,7 @@ class Manager(Gtk.Window):
                 self.bulk = button(header, "", lambda: self.toggle(apps), small=True)
             label(self.detail, bundle.description, "hint", wrap=True)
             entries = scrollbox(self.detail)
+
             for app in apps:
                 item = button(entries, "", lambda a=app: self.toggle([a]))
                 item.get_style_context().add_class("item")
@@ -483,23 +541,28 @@ class Manager(Gtk.Window):
                 state = label(content, "", "meta")
                 mark = icon(content, "list-add")
                 self.app_rows[app.key] = (item, state, mark)
+
             if any(a.state == "unknown" for a in apps):
                 label(self.detail, "Inventory unavailable. Check the package service and refresh.", "danger", wrap=True)
         self.sync()
         self.detail.show_all()
 
     def clear_selection(self):
+        """Discard pending package choices."""
         self.model.selected.clear()
         self.sync()
 
     def toggle(self, apps):
+        """Update one package choice from its control."""
         self.model.toggle(apps)
         self.sync()
 
     def sync(self):
+        """Reflect the selection in counts and action buttons."""
         selected = self.model.selected
         count = len(selected)
         action = "remove" if self.remove else "add"
+
         for bundle, apps in self.matches:
             item, indicator = self.nav_rows[bundle.name]
             style = item.get_style_context()
@@ -521,6 +584,7 @@ class Manager(Gtk.Window):
                 self.bulk.set_sensitive(bool(eligible))
             self.counter.set_text("Apply individually" if bundle.action else
                                   f"{installed} of {len(bundle.apps)} installed   ·   {picked} selected")
+
             for app in apps:
                 item, state, mark = self.app_rows[app.key]
                 chosen = app.key in selected
@@ -541,6 +605,7 @@ class Manager(Gtk.Window):
                 state.set_name(color)
                 mark.set_name(color)
                 mark.set_from_icon_name(symbol + "-symbolic", Gtk.IconSize.BUTTON)
+
         self.reset.set_sensitive(bool(count))
         self.review_button.set_sensitive(bool(count))
         if self.model.oem:
@@ -554,6 +619,7 @@ class Manager(Gtk.Window):
         self.status.set_text(summary)
 
     def review(self):
+        """Present the planned changes before elevation."""
         plan = self.model.plan()
         if not plan:
             return
@@ -579,16 +645,19 @@ class Manager(Gtk.Window):
             if extras:
                 label(self.body, "May also set up: " + "; ".join(extras) + ".", "hint", wrap=True)
         listing = scrollbox(self.body)
+
         for app in plan:
             row = box(listing, "detail", 6, True)
             label(row, app.name, "name", True, True)
             label(row, app.source, "meta")
+
         label(self.foot, f"{len(plan)} selected", "hint", True)
         button(self.foot, "Back", self.browse)
         button(self.foot, verb, lambda: self.apply(plan), "remove" if self.remove or action else "go")
         self.panel.show_all()
 
     def apply(self, plan):
+        """Submit the reviewed selection to the package worker."""
         self.running = True
         self.page("Removing software" if self.remove else "Applying changes")
         self.current = label(self.body, "Waiting for administrator authorization…", "blue", wrap=True)
@@ -612,6 +681,7 @@ class Manager(Gtk.Window):
         success = set()
 
         def output(line):
+            """Append worker messages to the activity view."""
             event, _, key = line.partition(" ")
             if key in items and event == "RTD_BEGIN":
                 self.current.set_text(f"Step {len(finished) + 1} of {len(plan)}   ·   {items[key].name}")
@@ -630,6 +700,7 @@ class Manager(Gtk.Window):
                 buf.delete(buf.get_start_iter(), buf.get_iter_at_line(100))
 
         def done(code):
+            """Handle the worker result and refresh package state."""
             self.running = False
             if not self.get_visible():
                 Gtk.main_quit()
@@ -679,13 +750,16 @@ class Manager(Gtk.Window):
         partial = ""
 
         def receive(channel, condition):
+            """Receive a worker update for the GTK session."""
             nonlocal partial
             data = os.read(channel.fileno(), 16384)
             lines = re.split(r"[\r\n]", partial + decoder.decode(data, final=not data))
             partial = lines.pop()
+
             for line in lines:
                 if line:
                     output(line)
+
             if data:
                 return True
             if partial:

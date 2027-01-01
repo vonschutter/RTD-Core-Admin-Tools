@@ -1,3 +1,15 @@
+#:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+#::  test_iso_workspace_safety.py // Linux
+#:: Author(s):    RTD team
+#:: Version:      Repository revision
+#::
+#:: Purpose:      ISO workspaces/extraction only remove resources owned by their operation.
+#:: Value:        Catch regressions in ISO workspace safety before deployment.
+#:: Usage:        Run from the checkout as a normal user, without sudo.
+#:: Examples:     python3 -B -m unittest discover -s core/tests -p test_iso_workspace_safety.py
+#:: Dependencies: Python 3 unittest and the local RTD checkout; Bash for shell fixtures.
+#:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+
 """ISO workspaces/extraction only remove resources owned by their operation."""
 import os
 from pathlib import Path
@@ -13,12 +25,14 @@ HELPERS = '\n'.join(library_function(n) for n in (
 
 class IsoWorkspaceSafetyTests(unittest.TestCase):
     def run_shell(self, source, root, **env):
+        # Run the workspace helper with disposable inputs.
         return subprocess.run(['bash', '--noprofile', '--norc', '-c',
                                'write_error() { echo "$*" >&2; }\nsystem::log_item() { :; }\n' + source],
                               capture_output=True, text=True, timeout=5,
                               env={**os.environ, 'TMPDIR': str(root), **env})
 
     def test_cleanup_uses_registered_root_and_preserves_unrelated_global_paths(self):
+        # Check cleanup uses registered root and preserves unrelated global paths.
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             keep = root / 'keep'
@@ -46,6 +60,7 @@ system::prepare_environment_for_iso_creation --cleanup
             self.assertTrue(stale.is_dir())
 
     def test_cleanup_refuses_tampered_marker_and_unregistered_directories(self):
+        # Check cleanup refuses tampered marker and unregistered directories.
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             result = self.run_shell(HELPERS + r'''
@@ -60,7 +75,9 @@ if oem::task::iso::cleanup_workspace; then exit 98; fi
             self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_extraction_stages_and_cleans_up_without_clearing_existing_files(self):
+        # Check extraction stages and cleans up without clearing existing files.
         wrapper = library_function('oem::task::iso::extract_iso')
+
         for mode in ('new', 'empty', 'nonempty', 'failure', 'symlink'):
             with self.subTest(mode=mode), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)
@@ -98,6 +115,8 @@ oem::task::iso::_extract_iso_into_owned_directory() {
                     self.assertFalse(dest.exists())
 
     def test_prepare_and_cleanup_own_workspace_and_unwind_setup_failures(self):
+        # Check prepare and cleanup own workspace and unwind setup failures.
+
         for failed in ('', 'child-directory', 'output-directory'):
             with self.subTest(failed=failed), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)

@@ -1,3 +1,15 @@
+#:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+#::  rtd_support_security.py // Linux
+#:: Author(s):    RTD team
+#:: Version:      Repository revision
+#::
+#:: Purpose:      Local security posture and guarded maintenance for RTD Simple Support.
+#:: Value:        Separate local reporting from confirmed administrator actions.
+#:: Usage:        Use the Security menu for changes or request a read-only dashboard.
+#:: Examples:     python3 -I rtd_support_security.py dashboard
+#:: Dependencies: Python 3 and the system tools for the selected operation.
+#:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+
 """Local security posture and guarded maintenance for RTD Simple Support.
 
 Reports use existing local data. Only explicitly selected actions write state.
@@ -42,10 +54,12 @@ PROFILES = {
 
 
 def now():
+    """Format a timestamp for local security records."""
     return dt.datetime.now(dt.timezone.utc).isoformat(timespec='seconds')
 
 
 def safe(text):
+    """Clean untrusted text for terminal display."""
     return ''.join(c if c.isprintable() or c in '\n\t' else '?' for c in text)
 
 
@@ -61,6 +75,7 @@ def run(*args, timeout=12):
 
 
 def checked(*args, timeout=12):
+    """Require successful completion of the requested utility."""
     code, out, err = run(*args, timeout=timeout)
     if code:
         raise RuntimeError(err or out or f'{args[0]} failed ({code})')
@@ -68,6 +83,7 @@ def checked(*args, timeout=12):
 
 
 def private_dir(path):
+    """Prepare a private directory for security state."""
     path.mkdir(mode=0o700, exist_ok=True)
     st = path.lstat()
     if not stat.S_ISDIR(st.st_mode) or st.st_uid != os.geteuid() or st.st_mode & 0o077:
@@ -76,6 +92,7 @@ def private_dir(path):
 
 
 def save(path, text):
+    """Publish a local state file with restricted permissions."""
     with tempfile.NamedTemporaryFile(dir=path.parent, mode='w', encoding='utf-8', delete=False) as out:
         out.write(text)
     try:
@@ -86,13 +103,16 @@ def save(path, text):
 
 
 def record(event):
+    """Append a maintenance event to the audit history."""
     with (private_dir(STATE) / 'history.log').open('a') as log:
         log.write(f'{now()}  uid={os.environ.get("SUDO_UID", os.getuid())}  {event}\n')
 
 
 def firewall():
+    """Read the active host firewall configuration."""
     active = []
     info = []
+
     for binary, args in [('ufw', ['status', 'verbose']), ('firewall-cmd', ['--state'])]:
         if not shutil.which(binary):
             continue
@@ -100,6 +120,7 @@ def firewall():
         info.append(f'{binary}: {out or err or "no status"}')
         if rc == 0 and (out.startswith('Status: active') or out == 'running'):
             active.append(binary)
+
     if not active and shutil.which('nft'):
         rc, out, err = run('nft', 'list', 'tables')
         if not rc and out:
@@ -146,16 +167,19 @@ def support_date(release=Path('/etc/os-release'), catalog=Path('/usr/share/distr
 
 
 def ssh_settings():
+    """Inspect the effective SSH daemon settings."""
     return dict(line.split(' ', 1) for line in checked('sshd', '-T').splitlines() if ' ' in line)
 
 
 def ssh_events():
+    """Collect recent SSH authentication events."""
     raw = checked('journalctl', '--no-pager', '--since=-24h', '-n', '5000', '-o', 'short-iso',
                   '_COMM=sshd', '+', '_COMM=sshd-session')
     return [line for line in raw.splitlines() if re.search(r'Failed (password|publickey|keyboard-interactive)|Accepted |authentication failure', line)]
 
 
 def signatures():
+    """Report antivirus signature status."""
     files = [Path('/var/lib/clamav') / ('daily.' + ext) for ext in ('cld', 'cvd')]
     try:
         dates = [p.stat().st_mtime for p in files if p.is_file()]
@@ -168,10 +192,14 @@ def signatures():
 
 
 def baseline(etc=Path('/etc')):
+    """Capture file metadata for later comparison."""
     paths = {etc / name for name in BASE_FILES}
+
     for pattern in BASE_GLOBS:
         paths.update(etc.glob(pattern))
+
     result = {}
+
     for path in sorted(paths):
         try:
             st = path.lstat()
@@ -184,12 +212,15 @@ def baseline(etc=Path('/etc')):
         else:
             continue
         result[str(path)] = [st.st_uid, st.st_gid, stat.S_IMODE(st.st_mode), value]
+
     if not result:
         raise RuntimeError('No readable baseline files.')
     return result
 
 
 def changes(old, new):
+    """Compare two inventories for additions, removals and changes."""
+
     for path in sorted(old.keys() | new.keys()):
         if path not in old:
             yield 'Added: ' + path
@@ -200,6 +231,7 @@ def changes(old, new):
 
 
 def integrity():
+    """Report differences against the recorded baseline."""
     saved = json.loads((STATE / 'baseline.json').read_text())
     return saved['date'], list(changes(saved['files'], baseline()))
 
@@ -209,6 +241,7 @@ def assess(profile='server'):
     findings = []
 
     def add(key, status, title, detail, advice):
+        """Append a finding and its remediation guidance."""
         findings.append(dict(key=key, status=status, title=title, detail=detail, advice=advice))
 
     active, _ = firewall()
@@ -220,6 +253,7 @@ def assess(profile='server'):
             config = ssh_settings()
         except RuntimeError:
             config = {}
+
         for key, title, desired in [('permitrootlogin', 'SSH root login', 'no'),
                                     ('passwordauthentication', 'SSH password login', 'no'),
                                     ('kbdinteractiveauthentication', 'SSH keyboard-interactive', 'no')]:
@@ -232,6 +266,7 @@ def assess(profile='server'):
             add('ssh', status, title, value if value in ('yes', 'no', 'prohibit-password', 'without-password',
                 'forced-commands-only') else 'Check effective policy',
                 'Check Match rules and required MFA. Test a separate non-root key login before restricting access.')
+
     else:
         add('ssh', 'N/A', 'OpenSSH server', 'sshd not installed or not on PATH', 'Verify whether remote login is needed.')
     if profile == 'desktop':
@@ -267,6 +302,7 @@ def assess(profile='server'):
     else:
         status, message = 'MISSING', 'ClamAV not installed'
     add('av', status, 'Antivirus', message, 'Check signatures before scanning. Start with a report-only scan.')
+
     for key, title, units in [
             ('bans', 'Fail2Ban', ['fail2ban.service']), ('logs', 'Auditing', ['auditd.service']),
             ('patches', 'Update automation', ['apt-daily-upgrade.timer', 'dnf-automatic.timer',
@@ -278,6 +314,7 @@ def assess(profile='server'):
             status = 'MISSING' if profile != 'public' else 'ATTENTION'
         add(key, status, title, 'Active' if running else 'No confirmed active unit',
             'Verify service policy and coverage; an active timer does not prove successful installation.')
+
     try:
         events = ssh_events()
         failures = sum('Accepted ' not in line for line in events)
@@ -286,6 +323,7 @@ def assess(profile='server'):
             'Review recent login events. Limited to the last 5,000 SSH records; entries are not unique attempts.')
     except RuntimeError:
         add('logs', 'UNKNOWN', 'SSH failures · 24 h', 'Journal unavailable', 'Check log access and retention.')
+
     for path, label in [('kernel/randomize_va_space', 'Address randomization'),
                         ('kernel/dmesg_restrict', 'Kernel log restrictions'),
                         ('fs/protected_symlinks', 'Symlink protection')]:
@@ -296,6 +334,7 @@ def assess(profile='server'):
         except (OSError, ValueError):
             status, detail = 'UNKNOWN', 'Unavailable'
         add('hardening', status, label, detail, 'Review ' + path.replace('/', '.') + ' against local policy.')
+
     rc, mode, _ = run('getenforce')
     if not rc and mode in ('Enforcing', 'Permissive', 'Disabled'):
         status, detail = ('OK' if mode == 'Enforcing' else 'REVIEW'), 'SELinux: ' + mode
@@ -332,20 +371,24 @@ def assess(profile='server'):
 
 
 def render(report, detailed=True):
+    """Format the assessment for terminal display."""
     yield 'RTD SECURITY OVERVIEW  ·  ' + report['date']
     yield PROFILES[report['profile']]
     totals = Counter(row['status'] for row in report['findings'])
     yield ' · '.join(f'{key} {count}' for key, count in sorted(totals.items()))
     yield ''
+
     for row in report['findings']:
         yield '{status:10} {title:26} {detail}'.format(**row)
         if detailed and row['status'] != 'OK':
             yield '  ' + row['advice']
+
     yield ''
     yield 'Local observations only. UNKNOWN and MISSING do not mean secure or compromised.'
 
 
 def export(fmt, profile):
+    """Write the selected report format."""
     data = assess(profile)
     text = '\n'.join(render(data)) + '\n'
     if fmt == 'json':
@@ -362,6 +405,7 @@ def export(fmt, profile):
 
 
 def details(action):
+    """Collect details for one security menu action."""
     if action == 'firewall':
         active, status = firewall()
         print(status)
@@ -373,9 +417,11 @@ def details(action):
     elif action == 'ssh':
         config = ssh_settings()
         print('Global sshd defaults; conditional Match rules may differ.')
+
         for name in ('port', 'permitrootlogin', 'authenticationmethods', 'passwordauthentication', 'kbdinteractiveauthentication',
                      'pubkeyauthentication', 'maxauthtries', 'x11forwarding', 'allowtcpforwarding'):
             print(f'{name}: {config.get(name, "unknown")}')
+
         print('RTD restrictions:', ', '.join(key for key in POLICIES if policy_path(key).exists()) or 'none')
     elif action == 'patches':
         print('Standard support end:', support_date() or 'unknown', '(local lifecycle metadata)')
@@ -388,15 +434,19 @@ def details(action):
         print('Use Software → Choose software updates to review updates.')
     elif action == 'accounts':
         print('Local UID 0 accounts and interactive login shells:')
+
         for row in Path('/etc/passwd').read_text().splitlines():
             fields = row.split(':')
             if len(fields) == 7 and (fields[2] == '0' or not fields[6].endswith(('/false', '/nologin'))):
                 print(safe(f'{fields[0]:20} UID {fields[2]:6} {fields[6]}'))
+
         print('\nLocal administrative groups (explicit members only; not a full sudo policy):')
+
         for row in Path('/etc/group').read_text().splitlines():
             group = row.split(':')
             if len(group) == 4 and group[0] in ('sudo', 'wheel', 'adm', 'docker', 'lxd', 'libvirt'):
                 print(safe(group[0] + ': ' + (group[3] or 'none')))
+
     elif action == 'logs':
         print('SSH authentication events in the last 24 h (last 5,000 SSH records):')
         print('\n'.join(ssh_events()) or 'No matching entries; verify journal coverage.')
@@ -425,6 +475,7 @@ def details(action):
 
 
 def scan(folder, quarantine=False):
+    """Scan a selected directory and quarantine only when requested."""
     target = Path(folder)
     if not target.is_absolute() or not target.is_dir():
         raise ValueError('Select an existing absolute directory.')
@@ -445,8 +496,10 @@ def scan(folder, quarantine=False):
     print('Scanning', safe(str(target)), '· one filesystem, no symbolic links', flush=True)
     with subprocess.Popen([*args, str(target)], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                           stderr=subprocess.STDOUT, text=True, errors='replace') as proc:
+
         for line in proc.stdout:
             print(safe(line), end='', flush=True)
+
         code = proc.wait()
     if code not in (0, 1):
         raise RuntimeError(f'ClamAV scan incomplete (exit {code}). Check signatures and permissions.')
@@ -471,6 +524,7 @@ def release(name):
 
 
 def jail(name, address=None):
+    """Inspect a Fail2ban jail or act on a selected address."""
     if not re.fullmatch('[a-zA-Z0-9_][a-zA-Z0-9_.-]*', name):
         raise ValueError('Invalid jail name.')
     if address is not None:
@@ -486,6 +540,7 @@ def jail(name, address=None):
 # A persistent timer is armed before a policy change. It runs a private copy
 # independent of the Byobu session, package updates and the current checkout.
 def job_paths(name):
+    """Resolve the files owned by a scheduled check."""
     if not re.fullmatch(r'check|av|undo-[a-f0-9]{16}', name):
         raise ValueError('Invalid job name.')
     prefix = 'rtd-security-' + name
@@ -493,6 +548,7 @@ def job_paths(name):
 
 
 def units(name, calendar):
+    """Render the service and timer for one job."""
     service, timer, worker = job_paths(name)
     retry = 'Restart=on-failure\nRestartSec=10s\n' if name.startswith('undo-') else ''
     return {
@@ -518,41 +574,52 @@ WantedBy=timers.target
 
 
 def stop_job(name):
+    """Disable the timer and remove its configuration."""
     service, timer, worker = job_paths(name)
     receipt = worker.with_suffix('.json')
     if not receipt.is_file():
         raise RuntimeError(f'No managed {name} schedule to remove.')
     meta = json.loads(receipt.read_text())
     expected = units(name, meta['calendar'])
+
     for path, content in expected.items():
         if path.is_symlink() or (path.exists() and path.read_text() != content):
             raise RuntimeError(f'Refusing to remove a changed unit: {path}')
+
     if timer.exists():
         checked('systemctl', 'disable', '--now', timer.name, timeout=30)
+
     for path in (timer, service, worker, receipt):
         if path.exists():
             path.unlink()
+
     checked('systemctl', 'daemon-reload', timeout=30)
 
 
 def start_job(name, calendar, **data):
+    """Install and enable a recurring check."""
     private_dir(STATE)
     service, timer, worker = job_paths(name)
     receipt = worker.with_suffix('.json')
     if not Path('/usr/bin/python3').is_file():
         raise RuntimeError('Scheduled jobs require /usr/bin/python3.')
+
     for path in (service, timer, worker, receipt):
         if path.exists() or path.is_symlink():
             raise RuntimeError(f'Already present: {path}. Remove the existing RTD schedule first.')
+
     for unit in (service, timer):
         if checked('systemctl', 'show', '-p', 'LoadState', '--value', unit.name) != 'not-found':
             raise RuntimeError('Conflicting systemd unit: ' + unit.name)
+
     save(worker, Path(__file__).read_text())
     save(receipt, json.dumps(dict(calendar=calendar, **data)))
     try:
+
         for path, content in units(name, calendar).items():
             with path.open('x') as out:
                 out.write(content)
+
         checked('systemctl', 'daemon-reload', timeout=30)
         checked('systemctl', 'enable', '--now', timer.name, timeout=30)
         checked('systemctl', 'is-active', timer.name)
@@ -562,6 +629,7 @@ def start_job(name, calendar, **data):
 
 
 def schedule(name, frequency):
+    """Translate a frequency selection into a scheduled job."""
     if name not in ('check', 'av') or frequency not in ('daily', 'weekly', 'off'):
         raise ValueError('Invalid schedule.')
     if frequency == 'off':
@@ -573,6 +641,7 @@ def schedule(name, frequency):
 
 
 def run_job(name):
+    """Execute the check described by the stored job configuration."""
     if name.startswith('undo-'):
         # A concurrent Keep may have cancelled the timer just after it fired.
         if job_paths(name)[2].with_suffix('.json').is_file():
@@ -600,6 +669,7 @@ def run_job(name):
 
 
 def guard(**data):
+    """Arm recovery before a temporary policy change."""
     name = 'undo-' + secrets.token_hex(8)
     expiry = dt.datetime.now(dt.timezone.utc) + dt.timedelta(minutes=data.pop('minutes'))
     start_job(name, expiry.strftime('%Y-%m-%d %H:%M:%S UTC'), **data)
@@ -607,6 +677,7 @@ def guard(**data):
 
 
 def finish(name, decision):
+    """Confirm or revert a pending change."""
     if not re.fullmatch(r'undo-[a-f0-9]{16}', name) or decision not in ('keep', 'undo'):
         raise ValueError('Invalid rollback request.')
     receipt = job_paths(name)[2].with_suffix('.json')
@@ -644,6 +715,7 @@ def finish(name, decision):
 
 
 def grant(source, port, proto, minutes):
+    """Create a time-limited firewall allowance."""
     if '%' in source:
         raise ValueError('Scoped addresses are not supported.')
     network = ipaddress.ip_network(source, strict=True)
@@ -690,18 +762,22 @@ POLICIES = {'root': 'PermitRootLogin no\n',
 
 
 def policy_path(policy):
+    """Resolve the managed SSH policy location."""
     if policy not in POLICIES:
         raise ValueError('Unknown SSH policy.')
     return SSH_POLICY.with_name(f'{SSH_POLICY.stem}-{policy}.conf')
 
 
 def ssh_trial(policy):
+    """Apply an SSH policy with a recovery window."""
     path = policy_path(policy)
     if path.exists() or path.is_symlink():
         raise RuntimeError(f'Policy already present: {path}. No changes made.')
+
     for pending in STATE.glob('rtd-security-undo-*.json'):
         if json.loads(pending.read_text())['kind'] == 'ssh':
             raise RuntimeError('Finish the pending SSH trial first.')
+
     checked('sshd', '-t')
     before = ssh_settings()
     if policy == 'keys' and (before.get('pubkeyauthentication') != 'yes'
@@ -720,10 +796,12 @@ def ssh_trial(policy):
             out.write(content)
         checked('sshd', '-t')
         effective = ssh_settings()
+
         for line in POLICIES[policy].splitlines():
             key, value = line.lower().split()
             if effective.get(key) != value:
                 raise RuntimeError('Drop-in not effective. Inspect Include and Match directives.')
+
         checked('systemctl', 'reload', service)
         record(f'Started SSH trial {policy} {name}')
     except Exception:
@@ -733,13 +811,16 @@ def ssh_trial(policy):
 
 
 def main(action, *args):
+    """Dispatch the requested maintenance or reporting action."""
     if action == 'overview':
         print('\n'.join(render(assess(), detailed=False)))
     elif action == 'dashboard':
         report = assess()
         print(report['date'])
+
         for row in report['findings']:
             print('{key}\t{status:10} {title:25} {detail}\t{advice}'.format(**row))
+
     elif action == 'hardening':
         print('\n'.join(render(assess(args[0]))))
     elif action == 'export':

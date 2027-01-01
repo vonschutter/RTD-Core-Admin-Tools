@@ -5,16 +5,20 @@
 #::                              F I L E    O R G A N I Z A T I O N
 #::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
 #::::::::::::::::::::::::::::::::::// RTD Organize Everything //::::::::::::::::::::::::::::::::::::::// Linux //::::::::
-#:: Module:     oem-system-admin.mod
-#:: Script:     rtd-organize-everything
-#:: Author(s):  RTD Team (vonschutter)
-#:: Version:    1.0
+#:: Module:       oem-system-admin.mod
+#:: Script:       rtd-organize-everything
+#:: Author(s):    RTD Team (vonschutter)
+#:: Version:      1.0
 #::
-#:: Purpose:    Organize files in the current directory into subdirectories named after each file extension.
+#:: Purpose:      Organize files in the current directory into subdirectories named after each file extension.
 #::
-#:: Usage:      rtd-organize-everything [--help]
+#:: Value:        Group mixed downloads by type without a separate rule for every suffix.
 #::
-#:: Requires:   bash and a Linux desktop or terminal session.
+#:: Usage:        rtd-organize-everything [--help]
+#::
+#:: Examples:     rtd-organize-everything --help
+#::
+#:: Dependencies: bash and a Linux desktop or terminal session.
 #::
 #:: Notes:      Moves matching files in the current directory. Files without extensions and nested directories are not the primary target of this helper.
 #::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
@@ -34,8 +38,8 @@ GOTO :CMDSCRIPT
 ::CMDLITERAL
 
 if (( BASH_VERSINFO[0] < 4 || (BASH_VERSINFO[0] == 4 && BASH_VERSINFO[1] < 4) )); then
-	echo "ERROR: RTD _rtd_library requires Bash 4.4 or newer. Current shell: Bash ${BASH_VERSION}." >&2
-	return 1 2>/dev/null || exit 1
+        echo "ERROR: RTD _rtd_library requires Bash 4.4 or newer. Current shell: Bash ${BASH_VERSION}." >&2
+        return 1 2>/dev/null || exit 1
 fi
 
 
@@ -44,7 +48,7 @@ fi
 #::::::::::::::          Script Settings                 ::::::::::::::::::::::
 #::::::::::::::                                          ::::::::::::::::::::::
 #::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
-# Variables that govern the behavior or the script and location of files are
+# Variables that govern the behavior of the script and location of files are
 # set here. There should be no reason to change any of this absent strong preferences.
 
 Color_Off='\033[0m'       # Text Reset
@@ -70,29 +74,31 @@ $Cyan $( basename ${0} ) $Color_Off
 "
 
 dialog::clear_screen() {
-	if [[ -n "${TERM:-}" && "${TERM:-}" != "dumb" ]] && command -v clear >/dev/null 2>&1 &&
-		{ clear -x >/dev/tty; } 2>/dev/null; then
-		return 0
-	fi
+        # Clear the terminal without sending escape sequences to captured menu output.
+        if [[ -n "${TERM:-}" && "${TERM:-}" != "dumb" ]] && command -v clear >/dev/null 2>&1 &&
+                        { clear -x >/dev/tty; } 2>/dev/null; then
+                return 0
+        fi
 
-	if { printf '\033[H\033[2J' >/dev/tty; } 2>/dev/null; then
-		return 0
-	fi
+        if { printf '\033[H\033[2J' >/dev/tty; } 2>/dev/null; then
+                return 0
+        fi
 
-	if [[ -t 2 ]]; then
-		printf '\033[H\033[2J' >&2
-	elif [[ -t 1 ]]; then
-		printf '\033[H\033[2J'
-	fi
-	return 0
+        if [[ -t 2 ]]; then
+                printf '\033[H\033[2J' >&2
+        elif [[ -t 1 ]]; then
+                printf '\033[H\033[2J'
+        fi
+        return 0
 }
 
 dialog() {
-	local rc=0
-	dialog::clear_screen
-	command dialog "$@" || rc=$?
-	dialog::clear_screen
-	return "$rc"
+        # Forward widget arguments and preserve the dialog exit status.
+        local rc=0
+        dialog::clear_screen
+        command dialog "$@" || rc=$?
+        dialog::clear_screen
+        return "$rc"
 }
 
 #::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
@@ -110,6 +116,7 @@ fi
 if type -P dialog &> /dev/null; then
         dialog --title "Organize Everything in This Folder" --yesno "\n This script will organize all files in the current directory by extension. \n \n OK to continue?" 12 80
         response=$?
+
         case $response in
                 0 ) # Yes
                         if [[ -z "$(find . -maxdepth 1 -type f -not -name ".*" -printf "%f\n" )" ]]; then
@@ -117,7 +124,9 @@ if type -P dialog &> /dev/null; then
                                 exit 1
                         fi
                         if hostnamectl | grep -i "linux" ; then
+
                                 for f in *.*; do d="${f##*.}"; mkdir -p "$d" && mv "$f" "$d"; done
+
                         else
                                 echo "This script is intended to run on a Linux system."
                                 exit 1
@@ -128,6 +137,7 @@ if type -P dialog &> /dev/null; then
                         exit 1
                 ;;
         esac
+
 else
         echo "This script will organize all files in the current directory by extension."
         echo "Yes or No?"
@@ -140,7 +150,9 @@ else
                 fi
                 # Ensure that we are running on a Linux system. We cannot guarantee that this script will work on other systems.
                 if hostnamectl | grep -i "linux" ; then
+
                         for f in *.*; do d="${f##*.}"; mkdir -p "$d" && mv "$f" "$d"; done
+
                 else
                         echo "This script is intended to run on a Linux system."
                         exit 1

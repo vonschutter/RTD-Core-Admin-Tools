@@ -1,3 +1,15 @@
+#:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+#::  test_fedora_oem.py // Linux
+#:: Author(s):    RTD team
+#:: Version:      Repository revision
+#::
+#:: Purpose:      Fedora GNOME must use native GDM first-user setup and fail unavailable fallbacks.
+#:: Value:        Catch regressions in Fedora OEM before deployment.
+#:: Usage:        Run from the checkout as a normal user, without sudo.
+#:: Examples:     python3 -B -m unittest discover -s core/tests -p test_fedora_oem.py
+#:: Dependencies: Python 3 unittest and the local RTD checkout; Bash for shell fixtures.
+#:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+
 """Fedora GNOME must use native GDM first-user setup and fail unavailable fallbacks."""
 import os
 from pathlib import Path
@@ -11,6 +23,7 @@ from test_oem_themes import library_function
 
 class FedoraOemTests(unittest.TestCase):
     def test_gdm_handoff_propagates_errors(self):
+        # Check GDM handoff propagates errors.
         with tempfile.TemporaryDirectory() as directory:
             binary = Path(directory) / 'gdm'
             binary.touch()
@@ -18,6 +31,7 @@ class FedoraOemTests(unittest.TestCase):
             function = library_function('system::rtd_oem_reseal::_prepare_fedora').replace(
                 '/usr/sbin/gdm', str(binary)
             ).replace('/var/lib/rtd', directory + '/state')
+
             for code in (0, 17):
                 result = subprocess.run(
                     ['bash', '-c', """
@@ -33,6 +47,7 @@ grubby() { return 0; }
                 self.assertNotIn('UNEXPECTED-FALLBACK', result.stdout)
 
     def test_missing_native_fallback_cannot_report_reseal_ready(self):
+        # Check missing native fallback cannot report reseal ready.
         function = library_function('system::rtd_oem_reseal::_prepare_fedora').replace(
             '/usr/sbin/gdm', '/nonexistent-rtd-test/gdm'
         )
@@ -46,6 +61,7 @@ systemctl() { echo UNEXPECTED-ENABLE; }
         self.assertNotIn('UNEXPECTED-ENABLE', result.stdout)
 
     def test_gdm_preparation_updates_fedora_config(self):
+        # Check GDM preparation updates Fedora config.
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             config = root / 'etc/gdm/custom.conf'
@@ -85,6 +101,8 @@ systemctl() { [[ "$1" != get-default ]] || echo graphical.target; return 0; }
                           (root / 'var/lib/AccountsService/users/recovery').read_text())
 
     def test_delivery_boot_flag_is_removed_only_for_deployed_user(self):
+        # Check delivery boot flag is removed only for deployed user.
+
         for uid, tool_result in ((1000, 0), (1000, 23), (29998, 0)):
             with self.subTest(uid=uid, tool_result=tool_result), tempfile.TemporaryDirectory() as directory:
                 marker = Path(directory) / 'marker'
@@ -108,6 +126,7 @@ grubby() { echo "$*"; return "$TOOL_RESULT"; }
                                   (Path(directory) / 'log').read_text())
 
     def test_kickstart_reserves_first_user_uid(self):
+        # Check kickstart reserves first user uid.
         with tempfile.TemporaryDirectory() as directory:
             target = Path(directory) / 'ks.cfg'
             result = subprocess.run(

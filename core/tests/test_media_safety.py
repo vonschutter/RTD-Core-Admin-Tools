@@ -1,3 +1,15 @@
+#:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+#::  test_media_safety.py // Linux
+#:: Author(s):    RTD team
+#:: Version:      Repository revision
+#::
+#:: Purpose:      Media workflows with synthetic device inspection and no real device writes.
+#:: Value:        Catch regressions in media safety before deployment.
+#:: Usage:        Run from the checkout as a normal user, without sudo.
+#:: Examples:     python3 -B -m unittest discover -s core/tests -p test_media_safety.py
+#:: Dependencies: Python 3 unittest and the local RTD checkout; Bash for shell fixtures.
+#:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+
 """Media workflows with synthetic device inspection and no real device writes."""
 import os
 from pathlib import Path
@@ -82,6 +94,7 @@ oem::ventoy::select_usb_device() { echo /dev/testdisk; }
 
 class MediaSafetyTests(unittest.TestCase):
     def run_media(self, request, **overrides):
+        # Exercise the media helper without accessing physical disks.
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             iso = root / 'source image.iso'
@@ -98,6 +111,8 @@ class MediaSafetyTests(unittest.TestCase):
             return result, events, args
 
     def test_disk_eligibility_and_protected_ancestry(self):
+        # Check disk eligibility and protected ancestry.
+
         for env, success in (({}, True), ({'KIND': 'part'}, False), ({'READONLY': '1'}, False),
                              ({'TRANSPORT': 'sata', 'REMOVABLE': '0', 'HOTPLUG': '0'}, False),
                              ({'ROOT_ID': '8:17'}, False), ({'BOOT_ID': '8:17'}, False),
@@ -113,16 +128,21 @@ class MediaSafetyTests(unittest.TestCase):
                 self.assertEqual(events, [])
 
     def test_source_capacity_and_source_device_exclusion(self):
+        # Check source capacity and source device exclusion.
+
         for env, success in (({}, True), ({'CAPACITY': '1'}, False), ({'SOURCE_ID': '8:17'}, False)):
             result, events, _ = self.run_media('media::validate_iso_target "$ISO" /dev/testdisk', **env)
             self.assertEqual(result.returncode == 0, success, result.stderr)
             self.assertEqual(events, [])
+
         for request in ('rm "$ISO"', ': > "$ISO"', 'ISO="$ISO/missing"'):
             result, events, _ = self.run_media(request + '\nmedia::validate_iso_target "$ISO" /dev/testdisk')
             self.assertNotEqual(result.returncode, 0)
             self.assertEqual(events, [])
 
     def test_raw_write_arguments_unmount_flush_and_status(self):
+        # Check raw write arguments unmount flush and status.
+
         for env, expected in (({}, 0), ({'WRITE_STATUS': '23'}, 23),
                               ({'PROGRESS_STATUS': '7'}, 7), ({'SYNC_STATUS': '9'}, 9),
                               ({'UNMOUNT_STATUS': '17'}, 1)):
@@ -138,6 +158,8 @@ class MediaSafetyTests(unittest.TestCase):
             self.assertEqual('flush' in events, not bool({'WRITE_STATUS', 'PROGRESS_STATUS', 'UNMOUNT_STATUS'} & env.keys()))
 
     def test_cancellation_and_changed_target_prevent_write(self):
+        # Check cancellation and changed target prevent write.
+
         for env, status in (({'CONFIRM_STATUS': '1'}, 1), ({'CONFIRM_STATUS': '255'}, 255),
                             ({'CHANGE_AFTER_CONFIRM': '1'}, 1), ({'ADMIN_STATUS': '8'}, 1),
                             ({'FILE_STATUS': '255'}, 255)):

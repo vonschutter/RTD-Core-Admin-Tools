@@ -1,3 +1,15 @@
+#:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+#::  test_update_results.py // Linux
+#:: Author(s):    RTD team
+#:: Version:      Repository revision
+#::
+#:: Purpose:      Exercise update matrices and failure paths without invoking a package manager.
+#:: Value:        Catch regressions in update results before deployment.
+#:: Usage:        Run from the checkout as a normal user, without sudo.
+#:: Examples:     python3 -B -m unittest discover -s core/tests -p test_update_results.py
+#:: Dependencies: Python 3 unittest and the local RTD checkout; Bash for shell fixtures.
+#:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+
 """Exercise update matrices and failure paths without invoking a package manager."""
 import os
 from pathlib import Path
@@ -59,6 +71,7 @@ dialog() {
 
 class UpdateResultTests(unittest.TestCase):
     def run_update(self, request, **overrides):
+        # Run the update workflow with simulated package managers.
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             env = {**os.environ, 'MANAGERS': 'apt snap flatpak', 'EVENTS': str(root / 'events'),
@@ -67,15 +80,19 @@ class UpdateResultTests(unittest.TestCase):
             result = subprocess.run(['bash', '--noprofile', '--norc', '-c', STUBS + HELPERS + '\n' + request],
                                     env=env, text=True, capture_output=True, timeout=8)
             def read(name):
+                # Read the fixture’s recorded results.
                 file = root / name
                 return file.read_text() if file.exists() else ''
             return result, read('events').splitlines(), read('summary')
 
     def test_native_managers_and_modes_complete_expected_steps_once(self):
+        # Check native managers and modes complete expected steps once.
         apt = ['apt-get update', 'apt-get upgrade -s', 'dpkg --configure -a',
                'apt-get upgrade -y', 'apt-get full-upgrade -y',
                'apt-get --purge autoremove -y', 'apt-get clean']
+
         for mode in ('text', 'ui', 'compact', 'stream'):
+
             for manager in ('dnf', 'zypper', 'apt', 'pkcon'):
                 expected = {'dnf': ['dnf -y upgrade'], 'apt': apt,
                             'zypper': ['zypper up -y'] + (['zypper dup -y --auto-agree-with-licenses --allow-vendor-change'] if mode == 'text' else []),
@@ -87,6 +104,7 @@ class UpdateResultTests(unittest.TestCase):
                     self.assertEqual(result.returncode, 0, result.stderr)
                     self.assertEqual(events, expected)
                     # Each failed prerequisite must stop the native transaction, even under set -e's disabled contexts.
+
                     for index, step in enumerate(expected):
                         if step == 'repos':
                             continue
@@ -97,12 +115,16 @@ class UpdateResultTests(unittest.TestCase):
                         self.assertEqual(events, expected[:index + 1])
 
     def test_manager_preference_is_preserved(self):
+        # Check manager preference is preserved.
+
         for mode, manager in (('text', 'dnf'), ('compact', 'dnf'), ('ui', 'zypper')):
             result, events, _ = self.run_update(f'software::_update_native_packages {mode}', MANAGERS='apt dnf zypper pkcon')
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertTrue(any(event.startswith(manager + ' ') for event in events), events)
 
     def test_stream_all_has_compact_policy_without_the_spinner(self):
+        # Check stream all has compact policy without the spinner.
+
         for manager in ('apt', 'dnf', 'zypper', 'pkcon'):
             with self.subTest(manager=manager):
                 managers = manager + ' snap flatpak'
@@ -117,17 +139,22 @@ software::stream_updates
                 self.assertIn('Flatpak applications', result.stdout)
 
     def test_stream_keeps_failures_and_continues_other_channels(self):
+        # Check stream keeps failures and continues other channels.
+
         for options in ({'FAIL_COMMAND': 'apt-get update'}, {'_LOGFILE': '/dev/null/missing'}):
             result, events, _ = self.run_update('software::stream_updates', **options)
             self.assertEqual(result.returncode, 1)
             self.assertIn('finished with errors', result.stdout)
             self.assertIn('flatpak --noninteractive -y', events)
+
         for request in ('software::stream_updates native unknown', 'software::update_all_ui unknown'):
             result, events, _ = self.run_update(request)
             self.assertEqual(result.returncode, 2)
             self.assertEqual(events, [])
 
     def test_selected_channels_share_one_console_and_keep_history_and_reboot_check(self):
+        # Check selected channels share one console and keep history and reboot check.
+
         for fail in ('', 'apt-get update'):
             result, events, summary = self.run_update('''
 present() { echo "selected:$*" >> "$EVENTS"; software::stream_updates "$@"; }
@@ -140,6 +167,8 @@ software::update_all_ui present
             self.assertEqual('finished with errors' in summary, bool(fail))
 
     def test_apt_zero_pending_and_unparseable_simulation(self):
+        # Check apt zero pending and unparseable simulation.
+
         for simulation, success in (('0 upgraded, 0 newly installed, 0 to remove and 0 not upgraded.', True),
                                     ('APT returned unexpected text', False)):
             result, events, _ = self.run_update('software::_update_native_packages text',
@@ -148,7 +177,10 @@ software::update_all_ui present
             self.assertEqual(events, ['repos', 'apt-get update', 'apt-get upgrade -s'])
 
     def test_channels_continue_and_aggregate_failures_in_both_terminal_interfaces(self):
+        # Check channels continue and aggregate failures in both terminal interfaces.
+
         for helper in ('software::update_system_txt', 'software::update_system'):
+
             for failed in ('apt-get update', 'snap refresh', 'flatpak --noninteractive -y', ''):
                 with self.subTest(helper=helper, failed=failed):
                     result, events, _ = self.run_update(helper, FAIL_COMMAND=failed)
@@ -160,7 +192,10 @@ software::update_all_ui present
                         self.assertNotIn('channels completed successfully', result.stdout)
 
     def test_absent_optional_stores_and_unsupported_native_manager(self):
+        # Check absent optional stores and unsupported native manager.
+
         for helper in ('software::update_system_txt', 'software::update_system'):
+
             for managers, success in (('dnf', True), ('', False)):
                 result, events, _ = self.run_update(helper, MANAGERS=managers)
                 self.assertEqual(result.returncode == 0, success, result.stderr)
@@ -168,18 +203,24 @@ software::update_all_ui present
                 self.assertNotIn('flatpak --noninteractive -y', events)
 
     def test_admin_failure_prevents_all_operations(self):
+        # Check admin failure prevents all operations.
+
         for helper in ('software::update_system_txt', 'software::update_system', 'software::update_all_ui'):
             result, events, _ = self.run_update(helper, ADMIN_STATUS='9')
             self.assertNotEqual(result.returncode, 0)
             self.assertEqual(events, [])
 
     def test_history_log_and_reboot_failure_are_not_swallowed(self):
+        # Check history log and reboot failure are not swallowed.
+
         for env in ({'HISTORY_STATUS': '6'}, {'REBOOT_STATUS': '8'}, {'_LOGFILE': '/dev/null/missing'}):
             result, _, _ = self.run_update('software::update_system_txt', **env)
             self.assertNotEqual(result.returncode, 0)
 
     def test_ui_keeps_worker_log_and_dialog_failures_until_quit(self):
+        # Check UI keeps worker log and dialog failures until quit.
         selection = 'Native_Software_Packages\nSnap_Apps\nFlatpak_Apps'
+
         for env in ({}, {'FAIL_COMMAND': 'apt-get update'}, {'FAIL_COMMAND': 'snap refresh'},
                     {'FAIL_COMMAND': 'flatpak --noninteractive -y'}, {'PROGRESS_STATUS': '7'},
                     {'_LOGFILE': '/dev/null/missing'}, {'SUMMARY_STATUS': '8'},
@@ -196,6 +237,8 @@ software::update_all_ui present
                     self.assertIn('finished with errors', summary)
 
     def test_ui_cancel_empty_unknown_and_backend_error(self):
+        # Check UI cancel empty unknown and backend error.
+
         for env, success in (({'MENU_STATUS': '1'}, True), ({'MENU_STATUS': '255'}, True),
                              ({'SELECTION': ''}, True), ({'SELECTION': 'touch /tmp/UNEXPECTED'}, False),
                              ({'MENU_STATUS': '42'}, False)):
@@ -208,7 +251,10 @@ software::update_all_ui present
                 self.assertNotIn('apt-get update', events)
 
     def test_progress_pipeline_status_with_and_without_pipefail(self):
+        # Check progress pipeline status with and without pipefail.
+
         for pipefail in ('set +o pipefail', 'set -o pipefail'):
+
             for status in ('0', '17'):
                 result, _, _ = self.run_update(pipefail + '''
 software::_update_channel() { echo output; return "$WORKER_STATUS"; }
@@ -217,7 +263,9 @@ software::_update_progress native title
                 self.assertEqual(result.returncode, int(status), result.stderr)
 
     def test_updater_entrypoint_retains_update_status_through_cleanup(self):
+        # Check updater entrypoint retains update status through cleanup.
         main = shell_function(ROOT / 'modules/oem-system-update.mod/rtd-update-system', 'main')
+
         for args, distro, update, cleanup, expected in (
                 ('', 'debian', 23, 0, 23), ('', 'fedora', 23, 0, 23),
                 ('', 'debian', 0, 17, 17), ('', 'fedora', 0, 0, 0),
@@ -237,6 +285,7 @@ script::offer_remove_abandoned_flatpaks() { echo cleanup >> "$EVENTS"; return "$
                 self.assertEqual('cleanup' in events, args != '--noui')
 
     def test_finalizer_records_update_warning_and_continues(self):
+        # Check finalizer records update warning and continues.
         function = shell_function(ROOT / 'core/rtd-vm-template-finalize-linux.sh',
                                   'rtd_template_finalize::full_software_update')
         result, events, _ = self.run_update('''
@@ -250,7 +299,9 @@ echo continued >> "$EVENTS"
         self.assertEqual(events, ['system-update:running', 'system-update:warning', 'continued'])
 
     def test_updater_initialization_failure_cannot_continue_after_pause(self):
+        # Check updater initialization failure cannot continue after pause.
         main = shell_function(ROOT / 'modules/oem-system-update.mod/rtd-update-system', 'main')
+
         for phase in ('load', 'admin', 'runtime'):
             with self.subTest(phase=phase):
                 result, events, _ = self.run_update('''

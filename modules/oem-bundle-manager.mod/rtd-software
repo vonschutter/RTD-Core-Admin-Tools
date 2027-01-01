@@ -1,4 +1,16 @@
 #!/usr/bin/python3 -I
+#:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+#::  rtd-software // Linux
+#:: Author(s):    RTD team
+#:: Version:      Repository revision
+#::
+#:: Purpose:      RTD software CLI: a small machine-readable interface for local and fleet use.
+#:: Value:        Allow unattended clients to inspect a plan before requesting installation.
+#:: Usage:        Run as a user for queries; use root for unattended package changes.
+#:: Examples:     rtd-software plan archive-reader --json
+#:: Dependencies: Python 3, Bash, RTD Core and the catalog.
+#:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+
 """RTD software CLI: a small machine-readable interface for local and fleet use.
 
 This adapter never interprets YAML or builds a shell command from a request.
@@ -31,6 +43,7 @@ METHODS = {"resolve": "resolve_package", "check": "check_capability",
 
 
 def invoke(method, names):
+    """Call the existing resolver and capture its result."""
     # The method is a fixed dictionary entry. Values travel as separate argv
     # elements. Keep library startup chatter out of structured results.
     script = ('source "$1" "" >/dev/null || exit 1; shift; '
@@ -43,6 +56,7 @@ def invoke(method, names):
 
 
 def bundle(recipe, apply):
+    """Route a bundle operation through the shared worker."""
     # Plan from package state rather than a receipt, which may be stale.
     result = subprocess.run(["/bin/bash", str(MANAGER), "--plan-bundle", recipe],
                             text=True, stdout=subprocess.PIPE, check=True)
@@ -58,6 +72,7 @@ def bundle(recipe, apply):
 
 
 def run(args):
+    """Dispatch the requested catalog or package operation."""
     # Discovery reads the verified, standard-library runtime, never the
     # installation shell or vendor recipes. IDs are safe to feed to plan.
     if args.operation in ("list", "bundles"):
@@ -94,6 +109,7 @@ def run(args):
 
 
 def main():
+    """Format the result for terminal or JSON consumers."""
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("operation", choices=["list", "bundles", *METHODS, "plan-bundle", "install-bundle"])
     parser.add_argument("names", nargs="*")
@@ -114,8 +130,10 @@ def main():
     elif "ids" in result:
         print("\n".join(result["ids"]))
     elif "packages" in result:
+
         for name in result["packages"]:
             print(name)
+
     else:
         print("present" if result["present"] else "missing")
     return int(result.get("failed", False) or not result.get("present", True))

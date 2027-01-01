@@ -1,3 +1,15 @@
+#:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+#::  test_ventoy_appearance.py // Linux
+#:: Author(s):    RTD team
+#:: Version:      Repository revision
+#::
+#:: Purpose:      Check the GTK 3 USB creator under light, dark and accessibility themes.
+#:: Value:        Catch regressions in Ventoy appearance before deployment.
+#:: Usage:        Run from the checkout as a normal user, without sudo.
+#:: Examples:     python3 -B -m unittest discover -s core/tests -p test_ventoy_appearance.py
+#:: Dependencies: Python 3 unittest and the local RTD checkout; Bash for shell fixtures.
+#:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+
 """Check the GTK 3 USB creator under light, dark and accessibility themes.
 
 Run RTD_NATIVE_GTK_TESTS=1 xvfb-run -a python3 -B -m unittest discover
@@ -56,6 +68,7 @@ else:
                      'Requires RTD_NATIVE_GTK_TESTS=1 and a GTK display')
 class VentoyAppearanceTests(unittest.TestCase):
     def test_theme_is_process_local_and_high_contrast_is_preserved(self):
+        # Check theme is process local and high contrast is preserved.
         with tempfile.TemporaryDirectory() as home:
             config = Path(home) / 'gtk-3.0'
             config.mkdir()
@@ -63,6 +76,7 @@ class VentoyAppearanceTests(unittest.TestCase):
             settings.write_text('[Settings]\ngtk-theme-name=Adwaita\n'
                                 'gtk-application-prefer-dark-theme=true\ngtk-font-name=Sans 13\n')
             (config / 'gtk.css').write_text('radiobutton label {color: white;} .view {background: #151515;}')
+
             for theme in (None, 'Adwaita', 'Adwaita:dark', 'HighContrast'):
                 with self.subTest(theme=theme):
                     env = dict(os.environ, HOME=home, XDG_CONFIG_HOME=home, GSETTINGS_BACKEND='memory')

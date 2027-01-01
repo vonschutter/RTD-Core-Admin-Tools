@@ -1,4 +1,16 @@
 #!/usr/bin/env python3
+#:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+#::  generate-repository-index.py // Linux
+#:: Author(s):    RTD team
+#:: Version:      Repository revision
+#::
+#:: Purpose:      Index Core paths and symbols so maintainers can locate existing operations.
+#:: Value:        Keep source line references useful after editing the library.
+#:: Usage:        Regenerate docs/REPOSITORY_INDEX.md from the checkout.
+#:: Examples:     python3 core/generate-repository-index.py
+#:: Dependencies: Python 3 and Git.
+#:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+
 """Index Core paths and symbols so maintainers can locate existing operations.
 
 Run python3 core/generate-repository-index.py in the Git checkout after edits.
@@ -78,10 +90,12 @@ POWERSHELL_SYMBOL = re.compile(
 
 
 def git(*args: str) -> str:
+    """Run Git from the repository root."""
     return subprocess.check_output(["git", *args], cwd=ROOT, text=True).strip()
 
 
 def repository_paths() -> list[str]:
+    """Enumerate source paths without ignored build output."""
     tracked = git("ls-files").splitlines()
     extras = git("ls-files", "--others", "--exclude-standard").splitlines()
     return sorted(
@@ -98,6 +112,7 @@ def repository_paths() -> list[str]:
 
 
 def is_text(path: Path) -> bool:
+    """Distinguish readable content from binary assets."""
     try:
         return b"\0" not in path.read_bytes()[:8192]
     except OSError:
@@ -105,6 +120,7 @@ def is_text(path: Path) -> bool:
 
 
 def read_text(path: Path) -> str:
+    """Read source text for indexing."""
     try:
         return path.read_text(encoding="utf-8", errors="replace")
     except OSError:
@@ -112,6 +128,7 @@ def read_text(path: Path) -> str:
 
 
 def kind_for(relative: str, text: str) -> str:
+    """Classify a path by its source format."""
     suffix = Path(relative).suffix.lower()
     if suffix in {".md", ".txt"}:
         return "documentation"
@@ -133,13 +150,16 @@ def kind_for(relative: str, text: str) -> str:
 
 
 def declarations_for(kind: str, text: str) -> list[tuple[str, int]]:
+    """Collect declared symbols and their line numbers."""
     pattern: re.Pattern[str] | None = None
     if kind == "shell":
         declarations = []
+
         for match in BASH_FUNCTION.finditer(text):
             declarations.append(
                 (match.group(1) or match.group(2), text.count("\n", 0, match.start()) + 1)
             )
+
         return declarations
     if kind == "python":
         pattern = PYTHON_SYMBOL
@@ -154,17 +174,22 @@ def declarations_for(kind: str, text: str) -> list[tuple[str, int]]:
 
 
 def entrypoints_for(module: str, records: dict[str, dict[str, object]]) -> list[str]:
+    """Identify commands exposed by the module descriptors."""
     entries = set()
+
     for path in (ROOT / "modules" / module).glob("*tools.json"):
         entries.update(json.loads(path.read_text()))
+
     return sorted(entries)
 
 
 def markdown_escape(value: str) -> str:
+    """Escape table delimiters in index cells."""
     return value.replace("|", "\\|")
 
 
 def main() -> None:
+    """Regenerate the checkout index from paths and declarations."""
     paths = repository_paths()
     records: dict[str, dict[str, object]] = {}
     kind_counts: Counter[str] = Counter()
@@ -243,6 +268,7 @@ def main() -> None:
         "rtd-me.sh.cmd": "Cross-platform bootstrap/installation entry point.",
         "wallpaper": "Shared light/dark wallpaper assets.",
     }
+
     for area, count in sorted(directory_counts.items()):
         out.append(f"| `{area}` | {count} | {area_roles.get(area, '')} |")
 
@@ -257,6 +283,7 @@ def main() -> None:
         "| Source | Lines | Symbols | Purpose |",
         "| --- | ---: | ---: | --- |",
     ])
+
     for relative, purpose in CORE_PURPOSES.items():
         record = records.get(relative)
         if record:
@@ -275,6 +302,7 @@ def main() -> None:
     modules = sorted(
         path.name for path in (ROOT / "modules").iterdir() if path.is_dir()
     )
+
     for module in modules:
         entrypoints = entrypoints_for(module, records)
         rendered = ", ".join(f"`{name}`" for name in entrypoints) or "—"
@@ -291,14 +319,17 @@ def main() -> None:
         "Format: `symbol` — `path:line`. Symbols are grouped by source so searches return a small, relevant slice.",
         "",
     ])
+
     for relative, record in records.items():
         declarations = record["declarations"]
         if not declarations:
             continue
         out.append(f"### `{relative}`")
         out.append("")
+
         for symbol, line_number in declarations:
             out.append(f"- `{symbol}` — `{relative}:{line_number}`")
+
         out.append("")
 
     out.extend([
@@ -308,15 +339,19 @@ def main() -> None:
         "",
     ])
     grouped: dict[str, list[str]] = defaultdict(list)
+
     for relative in paths:
         grouped[relative.split("/", 1)[0]].append(relative)
+
     for area in sorted(grouped):
         out.append(f"### `{area}`")
         out.append("")
+
         for relative in grouped[area]:
             record = records[relative]
             line_info = f", {record['lines']} lines" if record["lines"] else ""
             out.append(f"- `{relative}` — {record['kind']}{line_info}, {record['size']} bytes")
+
         out.append("")
 
     OUTPUT.write_text("\n".join(out).rstrip() + "\n", encoding="utf-8")

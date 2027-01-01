@@ -1,3 +1,15 @@
+#:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+#::  test_software_catalog.py // Linux
+#:: Author(s):    RTD team
+#:: Version:      Repository revision
+#::
+#:: Purpose:      Contract tests for the RTD software catalog. No network or real installs.
+#:: Value:        Catch regressions in software catalog before deployment.
+#:: Usage:        Run from the checkout as a normal user, without sudo.
+#:: Examples:     python3 -B -m unittest discover -s core/tests -p test_software_catalog.py
+#:: Dependencies: Python 3 unittest and the local RTD checkout; Bash for shell fixtures.
+#:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+
 """Contract tests for the RTD software catalog. No network or real installs.
 
 Run python3 -m unittest discover -s core/tests -p test_software_catalog.py
@@ -23,9 +35,12 @@ READER = runpy.run_path(str(MODULE / "recipe_catalog.py"))
 
 class CatalogBuildTests(unittest.TestCase):
     def setUp(self):
+        # Stage a private software catalog.
         self.compiler = runpy.run_path(str(SOFTWARE / "build.py"))
 
     def test_headless_cli_json_and_no_mutation_for_plans(self):
+        # Check headless CLI JSON and no mutation for plans.
+
         for command, field in ((["list"], "ids"), (["bundles"], "ids"),
                                (["resolve", "archive-reader"], "packages"),
                                (["plan", "gtk3-python"], "packages")):
@@ -35,24 +50,30 @@ class CatalogBuildTests(unittest.TestCase):
                 payload = json.loads(result.stdout)
                 self.assertFalse(payload["changed"])
                 self.assertIn(field, payload)
+
         error = subprocess.run([MODULE / "rtd-software", "resolve", "$(id)", "--json"],
                                capture_output=True, text=True)
         self.assertNotEqual(error.returncode, 0)
         self.assertTrue(json.loads(error.stdout)["failed"])
 
     def test_release_outputs_are_exact_and_readable_without_yaml(self):
+        # Check release outputs are exact and readable without YAML.
+
         for path, content in self.compiler["build"]().items():
             self.assertEqual(path.read_bytes(), content.encode(), "Run core/software/build.py")
+
         result = subprocess.run(["python3", "-ISB", MODULE / "recipe_catalog.py",
                                  CORE / "_rtd_recipies.info", "apt"], text=True, capture_output=True, check=True)
         self.assertIn("native:qemu-system-x86|", result.stdout)
 
     def test_reject_ambiguous_malformed_or_executable_data(self):
+        # Reject ambiguous, malformed or executable catalog entries.
         with tempfile.TemporaryDirectory() as work:
             folder = Path(work) / "software"
             shutil.copytree(SOFTWARE, folder)
             recipe = folder / "recipes.yaml"
             original = recipe.read_text()
+
             for before, after in (
                 ("version: 1", "version: 1\nversion: 1"),
                 ("default: true", "default: 'yes'"),
@@ -68,6 +89,7 @@ class CatalogBuildTests(unittest.TestCase):
                         self.compiler["build"](folder)
 
     def test_yaml_drives_both_consumers_and_detects_stale_sources(self):
+        # Check YAML drives both consumers and detects stale sources.
         with tempfile.TemporaryDirectory() as work:
             root = Path(work)
             folder = root / "software"
@@ -86,8 +108,10 @@ class CatalogBuildTests(unittest.TestCase):
           name: Optional
           extra: true
 """)
+
             for path, content in self.compiler["build"](folder).items():
                 path.write_text(content)
+
             info = root / "_rtd_recipies.info"
             menu = list(READER["catalog"](info, "apt"))
             self.assertIn("native:libarchive-tools|Read archives|Lab:_Test|", menu)
@@ -103,10 +127,12 @@ class CatalogBuildTests(unittest.TestCase):
 
 class ResolverTests(LibraryFixture, unittest.TestCase):
     def setUp(self):
+        # Prepare a disposable package resolver environment.
         super().setUp()
         shutil.copyfile(CORE / "_rtd_recipies.info", self.core / "_rtd_recipies.info")
 
     def shell(self, body, *args):
+        # Run a catalog lookup and capture its output.
         result = self.run_shell(r'''
 source "$LIBRARY" "" >/dev/null || exit 99
 sudo() { echo "unexpected sudo" >>"$EVENTS"; return 99; }
@@ -123,23 +149,29 @@ write_error() { echo "$*" >&2; }
         return result.stdout.splitlines()
 
     def test_all_bash_and_python_providers_agree(self):
+        # Compare the Bash resolver with the Python catalog for every provider.
         data = READER["read_catalog"](CORE / "_rtd_recipies.info")
+
         for family, distro, version in (("apt", "debian", "13"), ("apt", "ubuntu", "26.04"),
                                         ("dnf", "fedora", "45"), ("suse", "opensuse-tumbleweed", ""),
                                         ("suse", "opensuse-leap", "16.0"), ("suse", "sles", "15")):
             with self.subTest(distro=distro):
                 selectors = list(READER["selectors"](family, {"ID": distro, "VERSION_ID": version}, "x86_64"))
                 names, expected = [], []
+
                 for cap, spec in data["capabilities"].items():
                     value = next((spec["providers"][s] for s in selectors if s in spec["providers"]), None)
                     if value:
                         names.append(cap)
                         expected.extend(value if isinstance(value, list) else [value])
+
                 actual = self.shell('software::_target() { _rtd_selectors=(' + ' '.join(selectors) +
                                     '); }\nsoftware::resolve_package "$@"', *names)
                 self.assertEqual(actual, list(dict.fromkeys(expected)))
 
     def test_unicode_console_font_is_recognized_without_installing(self):
+        # Check unicode console font is recognized without installing.
+
         for suffix in (".psf", ".psfu", ".psfu.gz"):
             with self.subTest(suffix=suffix):
                 sample = self.root / ("ter-v24n" + suffix)
@@ -148,6 +180,7 @@ write_error() { echo "$*" >&2; }
                 self.assertIn("font_id=ter-v24n", output)
 
     def test_downloaded_recipe_defaults_survive_ephemeral_source(self):
+        # Check downloaded recipe defaults survive ephemeral source.
         actual = self.shell(r'''
 completed_bundles_list="$HOME/empty"
 software::list_bundles --zformat-installable | awk '/^true$/{getline; print $1}' >"$HOME/defaults"
@@ -159,6 +192,7 @@ wc -l < "$HOME/defaults"
         self.assertGreater(int(actual[0]), 0)
 
     def test_old_callers_and_offline_command_discovery(self):
+        # Check old callers and offline command discovery.
         actual = self.shell(r'''
 software::_target() { _rtd_selectors=(dnf default); }
 software::determine_package_name_from_cmd glib-compile-resources
@@ -169,6 +203,7 @@ software::resolve_package netcat libarchive-tools @virtualization pattern:kvm_se
                                   'bsdtar', '@virtualization', 'pattern:kvm_server', 'python3dist(secretstorage)'])
 
     def test_probes_use_capability_not_manager_exit_code(self):
+        # Check probes use capability not manager exit code.
         self.assertEqual(self.shell(r'''
 software::_target() { _rtd_selectors=(apt default); }
 software::is_native_package_installed() { return 1; }
@@ -181,6 +216,7 @@ software::plan_install archive-reader gtk3-python gtk3-python
 '''), ['requested:libarchive-tools', 'python3-gi', 'gir1.2-gtk-3.0'])
 
     def test_real_native_batch_with_mock_manager(self):
+        # Check real native batch with mock manager.
         actual = self.shell(r'''
 software::_target() { _rtd_selectors=(apt default); }
 system::distribution_type() { echo debian; }
@@ -198,6 +234,7 @@ software::check_native_package_dependency gtk3-python archive-reader || exit 3
         self.assertEqual(actual, ["apt-get -y install python3-gi gir1.2-gtk-3.0 libarchive-tools"])
 
     def test_store_fallback_requires_explicit_choice_and_verification(self):
+        # Check store fallback requires explicit choice and verification.
         actual = self.shell(r'''
 software::_target() { _rtd_selectors=(dnf default); }
 software::_probe() { return 1; }
@@ -212,6 +249,7 @@ software::ensure_capability extension-manager
         self.assertEqual(actual, ['flatpak:com.mattjakeman.ExtensionManager'])
 
     def test_invalid_requests_never_reach_a_manager(self):
+        # Check invalid requests never reach a manager.
         self.shell(r'''
 for name in --unsafe '$(touch bad)' 'a;b' 'a b' '../bad'; do
     if software::resolve_package "$name" >/dev/null 2>&1; then exit 90; fi
@@ -220,6 +258,7 @@ done
 ''')
 
     def test_physical_lookups_and_nonrecursive_aliases(self):
+        # Check physical lookups and nonrecursive aliases.
         actual = self.shell(r'''
 system::distribution_type() { echo debian; }
 software::_target() { _rtd_selectors=(apt default); }

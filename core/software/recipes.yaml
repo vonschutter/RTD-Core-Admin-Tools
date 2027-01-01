@@ -1,3 +1,14 @@
+#:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+#::  recipes.yaml // Linux
+#:: Author(s):    RTD team
+#:: Version:      Repository revision
+#::
+#:: Purpose:      Define the picker groups, default selections and handlers for OEM bundles.
+#:: Value:        Generate matching Bash and JSON data for both unattended and interactive use.
+#:: Usage:        Edit in Core, rebuild with python3 core/software/build.py and review both outputs.
+#:: Examples:     python3 core/software/build.py --check
+#:: Dependencies: Python 3, PyYAML and Bash. Validation does not install packages.
+#:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
 # RTD software recipes — edit here, then run python3 core/software/build.py.
 # Keys below recipes are stable OEM receipt IDs, not translated display text.
 # Each group is a page in the picker. Matching titles merge; extra items do

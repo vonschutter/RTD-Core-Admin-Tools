@@ -16,9 +16,13 @@
 #::             actions for host checks, installer preparation, VM definition, and
 #::             virt-manager launch.
 #::
+#:: Value:        Review the exact backend command before changing the host.
+#::
 #:: Usage:      rtd-macos-kvm-gui
 #::
-#:: Requires:   python3, python3-gi, GTK 3 introspection bindings, and the sibling
+#:: Examples:     rtd-macos-kvm-gui
+#::
+#:: Dependencies: python3, python3-gi, GTK 3 introspection bindings, and the sibling
 #::             rtd-macos-kvm backend script.
 #::
 #:: Runtime:    This file is intentionally not named rtd-* and is not intended to
@@ -92,20 +96,25 @@ COMMANDS = (
 
 
 def combo(items, active=0):
+    """Build a selector with the supplied choices."""
     widget = Gtk.ComboBoxText()
+
     for value, label in items:
         widget.append(value, label)
+
     widget.set_active(active)
     return widget
 
 
 def entry(text=""):
+    """Create a text field for a backend option."""
     widget = Gtk.Entry()
     widget.set_text(text)
     return widget
 
 
 def spin(value, lower, upper, step):
+    """Create a numeric input with explicit bounds."""
     adjustment = Gtk.Adjustment(value=value, lower=lower, upper=upper, step_increment=step)
     widget = Gtk.SpinButton(adjustment=adjustment, climb_rate=1, digits=0)
     widget.set_numeric(True)
@@ -113,6 +122,7 @@ def spin(value, lower, upper, step):
 
 
 def switch(active=False):
+    """Create an on/off control with its initial state."""
     widget = Gtk.Switch()
     widget.set_active(active)
     widget.set_halign(Gtk.Align.START)
@@ -120,12 +130,14 @@ def switch(active=False):
 
 
 def sanitize_terminal_output(text):
+    """Strip terminal control sequences before appending text to GTK."""
     text = TERMINAL_ESCAPE_RE.sub("", text)
     return BROKEN_COLOR_ESCAPE_RE.sub("", text)
 
 
 class MacOSKvmWindow(Gtk.Window):
     def __init__(self):
+        """Initialize the controls and child process state."""
         GLib.set_prgname("rtd-macos-kvm-gui")
         super().__init__(title="RTD macOS KVM")
         self.set_default_size(1080, 760)
@@ -141,6 +153,7 @@ class MacOSKvmWindow(Gtk.Window):
         self.show_all()
 
     def build_css(self):
+        """Load the frontend widget styles."""
         provider = Gtk.CssProvider()
         provider.load_from_data(
             b"""
@@ -159,6 +172,7 @@ class MacOSKvmWindow(Gtk.Window):
         )
 
     def build_window(self):
+        """Assemble the VM preparation window."""
         outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         outer.pack_start(self.build_banner(), False, False, 0)
 
@@ -181,6 +195,7 @@ class MacOSKvmWindow(Gtk.Window):
         return outer
 
     def build_banner(self):
+        """Build the application heading."""
         overlay = Gtk.Overlay()
         overlay.set_size_request(-1, 220)
         if BANNER.is_file():
@@ -211,6 +226,7 @@ class MacOSKvmWindow(Gtk.Window):
         return overlay
 
     def card(self, title):
+        """Create a titled group of related controls."""
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
         title_label = Gtk.Label(label=title)
         title_label.get_style_context().add_class("section-title")
@@ -219,6 +235,7 @@ class MacOSKvmWindow(Gtk.Window):
         return box
 
     def add_row(self, grid, row, label, control):
+        """Align a label with its input widget."""
         text = Gtk.Label(label=label)
         text.set_halign(Gtk.Align.START)
         text.set_valign(Gtk.Align.CENTER)
@@ -227,6 +244,7 @@ class MacOSKvmWindow(Gtk.Window):
         grid.attach(control, 1, row, 1, 1)
 
     def build_workflow_card(self):
+        """Offer the supported backend operations."""
         card = self.card("Workflow")
         grid = Gtk.Grid(column_spacing=14, row_spacing=10)
         card.pack_start(grid, False, False, 0)
@@ -245,6 +263,7 @@ class MacOSKvmWindow(Gtk.Window):
         return card
 
     def build_vm_card(self):
+        """Collect guest configuration values."""
         card = self.card("VM Settings")
         grid = Gtk.Grid(column_spacing=14, row_spacing=10)
         card.pack_start(grid, False, False, 0)
@@ -258,13 +277,17 @@ class MacOSKvmWindow(Gtk.Window):
         self.add_row(grid, 2, "vCPUs", self.cpus)
         self.add_row(grid, 3, "Disk size", self.disk_size)
         self.add_row(grid, 4, "Disk filename", self.disk_name)
+
         for widget in (self.vm_name, self.disk_size, self.disk_name):
             widget.connect("changed", self.refresh_command)
+
         for widget in (self.memory, self.cpus):
             widget.connect("value-changed", self.refresh_command)
+
         return card
 
     def build_advanced_card(self):
+        """Expose optional preparation flags."""
         card = self.card("Advanced")
         grid = Gtk.Grid(column_spacing=14, row_spacing=10)
         card.pack_start(grid, False, False, 0)
@@ -280,14 +303,19 @@ class MacOSKvmWindow(Gtk.Window):
         self.add_row(grid, 3, "Force refresh", self.force)
         self.add_row(grid, 4, "Keep work files", self.keep_work)
         self.add_row(grid, 5, "Prepare only", self.no_define)
+
         for widget in (self.boot_dir, self.image_dir):
             widget.connect("changed", self.refresh_command)
+
         self.bootloader.connect("changed", self.refresh_command)
+
         for widget in (self.force, self.keep_work, self.no_define):
             widget.connect("notify::active", self.refresh_command)
+
         return card
 
     def build_review_card(self):
+        """Show the command for review before execution."""
         card = self.card("Command Review")
         self.command_preview = Gtk.Label()
         self.command_preview.set_selectable(True)
@@ -298,6 +326,7 @@ class MacOSKvmWindow(Gtk.Window):
         return card
 
     def build_output_card(self):
+        """Build the scrolling backend log."""
         card = self.card("Progress")
         scroller = Gtk.ScrolledWindow()
         scroller.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
@@ -315,6 +344,7 @@ class MacOSKvmWindow(Gtk.Window):
         return card
 
     def build_actions(self):
+        """Connect command buttons to process controls."""
         box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
         self.doctor_button = Gtk.Button(label="Run Host Check")
         self.run_button = Gtk.Button(label="Run Selected Action")
@@ -332,23 +362,28 @@ class MacOSKvmWindow(Gtk.Window):
         return box
 
     def on_command_changed(self, _widget):
+        """Update the preview after an option changes."""
         self.refresh_command()
         self.set_control_sensitivity()
 
     def set_control_sensitivity(self):
+        """Enable controls applicable to the current operation."""
         command = self.command.get_active_id() or "prepare"
         uses_vm = command in {"prepare", "define-vm"}
         uses_version = command in {"prepare", "fetch-installer"}
         uses_images = command in {"prepare", "define-vm"}
         self.version.set_sensitive(uses_version)
+
         for widget in (self.vm_name, self.memory, self.cpus, self.disk_size, self.disk_name):
             widget.set_sensitive(uses_vm)
+
         self.disk_size.set_sensitive(command == "prepare")
         self.image_dir.set_sensitive(uses_images)
         self.no_define.set_sensitive(command == "prepare")
         self.keep_work.set_sensitive(command in {"prepare", "fetch-installer"})
 
     def build_args(self):
+        """Translate the form into a backend argument vector."""
         command = self.command.get_active_id() or "prepare"
         args = [command]
         if command in {"prepare", "fetch-installer"}:
@@ -378,12 +413,14 @@ class MacOSKvmWindow(Gtk.Window):
         return args
 
     def display_command(self, args):
+        """Quote arguments for display rather than execution."""
         command = [str(BACKEND)] + args
         if args and args[0] != "doctor" and os.geteuid() != 0:
             command = ["pkexec"] + command
         return " ".join(shlex.quote(part) for part in command)
 
     def refresh_command(self, *_args):
+        """Rebuild the visible command from current settings."""
         args = self.build_args()
         self.command_preview.set_text(self.display_command(args))
         command = args[0] if args else "prepare"
@@ -397,15 +434,18 @@ class MacOSKvmWindow(Gtk.Window):
         self.note.set_text(notes.get(command, ""))
 
     def append_output(self, text):
+        """Append backend output to the scrolling log."""
         end = self.buffer.get_end_iter()
         self.buffer.insert(end, sanitize_terminal_output(text))
         mark = self.buffer.create_mark(None, self.buffer.get_end_iter(), False)
         self.output.scroll_to_mark(mark, 0.0, True, 0.0, 1.0)
 
     def clear_output(self):
+        """Reset the visible process log."""
         self.buffer.set_text("")
 
     def run_command(self, args):
+        """Start the selected backend operation."""
         if self.process is not None:
             self.message("A task is already running", "Stop the current task before starting another one.", Gtk.MessageType.WARNING)
             return
@@ -446,6 +486,7 @@ class MacOSKvmWindow(Gtk.Window):
         GLib.timeout_add(300, self.check_process)
 
     def read_output(self, stream, condition):
+        """Drain child output without blocking the GTK event loop."""
         if condition & GLib.IO_IN:
             line = stream.readline()
             if line:
@@ -459,6 +500,7 @@ class MacOSKvmWindow(Gtk.Window):
         return True
 
     def check_process(self):
+        """Update the interface when the child exits."""
         if self.process is None:
             return False
         rc = self.process.poll()
@@ -472,17 +514,20 @@ class MacOSKvmWindow(Gtk.Window):
         return False
 
     def stop_process(self, _button):
+        """Request termination of the running operation."""
         if self.process is not None:
             self.process.terminate()
             self.append_output("\nTask termination requested.\n")
 
     def open_virt_manager(self, _button):
+        """Launch the libvirt desktop manager."""
         if not shutil.which("virt-manager"):
             self.message("virt-manager not found", "Install virt-manager or open the VM through another libvirt client.", Gtk.MessageType.WARNING)
             return
         subprocess.Popen(["virt-manager"])
 
     def message(self, title, detail, message_type):
+        """Present a message in a transient dialog."""
         dialog = Gtk.MessageDialog(
             transient_for=self,
             flags=Gtk.DialogFlags.MODAL,
@@ -496,6 +541,7 @@ class MacOSKvmWindow(Gtk.Window):
 
 
 def main():
+    """Start the GTK frontend with the selected backend."""
     if not BACKEND.is_file():
         raise SystemExit(f"Backend script not found: {BACKEND}")
     window = MacOSKvmWindow()

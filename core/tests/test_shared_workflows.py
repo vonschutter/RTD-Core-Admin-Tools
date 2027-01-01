@@ -1,3 +1,15 @@
+#:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+#::  test_shared_workflows.py // Linux
+#:: Author(s):    RTD team
+#:: Version:      Repository revision
+#::
+#:: Purpose:      Consolidated networking/compression contracts, using isolated host fixtures.
+#:: Value:        Catch regressions in shared workflows before deployment.
+#:: Usage:        Run from the checkout as a normal user, without sudo.
+#:: Examples:     python3 -B -m unittest discover -s core/tests -p test_shared_workflows.py
+#:: Dependencies: Python 3 unittest and the local RTD checkout; Bash for shell fixtures.
+#:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+
 """Consolidated networking/compression contracts, using isolated host fixtures."""
 import os
 from pathlib import Path
@@ -9,16 +21,20 @@ from test_oem_themes import library_function
 
 class SharedWorkflowTests(unittest.TestCase):
     def run_bridge(self, *, bridges=(), active='', defined='', active_status=0, defined_status=0, alias=False):
+        # Exercise the shared operation through its shell adapter.
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             net = root / 'net'
             net.mkdir()
+
             for name, state, members in bridges:
                 iface = net / name
                 (iface / 'brif').mkdir(parents=True)
                 (iface / 'operstate').write_text(state + '\n')
+
                 for member in members:
                     (iface / 'brif' / member).touch()
+
             source = '''
 set -e
 system::log_item() { return 7; }
@@ -43,6 +59,7 @@ virsh() {
             return result, events
 
     def test_network_preference_stdout_status_and_bounded_queries(self):
+        # Check network preference stdout status and bounded queries.
         cases = (
             ({'bridges': [('br0', 'up', ['enp1s0'])]}, 'bridge=br0', 0),
             ({'active': '\nother\ndefault\n', 'defined': 'defined'}, 'network=default', 1),
@@ -53,7 +70,9 @@ virsh() {
             ({'active': 'partial\n', 'active_status': 17, 'defined': 'fallback'}, 'network=fallback', 2),
             ({'defined': 'partial', 'defined_status': 17}, 'NONE', 2),
         )
+
         for args, expected, queries in cases:
+
             for alias in (False, True):
                 with self.subTest(args=args, alias=alias):
                     result, events = self.run_bridge(alias=alias, **args)
@@ -62,6 +81,8 @@ virsh() {
                     self.assertEqual(len(events), queries)
 
     def test_ineligible_bridge_members_and_states_fall_back_to_libvirt(self):
+        # Check ineligible bridge members and states fall back to libvirt.
+
         for bridge in (('br-012345abcdef', 'up', ['eth0']), ('br0', 'down', ['eth0']),
                        ('br0', 'up', ['vnet0', 'tap0', 'veth123'])):
             result, events = self.run_bridge(bridges=[bridge], active='default')
@@ -70,6 +91,7 @@ virsh() {
             self.assertEqual(len(events), 1)
 
     def test_compression_reports_literal_backslashes_and_keeps_caller_result(self):
+        # Check compression reports literal backslashes and keeps caller result.
         source = '''
 set -e
 result=caller

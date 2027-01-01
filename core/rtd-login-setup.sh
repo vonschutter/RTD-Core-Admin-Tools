@@ -12,11 +12,13 @@
 source "$(dirname "$(readlink -f -- "${BASH_SOURCE[0]}")")/_rtd_library" "" || return 1 2>/dev/null || exit 1
 
 if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
-    set -euo pipefail
-    case ${1:-} in
-        --system) rtd_login::system_greeting "${2:-}" ;;
-        --user) rtd_login::configure_xhost "$HOME/.bashrc" repair ;;
-        --enable-xhost) rtd_login::configure_xhost "$HOME/.bashrc" enable ;;
-        *) echo "Usage: bash rtd-login-setup.sh --user  |  sudo bash rtd-login-setup.sh --system"; exit 2 ;;
-    esac
+        set -euo pipefail
+
+        case ${1:-} in
+                --system) rtd_login::system_greeting "${2:-}" ;;
+                --user) rtd_login::configure_xhost "$HOME/.bashrc" repair ;;
+                --enable-xhost) rtd_login::configure_xhost "$HOME/.bashrc" enable ;;
+                *) echo "Usage: bash rtd-login-setup.sh --user  |  sudo bash rtd-login-setup.sh --system"; exit 2 ;;
+        esac
+
 fi

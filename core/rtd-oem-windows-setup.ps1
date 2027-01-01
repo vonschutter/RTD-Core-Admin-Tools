@@ -1,3 +1,15 @@
+#:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+#::  rtd-oem-windows-setup.ps1 // Windows
+#:: Author(s):    RTD team
+#:: Version:      1.0
+#::
+#:: Purpose:      Configure Windows defaults, applications and guest tools for an OEM deployment.
+#:: Value:        Record completed steps so provisioning can resume after interruption.
+#:: Usage:        Review the preset before elevation. The worker changes machine policy and may reseal Windows.
+#:: Examples:     .\rtd-oem-windows-setup.ps1 -Preset Minimal -SkipSysprep
+#:: Dependencies: Windows PowerShell, administrator access and package sources.
+#:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+
 # :: --    --
 # :: 					Windows PowerShell Script
 # ::
@@ -105,6 +117,7 @@ $Script:DefaultUserHiveAvailable = $false
 $Script:DefaultUserHiveMountedByScript = $false
 
 function New-RtdDefaultState {
+    # Initialize a clean record of setup progress.
     return [ordered]@{
         Schema = "rtd.windows-setup.state.v1"
         CreatedAt = (Get-Date).ToUniversalTime().ToString("o")
@@ -116,6 +129,7 @@ function New-RtdDefaultState {
 }
 
 function ConvertTo-RtdStateHashtable {
+    # Convert saved state into a mutable lookup table.
     param(
         [Parameter(Mandatory = $true)]
         $InputObject
@@ -126,6 +140,7 @@ function ConvertTo-RtdStateHashtable {
     }
 
     $table = [ordered]@{}
+
     foreach ($property in $InputObject.PSObject.Properties) {
         if ($property.Value -is [pscustomobject]) {
             $table[$property.Name] = ConvertTo-RtdStateHashtable -InputObject $property.Value
@@ -133,10 +148,12 @@ function ConvertTo-RtdStateHashtable {
             $table[$property.Name] = $property.Value
         }
     }
+
     return $table
 }
 
 function Read-RtdSetupState {
+    # Load previous progress or fall back to a clean setup record.
     if (-not (Test-Path -LiteralPath $Script:StatePath -PathType Leaf)) {
         return (New-RtdDefaultState)
     }
@@ -163,6 +180,7 @@ function Read-RtdSetupState {
 }
 
 function Save-RtdSetupState {
+    # Persist the current setup state for subsequent runs.
     try {
         New-Item -Path $Script:CoreDir -ItemType Directory -Force | Out-Null
         $Script:State.UpdatedAt = (Get-Date).ToUniversalTime().ToString("o")
@@ -174,6 +192,7 @@ function Save-RtdSetupState {
 }
 
 function Test-RtdStateCompleted {
+    # Check whether a named setup step has already completed.
     param(
         [Parameter(Mandatory = $true)]
         [string]$Name
@@ -183,6 +202,7 @@ function Test-RtdStateCompleted {
 }
 
 function Set-RtdStateCompleted {
+    # Record completion of the named step.
     param(
         [Parameter(Mandatory = $true)]
         [string]$Name,
@@ -199,6 +219,7 @@ function Set-RtdStateCompleted {
 }
 
 function Invoke-RtdDefaultOnce {
+    # Apply a default only if it has not already been set.
     param(
         [Parameter(Mandatory = $true)]
         [string]$Name,
@@ -236,6 +257,7 @@ if (-not $PSBoundParameters.ContainsKey("Preset") -and [int]$Script:State.Runs -
 # actions are best-effort on Windows images because exact components vary by
 # edition, build, OEM media, and whether the script runs before or after OOBE.
 function Write-RtdLog {
+    # Write a timestamped setup diagnostic.
     param(
         [Parameter(Mandatory = $true)]
         [string]$Message,
@@ -261,6 +283,7 @@ function Write-RtdLog {
 # phases without parsing localized or descriptive log text. Console users see
 # the markers as harmless status lines.
 function Write-RtdStep {
+    # Report the current setup phase.
     param(
         [Parameter(Mandatory = $true)]
         [ValidateSet("initialize", "tuning", "software", "complete")]
@@ -277,6 +300,7 @@ function Write-RtdStep {
 # Windows hardening and AppX removal require elevation. This helper keeps the
 # permission check in one place so the script can relaunch itself cleanly.
 function Test-RtdAdmin {
+    # Check membership in the local Administrators role.
     $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
     $principal = New-Object Security.Principal.WindowsPrincipal($identity)
     return $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
@@ -285,6 +309,7 @@ function Test-RtdAdmin {
 # Relaunch the current script through UAC when it is started from a non-admin
 # shell. The selected preset and restart choice are preserved for the elevated run.
 function Start-RtdElevated {
+    # Relaunch the worker with administrator privileges.
     if (Test-RtdAdmin) {
         return
     }
@@ -319,6 +344,7 @@ function Start-RtdElevated {
 # Return stable OS identity data without treating a marketing name as a feature
 # switch. Tests may supply registry/CIM fixtures; production calls query Windows.
 function Get-RtdWindowsIdentity {
+    # Read the Windows version and installation details.
     param(
         [hashtable]$CurrentVersion,
         [psobject]$OperatingSystem
@@ -377,6 +403,7 @@ function Get-RtdWindowsIdentity {
 # profile template. HKEY_USERS\.DEFAULT is not the new-user template; it belongs
 # to the logon/system desktop and must not be used as an HKCU substitute.
 function Mount-RtdDefaultUserHive {
+    # Load the default profile registry hive for new account settings.
     $hiveFile = Join-Path $env:SystemDrive "Users\Default\NTUSER.DAT"
     try {
         if (-not (Test-Path -LiteralPath $hiveFile -PathType Leaf)) {
@@ -404,6 +431,7 @@ function Mount-RtdDefaultUserHive {
 }
 
 function Dismount-RtdDefaultUserHive {
+    # Release the default profile hive after editing.
     if (-not $Script:DefaultUserHiveMountedByScript) {
         return
     }
@@ -424,6 +452,7 @@ function Dismount-RtdDefaultUserHive {
 # Prepare the working folders, record exact OS identity, and apply shared
 # personalization. Windows 10 and newer use one capability-driven path.
 function Initialize-RtdWindowsConfig {
+    # Prepare the Windows setup paths and configuration.
     Start-RtdElevated
 
     New-Item -Path $Script:RtdRoot -ItemType Directory -Force | Out-Null
@@ -471,6 +500,7 @@ function Initialize-RtdWindowsConfig {
 # created automatically. Failures are logged as warnings to avoid stopping a long
 # image-preparation run over one unavailable policy path.
 function Set-RtdRegistryValue {
+    # Write a typed registry setting.
     param(
         [Parameter(Mandatory = $true)]
         [string]$Path,
@@ -503,11 +533,13 @@ function Set-RtdRegistryValue {
             Write-RtdLog "Registry write failed: $targetPath\$Name -> $Value ($($_.Exception.Message))" "WARN"
         }
     }
+
 }
 
 # Some cleanup tasks need to remove existing per-user startup entries. Missing
 # values are expected on clean installs, so absence is treated as success.
 function Remove-RtdRegistryValue {
+    # Remove an existing registry override.
     param(
         [Parameter(Mandatory = $true)]
         [string]$Path,
@@ -531,10 +563,12 @@ function Remove-RtdRegistryValue {
             Write-RtdLog "Registry value removal failed: $targetPath\$Name ($($_.Exception.Message))" "WARN"
         }
     }
+
 }
 
 # Download and validate the shared wallpaper independently of the bootstrap.
 function Save-RtdWallpaper {
+    # Save the selected desktop image locally.
     param(
         [Parameter(Mandatory = $true)]
         [string]$Destination
@@ -573,6 +607,7 @@ function Save-RtdWallpaper {
 }
 
 function Set-RtdCurrentUserWallpaper {
+    # Apply the current account background.
     param(
         [Parameter(Mandatory = $true)]
         [string]$Path
@@ -602,6 +637,7 @@ public static class RtdWallpaperNativeMethods
 }
 
 function Set-RtdDefaultUserWallpaper {
+    # Configure wallpaper for newly created accounts.
     param(
         [Parameter(Mandatory = $true)]
         [string]$Path
@@ -628,6 +664,7 @@ function Set-RtdDefaultUserWallpaper {
 }
 
 function Set-RtdWindowsWallpaper {
+    # Coordinate wallpaper setup for current and future users.
     $wallpaperPath = Join-Path (Join-Path $Script:RtdRoot "wallpaper") "Wayland.jpg"
     if ((Test-Path -LiteralPath $wallpaperPath -PathType Leaf) -or (Save-RtdWallpaper -Destination $wallpaperPath)) {
         Set-RtdCurrentUserWallpaper -Path $wallpaperPath
@@ -638,6 +675,7 @@ function Set-RtdWindowsWallpaper {
 # Service names can be exact names or wildcard patterns for per-user services
 # such as CDPUserSvc_*. Each matching service is updated independently.
 function Set-RtdServiceStartup {
+    # Set the startup policy for a Windows service.
     param(
         [Parameter(Mandatory = $true)]
         [string]$Name,
@@ -649,6 +687,7 @@ function Set-RtdServiceStartup {
     )
 
     $services = Get-Service -Name $Name -ErrorAction SilentlyContinue
+
     foreach ($service in $services) {
         try {
             if ($Stop -and $service.Status -eq "Running") {
@@ -660,11 +699,13 @@ function Set-RtdServiceStartup {
             Write-RtdLog "Service update failed for $($service.Name): $($_.Exception.Message)" "WARN"
         }
     }
+
 }
 
 # Scheduled tasks are disabled by exact task path/name. Windows build differences
 # are tolerated because several telemetry tasks are absent on some editions.
 function Disable-RtdScheduledTask {
+    # Disable the selected scheduled task.
     param(
         [Parameter(Mandatory = $true)]
         [string]$TaskPath,
@@ -688,6 +729,7 @@ function Disable-RtdScheduledTask {
 # current-user privacy settings, telemetry services, and known scheduled tasks
 # that periodically collect compatibility or customer-experience data.
 function Disable-RtdWindowsTelemetry {
+    # Apply diagnostic data collection preferences.
     Write-RtdLog "Disabling Windows telemetry and feedback collection."
 
     # Machine policy keys apply broadly and survive new user creation.
@@ -728,6 +770,7 @@ function Disable-RtdWindowsTelemetry {
 # suggestions, lock-screen promotions, File Explorer sync-provider prompts, and
 # web-backed search results that create noise in a managed VM/VDI image.
 function Disable-RtdWindowsSuggestionsAndAds {
+    # Disable promotional content and suggested applications.
     Write-RtdLog "Disabling Windows suggestions, ads, consumer content, and web search noise."
 
     Set-RtdRegistryValue "HKLM:\SOFTWARE\Policies\Microsoft\Windows\CloudContent" "DisableWindowsConsumerFeatures" 1
@@ -781,6 +824,7 @@ function Disable-RtdWindowsSuggestionsAndAds {
 # Remove taskbar and shell entry points for cloud/news/chat features that are
 # not useful in most RTD workstation images and often start background processes.
 function Disable-RtdWindowsCopilotWidgetsChat {
+    # Configure availability of Copilot, Widgets and Chat.
     Write-RtdLog "Disabling Copilot, Widgets, Chat, and related taskbar entry points."
 
     Set-RtdRegistryValue "HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsCopilot" "TurnOffWindowsCopilot" 1
@@ -795,6 +839,7 @@ function Disable-RtdWindowsCopilotWidgetsChat {
 # Restrict Store/UWP apps from running in the background and accessing common
 # sensor-style capabilities. The AppPrivacy value 2 means "force deny" by policy.
 function Disable-RtdWindowsBackgroundApps {
+    # Restrict background application activity.
     Write-RtdLog "Disabling background app execution where policy allows it."
 
     Set-RtdRegistryValue "HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\BackgroundAccessApplications" "GlobalUserDisabled" 1
@@ -809,6 +854,7 @@ function Disable-RtdWindowsBackgroundApps {
 # Turn off game capture and Xbox services. These features are useful on gaming
 # workstations but add background services and overlays to standard VM/VDI images.
 function Disable-RtdWindowsGaming {
+    # Turn off gaming features for this configuration.
     Write-RtdLog "Disabling Game DVR, Game Bar, and Xbox background services."
 
     Set-RtdRegistryValue "HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\GameDVR" "AppCaptureEnabled" 0
@@ -829,6 +875,7 @@ function Disable-RtdWindowsGaming {
 # future users, startup entries prevent relaunch, and setup /uninstall removes
 # the installed client when present.
 function Disable-RtdWindowsOneDrive {
+    # Apply the selected OneDrive restrictions.
     Write-RtdLog "Disabling and uninstalling OneDrive."
 
     Set-RtdRegistryValue "HKLM:\SOFTWARE\Policies\Microsoft\Windows\OneDrive" "DisableFileSyncNGSC" 1
@@ -856,6 +903,7 @@ function Disable-RtdWindowsOneDrive {
 # overhead, file extensions visible, hidden files visible, left-aligned taskbar,
 # and no Explorer startup delay.
 function Set-RtdWindowsPerformanceUi {
+    # Configure visual effects for workstation responsiveness.
     Write-RtdLog "Applying performance-focused Explorer, UI, and privacy defaults."
 
     Set-RtdRegistryValue "HKCU:\Control Panel\Desktop" "DragFullWindows" "0" "String"
@@ -874,6 +922,7 @@ function Set-RtdWindowsPerformanceUi {
 # Every OS component is checked before invocation so newer Windows releases can
 # continue without requiring another version-named script.
 function Set-RtdWindowsCompatibilityBaseline {
+    # Set the shared Windows compatibility preferences.
     Write-RtdLog "Applying capability-gated Windows compatibility and security defaults."
 
     # SMB1 and LLMNR are legacy discovery/protocol surfaces. Keep SMB2/3 and the
@@ -931,10 +980,12 @@ function Set-RtdWindowsCompatibilityBaseline {
         try {
             $profiles = Get-NetConnectionProfile -ErrorAction Stop |
                 Where-Object { $_.NetworkCategory -ne "DomainAuthenticated" }
+
             foreach ($profile in $profiles) {
                 Set-NetConnectionProfile -InterfaceIndex $profile.InterfaceIndex -NetworkCategory Private -ErrorAction Stop
                 Write-RtdLog "Network profile '$($profile.Name)' set to Private." "OK"
             }
+
         } catch {
             Write-RtdLog "Network profiles could not be set to Private: $($_.Exception.Message)" "WARN"
         }
@@ -946,6 +997,7 @@ function Set-RtdWindowsCompatibilityBaseline {
 # Edge is left installed because Windows components depend on it, but first-run,
 # sidebar, shopping, suggestions, feedback, and diagnostic reporting are reduced.
 function Set-RtdWindowsEdgePolicy {
+    # Write managed settings for Microsoft Edge.
     Write-RtdLog "Reducing Microsoft Edge first-run, sidebar, shopping, and feedback noise."
 
     $edgePolicyPath = "HKLM:\SOFTWARE\Policies\Microsoft\Edge"
@@ -963,6 +1015,7 @@ function Set-RtdWindowsEdgePolicy {
 # a managed image are disabled; support-adjacent services are left manual so an
 # administrator can still start them when needed.
 function Optimize-RtdWindowsServices {
+    # Apply the selected service startup defaults.
     Write-RtdLog "Optimizing non-essential Windows services."
 
     $disableServices = @(
@@ -1006,12 +1059,14 @@ function Optimize-RtdWindowsServices {
     foreach ($serviceName in $manualServices) {
         Set-RtdServiceStartup $serviceName "Manual"
     }
+
 }
 
 # Remove both currently installed AppX packages and provisioned packages. The
 # provisioned package removal is what prevents removed apps from coming back for
 # new users created after the image is finalized.
 function Remove-RtdAppxPackagePattern {
+    # Remove application packages matching the requested pattern.
     param(
         [Parameter(Mandatory = $true)]
         [string]$Pattern
@@ -1059,6 +1114,7 @@ function Remove-RtdAppxPackagePattern {
 # platform components such as Store dependencies, WebView2, Defender, Update,
 # networking, and management tooling.
 function Remove-RtdWindowsBloatApps {
+    # Remove consumer applications selected by the preset.
     Write-RtdLog "Removing Windows consumer AppX packages."
 
     $bloatPackages = @(
@@ -1118,6 +1174,7 @@ function Remove-RtdWindowsBloatApps {
 # Install Chocolatey only when it is not already available. The bootstrap command
 # follows Chocolatey's documented administrative PowerShell installation method.
 function Initialize-RtdChocolatey {
+    # Prepare Chocolatey for software installation.
     $existing = Get-Command "choco.exe" -ErrorAction SilentlyContinue
     if ($existing) {
         $Script:ChocoExe = $existing.Source
@@ -1161,6 +1218,7 @@ function Initialize-RtdChocolatey {
 # Chocolatey installation is idempotent, so this helper can safely request the
 # desired package on both clean images and previously configured workstations.
 function Install-RtdChocolateyPackage {
+    # Install the named Chocolatey package.
     param(
         [Parameter(Mandatory = $true)]
         [string]$Package,
@@ -1208,6 +1266,7 @@ function Install-RtdChocolateyPackage {
 # sources. Manufacturer/model is usually enough, while BIOS and baseboard text
 # help when vendors expose generic values through Win32_ComputerSystem.
 function Get-RtdVirtualizationPlatform {
+    # Identify the hypervisor before selecting guest tools.
     try {
         $computerSystem = Get-CimInstance -ClassName Win32_ComputerSystem -ErrorAction Stop
         $bios = Get-CimInstance -ClassName Win32_BIOS -ErrorAction SilentlyContinue
@@ -1234,6 +1293,7 @@ function Get-RtdVirtualizationPlatform {
             "Xen" { return "xen" }
             default { return "physical" }
         }
+
     } catch {
         Write-RtdLog "Virtualization guest-tool detection failed: $($_.Exception.Message)" "WARN"
         return "unknown"
@@ -1244,6 +1304,7 @@ function Get-RtdVirtualizationPlatform {
 # and build the download URL for the guest-tools bundle. Fallback entries are
 # kept because the upstream listing service is occasionally filtered or mirrored.
 function Resolve-RtdSecureDownloadUrl {
+    # Resolve the secure installer download location.
     param(
         [Parameter(Mandatory = $true)]
         [string]$Url
@@ -1276,6 +1337,7 @@ function Resolve-RtdSecureDownloadUrl {
 }
 
 function Get-RtdLatestVirtioGuestTools {
+    # Find the current VirtIO guest installer.
     $indexCandidates = @(
         "https://fedorapeople.org/groups/virt/virtio-win/direct-downloads/archive-virtio/?C=M;O=D",
         "https://fedora-virt.repo.nfrance.com/virtio-win/direct-downloads/archive-virtio/"
@@ -1294,6 +1356,7 @@ function Get-RtdLatestVirtioGuestTools {
         try {
             Write-RtdLog "Inspecting virtio-win archive index: $indexUrl"
             $response = Invoke-WebRequest -Uri $indexUrl -UseBasicParsing -ErrorAction Stop
+
             foreach ($match in [regex]::Matches($response.Content, $releasePattern)) {
                 $revision = if ($match.Groups[4].Success) { [int]$match.Groups[4].Value } else { 0 }
                 $releases.Add([pscustomobject]@{
@@ -1304,6 +1367,7 @@ function Get-RtdLatestVirtioGuestTools {
                     Revision = $revision
                 })
             }
+
         } catch {
             Write-RtdLog "Could not inspect virtio-win archive index ${indexUrl}: $($_.Exception.Message)" "WARN"
         }
@@ -1336,6 +1400,7 @@ function Get-RtdLatestVirtioGuestTools {
 }
 
 function Assert-RtdInstallerFile {
+    # Validate the installer file before launching it.
     param(
         [Parameter(Mandatory = $true)]
         [string]$Path
@@ -1363,11 +1428,13 @@ function Assert-RtdInstallerFile {
     }
     if ($extension -eq ".msi") {
         [byte[]]$msiHeader = @(0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1)
+
         for ($index = 0; $index -lt $msiHeader.Length; $index++) {
             if ($header[$index] -ne $msiHeader[$index]) {
                 throw "The downloaded MSI does not have a valid Windows Installer compound-file header."
             }
         }
+
     }
 
     $signature = Get-AuthenticodeSignature -LiteralPath $Path
@@ -1382,6 +1449,7 @@ function Assert-RtdInstallerFile {
 }
 
 function Save-RtdInstallerDownload {
+    # Retrieve the installer to the selected destination.
     param(
         [Parameter(Mandatory = $true)]
         [string]$Url,
@@ -1417,6 +1485,7 @@ function Save-RtdInstallerDownload {
         Remove-Item -LiteralPath $partialPath -Force -ErrorAction SilentlyContinue
         try {
             Write-RtdLog "Downloading '$Url' with $method."
+
             switch ($method) {
                 "BITS" {
                     Import-Module BitsTransfer -ErrorAction Stop
@@ -1463,6 +1532,7 @@ function Save-RtdInstallerDownload {
 }
 
 function Invoke-RtdMsiInstall {
+    # Run Windows Installer and check its result.
     param(
         [Parameter(Mandatory = $true)]
         [string]$InstallerPath,
@@ -1491,6 +1561,7 @@ function Invoke-RtdMsiInstall {
 }
 
 function Get-RtdKvmGuestComponentStatus {
+    # Check which KVM guest components are already installed.
     $qemuService = Get-Service -Name "qemu-ga" -ErrorAction SilentlyContinue
     $spiceService = Get-Service -Name "vdservice" -ErrorAction SilentlyContinue
     return [pscustomobject]@{
@@ -1502,6 +1573,8 @@ function Get-RtdKvmGuestComponentStatus {
 }
 
 function Start-RtdKvmGuestServices {
+    # Start the installed KVM guest services.
+
     foreach ($serviceName in @("qemu-ga", "vdservice")) {
         $service = Get-Service -Name $serviceName -ErrorAction SilentlyContinue
         if (-not $service) {
@@ -1517,11 +1590,13 @@ function Start-RtdKvmGuestServices {
             Write-RtdLog "KVM guest service '$serviceName' could not be started: $($_.Exception.Message)" "WARN"
         }
     }
+
 }
 
 # Use the upstream guest-tools bundle for KVM/QEMU guests instead of depending
 # on Chocolatey packages that may lag behind the virtio driver release cadence.
 function Install-RtdVirtioGuestTools {
+    # Install and verify VirtIO integration.
     $download = Get-RtdLatestVirtioGuestTools
     $cacheDirectory = Join-Path $Script:RtdRoot "cache"
     $installerPath = Join-Path $cacheDirectory "virtio-win-guest-tools.exe"
@@ -1591,6 +1666,7 @@ function Install-RtdVirtioGuestTools {
 # Windows includes Hyper-V integration components. Other detected hypervisors
 # receive the same guest utilities requested by the Windows 10 configuration.
 function Install-RtdVirtualizationGuestTools {
+    # Choose guest tools for the detected virtualization platform.
     $platform = Get-RtdVirtualizationPlatform
     $Script:VirtualizationPlatform = $platform
 
@@ -1622,12 +1698,14 @@ function Install-RtdVirtualizationGuestTools {
             Write-RtdLog "No supported virtual-machine platform was detected; guest-tool installation is not required."
         }
     }
+
 }
 
 # Preserve the Windows 10 workflow's O&O ShutUp10++ deployment while using the
 # current Windows-oriented recommended profile. Verify the signed executable
 # before applying the downloaded configuration silently.
 function Install-RtdShutUp10 {
+    # Prepare the Windows privacy settings utility.
     $toolDirectory = Join-Path $Script:RtdRoot "tools\OOSU10"
     $executable = Join-Path $toolDirectory "OOSU10.exe"
     $configuration = Join-Path $toolDirectory "ooshutup10-recommended.cfg"
@@ -1660,6 +1738,7 @@ function Install-RtdShutUp10 {
 # The Windows 10 workflow enabled the legacy Windows Media Player optional
 # feature. Retain that behavior when the feature exists on the Windows image.
 function Enable-RtdWindowsMediaPlayer {
+    # Enable the Windows Media Player feature.
     try {
         $feature = Get-WindowsOptionalFeature -Online -FeatureName "WindowsMediaPlayer" -ErrorAction Stop
         if ($feature.State -eq "Enabled") {
@@ -1678,6 +1757,7 @@ function Enable-RtdWindowsMediaPlayer {
 # Install the standard Windows application set. Optional bundles such as games,
 # graphics tools, PDF tools, and LibreOffice remain excluded.
 function Install-RtdWindowsSoftware {
+    # Install the requested workstation applications.
     Write-RtdLog "Starting standard RunTime Data software deployment."
 
     if (Initialize-RtdChocolatey) {
@@ -1698,6 +1778,7 @@ function Install-RtdWindowsSoftware {
         foreach ($item in $software) {
             Install-RtdChocolateyPackage -Package $item.Package -DisplayName $item.Name -PackageParameters $item.Parameters | Out-Null
         }
+
     } else {
         Write-RtdLog "Chocolatey-dependent application installs were skipped after bootstrap failure." "ERROR"
     }
@@ -1711,9 +1792,11 @@ function Install-RtdWindowsSoftware {
 
     if ($Script:SoftwareFailures.Count -gt 0) {
         Write-RtdLog "Software deployment completed with $($Script:SoftwareFailures.Count) failure(s)." "WARN"
+
         foreach ($failure in $Script:SoftwareFailures) {
             Write-RtdLog "Software deployment issue: $failure" "WARN"
         }
+
     } else {
         Write-RtdLog "Standard RTD software deployment completed successfully." "OK"
     }
@@ -1723,6 +1806,7 @@ function Install-RtdWindowsSoftware {
 # application phase has installed 7-Zip. Activation itself remains an explicit
 # frontend choice and is performed after this worker exits.
 function Expand-RtdKmsArchive {
+    # Expand the configured archive into staging.
     $coreDirectory = Join-Path $Script:RtdRoot "core"
     $archivePath = Join-Path $coreDirectory "_KMS.zip"
     if (-not (Test-Path -LiteralPath $archivePath -PathType Leaf)) {
@@ -1731,11 +1815,13 @@ function Expand-RtdKmsArchive {
     }
 
     $sevenZipCandidates = @()
+
     foreach ($root in @($env:ProgramFiles, ${env:ProgramFiles(x86)})) {
         if ($root) {
             $sevenZipCandidates += Join-Path $root "7-Zip\7z.exe"
         }
     }
+
     if ($env:ChocolateyInstall) {
         $sevenZipCandidates += Join-Path $env:ChocolateyInstall "bin\7z.exe"
     }
@@ -1783,6 +1869,7 @@ function Expand-RtdKmsArchive {
 # executed. This is especially important for cached files left by an interrupted
 # download.
 function Test-RtdPowerShellScriptSyntax {
+    # Parse PowerShell input without running it.
     param(
         [Parameter(Mandatory = $true)]
         [string]$Path
@@ -1821,6 +1908,7 @@ function Test-RtdPowerShellScriptSyntax {
 # upstream version into the cache and retain a previously validated cache copy
 # as an offline fallback.
 function Resolve-RtdDodSecureDefaultsScript {
+    # Locate the optional security defaults script.
     $repositoryRoot = Split-Path -Parent $PSScriptRoot
     $bundledCandidates = @(
         (Join-Path $PSScriptRoot "_secure_windows.ps1"),
@@ -1871,6 +1959,7 @@ function Resolve-RtdDodSecureDefaultsScript {
 # Run the third-party hardening script in a child PowerShell process. Its use of
 # exit or terminating errors therefore cannot abort the unified RTD setup worker.
 function Invoke-RtdDodSecureDefaults {
+    # Delegate the requested policy changes to the security worker.
     Write-RtdLog "Applying DOD Secure Defaults. This operation can take a significant amount of time."
     try {
         $scriptPath = Resolve-RtdDodSecureDefaultsScript
@@ -1905,6 +1994,7 @@ function Invoke-RtdDodSecureDefaults {
 # Minimal keeps Windows app payloads intact while reducing telemetry, ads,
 # background app behavior, gaming overlays, and noisy shell/Edge defaults.
 function Run-RtdWindowsMinimal {
+    # Apply the minimal configuration preset.
     Set-RtdWindowsCompatibilityBaseline
     Disable-RtdWindowsTelemetry
     Disable-RtdWindowsSuggestionsAndAds
@@ -1918,6 +2008,7 @@ function Run-RtdWindowsMinimal {
 # Aggressive starts with Minimal, then removes OneDrive, tunes services, and
 # removes consumer AppX payloads for a cleaner VM/VDI template.
 function Run-RtdWindowsAggressive {
+    # Apply the expanded cleanup and configuration preset.
     Run-RtdWindowsMinimal
     Disable-RtdWindowsOneDrive
     Optimize-RtdWindowsServices
@@ -1925,6 +2016,7 @@ function Run-RtdWindowsAggressive {
 }
 
 function Test-RtdPendingReboot {
+    # Check for pending restart indicators.
     $paths = @(
         "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending",
         "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired",
@@ -1950,6 +2042,7 @@ function Test-RtdPendingReboot {
 }
 
 function Test-RtdSysprepRequirements {
+    # Check readiness before requesting system preparation.
     $sysprepExe = Join-Path $env:SystemRoot "System32\Sysprep\Sysprep.exe"
     $unattendPath = Join-Path $Script:CoreDir "unattend.xml"
     $requirementsMet = $true
@@ -1991,6 +2084,7 @@ function Test-RtdSysprepRequirements {
 }
 
 function Invoke-RtdSysprepReseal {
+    # Run Sysprep to prepare the next Windows boot.
     Write-RtdLog "Preparing to reseal Windows with Sysprep."
     $requirements = Test-RtdSysprepRequirements
     if (-not $requirements.Ready) {
@@ -2034,6 +2128,7 @@ function Invoke-RtdSysprepReseal {
 # Stop transcript logging and optionally restart. AppX removal and service
 # changes often need a reboot before the final user experience is accurate.
 function Complete-RtdWindowsConfig {
+    # Finalize setup state and honor the selected restart policy.
     Write-RtdStep "complete" "start"
     Dismount-RtdDefaultUserHive
     $hadOperationalWarnings = $Script:WarningCount -gt 0
@@ -2084,6 +2179,7 @@ if ($Preset -eq "LeaveDefaults") {
 } else {
     $tuningRan = Invoke-RtdDefaultOnce -Name "windows_tuning" -ScriptBlock {
         Write-RtdStep "tuning" "start"
+
         switch ($Preset) {
             "Minimal" {
                 Write-RtdLog "Running Windows Minimal preset."
@@ -2094,6 +2190,7 @@ if ($Preset -eq "LeaveDefaults") {
                 Run-RtdWindowsAggressive
             }
         }
+
         Write-RtdStep "tuning" "done"
     }
     if (-not $tuningRan) {

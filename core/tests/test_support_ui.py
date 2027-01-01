@@ -1,3 +1,15 @@
+#:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+#::  test_support_ui.py // Linux
+#:: Author(s):    RTD team
+#:: Version:      Repository revision
+#::
+#:: Purpose:      Exercise the actual support frontends on a private terminal, without sudo.
+#:: Value:        Catch regressions in support ui before deployment.
+#:: Usage:        Run from the checkout as a normal user, without sudo.
+#:: Examples:     python3 -B -m unittest discover -s core/tests -p test_support_ui.py
+#:: Dependencies: Python 3 unittest and the local RTD checkout; Bash for shell fixtures.
+#:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+
 """Exercise the actual support frontends on a private terminal, without sudo."""
 
 from pathlib import Path
@@ -16,6 +28,7 @@ SUPPORT = Path(__file__).resolve().parents[2] / "modules/simple-support-tool.mod
 @unittest.skipUnless(shutil.which("tmux"), "requires tmux for a private terminal")
 class SupportUI(unittest.TestCase):
     def setUp(self):
+        # Prepare an isolated terminal session and support data.
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.directory = Path(temp.name)
@@ -23,28 +36,34 @@ class SupportUI(unittest.TestCase):
         self.addCleanup(self.tmux, "kill-server", check=False)
 
     def tmux(self, *args, check=True):
+        # Control the private terminal multiplexer.
         return subprocess.run(
             ["tmux", "-S", self.socket, "-f", "/dev/null", *args],
             text=True, capture_output=True, check=check, timeout=5,
         ).stdout
 
     def start(self, body):
+        # Start the requested support frontend.
         script = self.directory / "start"
         script.write_text('source "$1"\n' + body + '\necho "TEST FINISHED"\nread -r\n')
         self.tmux("new-session", "-d", "-x", "80", "-y", "24", "bash", str(script), str(SUPPORT))
 
     def screen(self, expected, *keys):
+        # Capture the current terminal contents.
         if keys:
             self.tmux("send-keys", *keys)
         deadline = time.monotonic() + 5
+
         while time.monotonic() < deadline:
             view = self.tmux("capture-pane", "-p")
             if expected in view:
                 return view
             time.sleep(0.03)
+
         self.fail(f"Missing {expected!r} in:\n{view}")
 
     def test_curses_menu_form_and_confirmation_share_bash_worker(self):
+        # Check curses menu form and confirmation share Bash worker.
         self.start(r'''
 rtd_support_select_ui ""
 useradd() { echo "TEST USERADD: $*"; }
@@ -61,6 +80,7 @@ show_main_menu
         self.screen("TEST FINISHED", "q")
 
     def test_help_browser_previews_one_section_and_scrolls_independently(self):
+        # Check help browser previews one section and scrolls independently.
         self.start('rtd_support_select_ui ""\nshow_main_menu')
         self.screen("CATEGORIES")
         view = self.screen("RTD Simple Support manual", "End", "Right", "Enter")
@@ -84,6 +104,7 @@ show_main_menu
         self.screen("TEST FINISHED", "q")
 
     def test_help_search_opens_matching_section_and_survives_resize(self):
+        # Check help search opens matching section and survives resize.
         self.start('rtd_support_main --manual')
         self.screen("Getting started")
         self.screen("Find in manual", "/")
@@ -103,6 +124,7 @@ show_main_menu
         self.screen("TEST FINISHED", "Escape")
 
     def test_context_manual_keeps_current_selection_and_runs_no_action(self):
+        # Check context manual keeps current selection and runs no action.
         self.start('rtd_support_select_ui ""\nrtd_support_dispatch() { echo UNEXPECTED; exit 90; }\nshow_main_menu')
         self.screen("CATEGORIES")
         self.screen("Remove unused Ubuntu PPAs", "Down", "Down", "Right", "Down", "Down", "Down", "Down", "Down", "?")
@@ -116,6 +138,7 @@ show_main_menu
 
     @unittest.skipUnless(shutil.which("dialog"), "requires dialog")
     def test_classic_manual_works_without_python_or_elevation(self):
+        # Check classic manual works without Python or elevation.
         self.start('python3() { exit 99; }\nsudo() { exit 99; }\nrtd_support_main --manual --dialog')
         self.screen("Full manual")
         self.screen("Security overview", "Down", "Down", "Down", "Down", "Down", "Enter")
@@ -123,6 +146,7 @@ show_main_menu
         self.screen("TEST FINISHED", "Escape", "Escape")
 
     def test_streams_and_native_tty_preserve_status_and_echo(self):
+        # Check streams and native tty preserve status and echo.
         self.start(r'''
 rtd_support_select_ui ""
 printf 'XXX\n50\nMidpoint\nXXX\n' | $RTD_GUI --gauge "Progress" 0 0
@@ -136,6 +160,7 @@ echo "STATUS $?"
         self.screen("STATUS 7", "Enter")
 
     def test_update_all_streams_native_output_and_keeps_prompt_and_result(self):
+        # Check update all streams native output and keeps prompt and result.
         # Source a private library in the PTY child. Never invoke a host updater.
         worker = ''.join(library_function(name) for name in (
             'write_information', 'write_error', 'write_warning',
@@ -186,6 +211,7 @@ echo "UPDATE STATUS $?"
 
     @unittest.skipUnless(shutil.which("dialog"), "requires dialog")
     def test_dialog_uses_loaded_update_worker_on_real_terminal(self):
+        # Check dialog uses loaded update worker on real terminal.
         self.start(r'''
 rtd_support_select_ui --dialog
 software::stream_updates() { [[ -t 0 ]] && echo "Channels: $*"; return 7; }
@@ -197,6 +223,7 @@ echo "UPDATE STATUS $?"
         self.screen("UPDATE STATUS 7", "Enter")
 
     def test_curses_checklist_and_cancel(self):
+        # Check curses checklist and cancel.
         self.start(r'''
 rtd_support_select_ui ""
 choices=$($RTD_GUI --separate-output --checklist "Pick tools" 0 0 0 one Alpha on two Beta off 3>&1 1>&2 2>&3)
@@ -208,6 +235,7 @@ echo "cancel=$? value=$value choices=${choices//$'\n'/,}"
         self.screen("cancel=1 value= choices=one,two", "Escape")
 
     def security_screen(self, mode):
+        # Navigate to the security view for inspection.
         self.start(f'rtd_support_select_ui "{mode}"\n' + r'''
 python3() {
     if [[ $2 == */rtd_support_security.py ]]; then
@@ -228,13 +256,16 @@ show_main_menu
         self.screen("Review active rules", "Escape")
 
     def test_security_dashboard_and_cancel_in_curses(self):
+        # Check security dashboard and cancel in curses.
         self.security_screen("")
 
     @unittest.skipUnless(shutil.which("dialog"), "requires dialog")
     def test_security_dashboard_and_cancel_in_dialog(self):
+        # Check security dashboard and cancel in dialog.
         self.security_screen("--dialog")
 
     def test_explicit_mode_survives_byobu_launch(self):
+        # Check explicit mode survives byobu launch.
         self.start(r'''
 unset TMUX STY BYOBU_BACKEND
 byobu() { printf 'session: %s\n' "$*"; }
@@ -246,6 +277,7 @@ rtd_support_main --dialog
         self.assertIn("--in-session --dialog", view)
 
     def test_compact_browser_keeps_selection_after_details(self):
+        # Check compact browser keeps selection after details.
         self.start(r'''
 rtd_support_select_ui ""
 rtd_admin_rows() { printf 'alice\tUID 1234\nbob\tUID 5678\n'; }
@@ -264,6 +296,7 @@ show_main_menu
 
     @unittest.skipUnless(shutil.which("dialog"), "requires dialog")
     def test_classic_menu_routes_to_same_worker_without_python(self):
+        # Check classic menu routes to same worker without Python.
         self.start(r'''
 python3() { exit 99; }
 rtd_support_select_ui --dialog
@@ -278,6 +311,7 @@ show_main_menu
 
     @unittest.skipUnless(shutil.which("dialog"), "requires dialog")
     def test_dialog_skips_python_and_automatic_fallback(self):
+        # Check dialog skips Python and automatic fallback.
         self.start(r'''
 python3() { echo probe >> "$0.probes"; return 1; }
 rtd_support_select_ui --dialog

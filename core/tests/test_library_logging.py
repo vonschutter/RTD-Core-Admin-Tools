@@ -1,3 +1,15 @@
+#:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+#::  test_library_logging.py // Linux
+#:: Author(s):    RTD team
+#:: Version:      Repository revision
+#::
+#:: Purpose:      Logging cold/warm paths, caller labels and recovery without changing host logs.
+#:: Value:        Catch regressions in library logging before deployment.
+#:: Usage:        Run from the checkout as a normal user, without sudo.
+#:: Examples:     python3 -B -m unittest discover -s core/tests -p test_library_logging.py
+#:: Dependencies: Python 3 unittest and the local RTD checkout; Bash for shell fixtures.
+#:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+
 """Logging cold/warm paths, caller labels and recovery without changing host logs."""
 import os
 from pathlib import Path
@@ -12,10 +24,12 @@ HELPERS = library_function('system::determine_logfile') + library_function('syst
 
 class LibraryLoggingTests(unittest.TestCase):
     def run_shell(self, script, root, **env):
+        # Capture log output and caller information for the shell fixture.
         return subprocess.run(['bash', '-c', HELPERS + '\n' + script], text=True, capture_output=True,
                               timeout=5, env={**os.environ, 'TMPDIR': str(root), **env})
 
     def test_existing_log_hot_path_uses_no_resolver_date_or_basename(self):
+        # Check existing log hot path uses no resolver date or basename.
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             log = root / 'log with spaces'
@@ -41,12 +55,15 @@ done
             self.assertNotIn('UNEXPECTED', result.stderr)
             lines = log.read_text().splitlines()
             self.assertEqual(len(lines), 5)
+
             for line, kind in zip(lines, ('ERR!', 'WARN', 'INFO', 'STAT', 'HOST')):
                 self.assertRegex(line, r'^\d{4}/\d\d/\d\d \d\d:\d\d  --- ')
                 self.assertIn(f': {kind} : literal % text with spaces', line)
+
             self.assertIn('💥', lines[0])
 
     def test_cold_resolution_is_retained_and_subsequent_calls_do_not_reprobe(self):
+        # Check cold resolution is retained and subsequent calls do not reprobe.
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             result = self.run_shell('''
@@ -66,8 +83,10 @@ system::log_item second
             self.assertEqual(len((root / 'output').read_text().splitlines()), 2)
 
     def test_real_resolver_handles_missing_or_unusable_cached_file_and_recovers(self):
+        # Check real resolver handles missing or unusable cached file and recovers.
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
+
             for target in (str(root / 'new.log'), '/dev/null/unwritable.log'):
                 result = self.run_shell('''
 set -e
@@ -81,6 +100,7 @@ printf '%s' "$_LOGFILE"
                 self.assertIn('message', output.read_text())
 
     def test_append_failure_falls_back_and_complete_failure_is_nonzero(self):
+        # Check append failure falls back and complete failure is nonzero.
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             result = self.run_shell('''

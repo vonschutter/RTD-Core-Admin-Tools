@@ -1,4 +1,16 @@
 #!/usr/bin/env python3
+#:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+#::  test_oem_themes.py // Linux
+#:: Author(s):    RTD team
+#:: Version:      Repository revision
+#::
+#:: Purpose:      Exercise OEM desktop and terminal setup without changing the host.
+#:: Value:        Catch regressions in OEM themes before deployment.
+#:: Usage:        Run from the checkout as a normal user, without sudo.
+#:: Examples:     python3 -B -m unittest discover -s core/tests -p test_oem_themes.py
+#:: Dependencies: Python 3 unittest and the local RTD checkout; Bash for shell fixtures.
+#:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+
 """Exercise OEM desktop and terminal setup without changing the host.
 
 Run python3 -B -m unittest discover -s core/tests -p test_oem_themes.py.
@@ -21,6 +33,7 @@ CORE = Path(__file__).resolve().parents[1]
 
 
 def library_function(name: str) -> str:
+    # Extract a named function from the shared Bash library.
     return name + "() {" + (CORE / "_rtd_library").read_text().split(
         name + "() {", 1
     )[1].split("\n}\n", 1)[0] + "\n}\n"
@@ -28,6 +41,7 @@ def library_function(name: str) -> str:
 
 class OemThemeTests(unittest.TestCase):
     def test_wallpaper_replacement_never_prompts_on_a_terminal(self):
+        # Check wallpaper replacement never prompts on a terminal.
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             wallpapers = root / "wallpapers with spaces"
@@ -44,6 +58,7 @@ class OemThemeTests(unittest.TestCase):
             )
             primary, terminal = pty.openpty()
             try:
+
                 for _ in range(2):
                     registry.chmod(0o444)
                     result = subprocess.run(
@@ -58,11 +73,13 @@ class OemThemeTests(unittest.TestCase):
                     self.assertEqual(registry.stat().st_mode & 0o777, 0o644)
                     self.assertEqual(sentinel.read_text(), "unrelated working file")
                     self.assertEqual(list(root.glob("rtd-backgrounds.*")), [])
+
             finally:
                 os.close(primary)
                 os.close(terminal)
 
     def test_wallpaper_install_failure_is_reported_and_tempfile_removed(self):
+        # Check wallpaper install failure is reported and tempfile removed.
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             tools = root / "bin"
@@ -85,6 +102,7 @@ class OemThemeTests(unittest.TestCase):
 
     @unittest.skipIf(os.geteuid() == 0, "terminal presets require a normal user")
     def test_recipe_keeps_system_installation_out_of_user_phase(self):
+        # Check recipe keeps system installation out of user phase.
         recipe = "recipe:_OEM:_Themes_and_Tweaks () {" + (
             CORE / "_rtd_recipies.info"
         ).read_text().split("recipe:_OEM:_Themes_and_Tweaks () {", 1)[1].split("\n}\n", 1)[0] + "\n}\n"
@@ -131,6 +149,7 @@ system::run_command_in_gnome_user_session() {
             record = root / "calls"
             user_script = root / "user.sh"
             steps = ["themes --gtk", "themes --fonts", "registry", "user", "defaults"]
+
             for fail, count in (("", 5), ("fonts", 2)):
                 with self.subTest(fail=fail):
                     record.write_text("")
@@ -143,10 +162,12 @@ system::run_command_in_gnome_user_session() {
                     )
                     self.assertEqual(result.returncode, int(bool(fail)), result.stderr)
                     self.assertEqual(record.read_text().splitlines(), steps[:count])
+
             self.assertNotIn("register_wallpapers", user_script.read_text())
             self.assertNotIn("plus-themes.sh", user_script.read_text())
 
     def fake_studio(self, root):
+        # Provide a Studio command that records calls without changing settings.
         studio = root / "modules/Theme-Studio/rtd-theme-studio"
         studio.parent.mkdir(parents=True)
         studio.write_text('''#!/bin/bash
@@ -161,10 +182,12 @@ fi
         studio.chmod(0o755)
 
     def test_setup_gmenu_probe_precedes_dock_and_respects_existing_provider(self):
+        # Check setup gmenu probe precedes dock and respects existing provider.
         script = """
 software::ensure_capability() { echo "$1"; return "$MISSING"; }
 gnome::dock_uuid() { echo ubuntu-dock@ubuntu.com; }
 """ + library_function("gnome::prepare_setup") + "gnome::prepare_setup tweaks"
+
         for missing in (0, 1):
             result = subprocess.run(["bash", "-c", script], text=True, capture_output=True,
                                     env=dict(os.environ, MISSING=str(missing)))
@@ -172,18 +195,24 @@ gnome::dock_uuid() { echo ubuntu-dock@ubuntu.com; }
             self.assertEqual(result.stdout.strip(), "gnome-menu")
 
     def test_oem_seed_contains_only_the_new_account_action(self):
+        # Check OEM seed contains only the new account action.
         with tempfile.TemporaryDirectory() as directory:
             seed = library_function("oem::seed_desktop_defaults").replace("/etc/skel", directory)
+
             for desktop in ("gnome", "kde"):
+
                 for _ in range(2):
                     subprocess.run(["bash", "-c", seed + 'oem::seed_desktop_defaults "$1"', "test", desktop],
                                    check=True)
+
                 entry = Path(directory) / f".config/autostart/rtd-initial-{desktop}.desktop"
                 self.assertIn(f"--first-desktop {desktop}", entry.read_text())
                 self.assertNotIn("terminal", entry.read_text())
+
             self.assertFalse((Path(directory) / ".config/dconf").exists())
 
     def test_obsolete_terminal_hook_does_not_change_the_prompt(self):
+        # Check obsolete terminal hook does not change the prompt.
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             login = root / "autostart/rtd-oem-terminal.desktop"
@@ -196,6 +225,7 @@ gnome::dock_uuid() { echo ubuntu-dock@ubuntu.com; }
 
     @unittest.skipUnless(shutil.which("gsettings") and os.geteuid() != 0, "needs desktop settings")
     def test_usability_preserves_the_prompt_and_later_edits(self):
+        # Check usability preserves the prompt and later edits.
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             env = dict(os.environ, HOME=directory, XDG_CONFIG_HOME=str(root / 'config'),
@@ -203,6 +233,7 @@ gnome::dock_uuid() { echo ubuntu-dock@ubuntu.com; }
                        XDG_CURRENT_DESKTOP="GNOME", GSETTINGS_BACKEND="keyfile", SHELL="/bin/bash",
                        DBUS_SESSION_BUS_ADDRESS="unix:path=/nonexistent")
             def settings(*args):
+                # Collect preferences written during the simulated OEM workflow.
                 return subprocess.check_output(["gsettings", *args], env=env, text=True).strip()
             if "org.gnome.shell" not in settings("list-schemas").splitlines():
                 self.skipTest("GNOME schemas not installed")
@@ -225,6 +256,7 @@ gnome::dock_uuid() { echo ubuntu-dock@ubuntu.com; }
             self.assertEqual(rc.read_text().count(">>> RTD terminal MOTD"), 1)
 
     def test_config_preserves_literals_and_does_not_log_values(self):
+        # Check config preserves literals and does not log values.
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "build defaults.inf"
             path.write_text("# personal\nPreference_A=first\nPATH=ignored\n")
@@ -243,6 +275,7 @@ system::read_config "$1" Preference_ || exit 2
             self.assertEqual(path.stat().st_mode & 0o777, 0o600)
 
     def test_user_session_recovers_plasma_authorization_from_user_manager(self):
+        # Check user session recovers plasma authorization from user manager.
         script = r'''
 id() { echo 500; }
 sudo() {
@@ -263,6 +296,7 @@ system::run_command_in_gnome_user_session /bin/bash -c '
         self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_user_session_preserves_arguments_and_returns_sudo_failure(self):
+        # Check user session preserves arguments and returns sudo failure.
         script = """
 sudo() { printf '%s\\n' "$@"; return 37; }
 id() { echo 1000; }

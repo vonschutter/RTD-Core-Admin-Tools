@@ -1,3 +1,15 @@
+#:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+#::  test_workflow_routes.py // Linux
+#:: Author(s):    RTD team
+#:: Version:      Repository revision
+#::
+#:: Purpose:      Exercise repaired menu/recipe routes without changing the host system.
+#:: Value:        Catch regressions in menu-to-worker routing before deployment.
+#:: Usage:        Run from the checkout as a normal user, without sudo.
+#:: Examples:     python3 -B -m unittest discover -s core/tests -p test_workflow_routes.py
+#:: Dependencies: Python 3 unittest and the local RTD checkout; Bash for shell fixtures.
+#:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+
 """Exercise repaired menu/recipe routes without changing the host system."""
 
 from __future__ import annotations
@@ -17,6 +29,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def shell_function(path: Path, name: str) -> str:
+    # Extract the selected Bash function for isolated execution.
     source = path.read_text()
     match = re.search(r"^" + re.escape(name) + r"\s*\(\s*\)\s*\{", source, re.M)
     if match is None:
@@ -26,6 +39,7 @@ def shell_function(path: Path, name: str) -> str:
 
 class WorkflowRouteTests(unittest.TestCase):
     def run_shell(self, source, *, env=None, args=()):
+        # Run a workflow with test commands and fixture inputs.
         return subprocess.run(
             ['bash', '--noprofile', '--norc', '-c', source, 'route-test', *args],
             text=True, capture_output=True, timeout=5,
@@ -33,12 +47,14 @@ class WorkflowRouteTests(unittest.TestCase):
         )
 
     def test_hardening_menu_dispatches_each_existing_action(self):
+        # Check hardening menu dispatches each existing action.
         actions = [
             'security::enable_firewall', 'security::configure_clamav',
             'security::configure_rkhunter', 'security::configure_auditd',
             'security::sysctl_hardening', 'security::secure_password_policy',
             'security::configure_fail2ban',
         ]
+
         for selected in ([i] for i in range(1, 8)):
             with self.subTest(selected=selected):
                 stubs = '\n'.join(f'{name}() {{ echo {name}; }}' for name in actions)
@@ -53,6 +69,7 @@ dialog() { printf '%s\n' "$SELECTION"; }
                 self.assertEqual(result.stderr, '')
 
     def test_hardening_records_failure_and_continues_remaining_actions(self):
+        # Check hardening records failure and continues remaining actions.
         result = self.run_shell('''
 security::ensure_admin() { return 0; }
 write_information() { :; }
@@ -65,6 +82,8 @@ security::configure_rkhunter() { echo rkhunter; }
         self.assertIn('security::configure_clamav failed', result.stderr)
 
     def test_hardening_cancel_and_denied_privileges_do_not_run_actions(self):
+        # Check hardening cancel and denied privileges do not run actions.
+
         for admin, dialog in ((1, 0), (0, 1), (0, 255)):
             with self.subTest(admin=admin, dialog=dialog):
                 result = self.run_shell(f'''
@@ -77,9 +96,12 @@ security::configure_clamav() {{ echo UNEXPECTED; }}
                 self.assertNotIn('UNEXPECTED', result.stdout)
 
     def test_plex_recipe_preserves_install_remove_arguments_and_failure(self):
+        # Check plex recipe preserves install remove arguments and failure.
         recipe = shell_function(ROOT / 'core/_rtd_recipies.info',
                                 'recipe:_Media:_Streaming_Servers')
+
         for args in ((), ('--remove',)):
+
             for status in (0, 23):
                 with self.subTest(args=args, status=status):
                     result = self.run_shell('''
@@ -91,6 +113,7 @@ software::from_snapcraft.io() { printf '<%s>\n' "$@"; return "$SNAP_STATUS"; }
                                      ['<plexmediaserver>', *[f'<{a}>' for a in args]])
 
     def test_breach_check_displays_counts_only_for_valid_responses(self):
+        # Check breach check displays counts only for valid responses.
         source = library_function('dialog::configured') + library_function('security::check_if_password_pOwned') + r'''
 RTD_GUI=dialog
 dialog() { echo fixture >&2; }
@@ -102,6 +125,7 @@ dialog::display_error() { echo "$1"; }
 security::check_if_password_pOwned
 '''
         other = f'{2:035d}:8\r\n'
+
         for response, status, expected in (
             (other, 0, '0 times'),
             (other + f'{1:035d}:1\r\n', 0, '1 time'),
@@ -118,6 +142,7 @@ security::check_if_password_pOwned
                     self.assertIn('try again', result.stdout)
 
     def test_support_service_browser_filters_and_keeps_full_unit(self):
+        # Check support service browser filters and keeps full unit.
         support = ROOT / 'modules/simple-support-tool.mod/rtd-simple-support-tool'
         functions = '\n'.join(shell_function(support, 'rtd_admin_' + name)
                               for name in ('select', 'rows', 'browse', 'actions', 'services'))
@@ -156,6 +181,7 @@ EOF
         self.assertIn('--default-item ' + unit, menus[-1])
 
     def test_support_cancel_never_modifies_selected_account(self):
+        # Check support cancel never modifies selected account.
         support = ROOT / 'modules/simple-support-tool.mod/rtd-simple-support-tool'
         functions = '\n'.join(shell_function(support, 'rtd_admin_' + name)
                               for name in ('select', 'actions', 'run'))
@@ -176,11 +202,13 @@ rtd_admin_actions groups sample-group
         self.assertIn('sample-group', result.stderr)
 
     def test_support_ppa_report_reaches_checker_then_returns_to_menu(self):
+        # Check support ppa report reaches checker then returns to menu.
         support = ROOT / 'modules/simple-support-tool.mod/rtd-simple-support-tool'
         menu = '\n'.join(shell_function(support, name) for name in (
             'rtd_support_catalog', 'rtd_support_dialog_menu', 'rtd_support_dispatch',
             'rtd_support_ppa', 'rtd_admin_select',
         ))
+
         for distro in ('Ubuntu', 'Pop!_OS', 'Fedora'):
             with self.subTest(distro=distro):
                 result = self.run_shell(menu + r'''
@@ -209,7 +237,9 @@ next=$(rtd_support_dialog_menu "$choice" <<< packages) || exit 1
                 self.assertEqual(result.stderr, '')
 
     def test_preseed_automatically_confirms_disk_writes(self):
+        # Check preseed automatically confirms disk writes.
         renderer = library_function('template::preseed_cfg::auto_disk_layout')
+
         for encryption, method in [('no', 'regular'), ('YES', 'crypto')]:
             with self.subTest(method=method):
                 result = self.run_shell(
@@ -220,18 +250,23 @@ next=$(rtd_support_dialog_menu "$choice" <<< packages) || exit 1
                 lines = result.stdout.splitlines()
                 self.assertIn(f'd-i partman-auto/method string {method}', lines)
                 self.assertIn('d-i partman/choose_partition select finish', lines)
+
                 for key in (
                     'partman-lvm/confirm', 'partman-lvm/confirm_nooverwrite',
                     'partman-md/confirm', 'partman-partitioning/confirm_write_new_label',
                     'partman/confirm', 'partman/confirm_nooverwrite',
                 ):
                     self.assertIn(f'd-i {key} boolean true', lines)
+
                 self.assertEqual('d-i partman-crypto/confirm boolean true' in lines, method == 'crypto')
 
     def test_preseed_prompt_success_fallback_and_cancellation(self):
+        # Check preseed prompt success fallback and cancellation.
+
         for preference_status, confirmation_status in (
             (0, 0), (0, 1), (1, 0), (255, 0), (1, 1), (1, 255), (23, 23),
         ):
+
             for existing in (False, True):
                 with self.subTest(preferences=preference_status, confirm=confirmation_status,
                                   existing=existing), tempfile.TemporaryDirectory() as directory:
@@ -273,6 +308,7 @@ system::preseed_to_ubuntu_ks_cfg() { echo convert >> "$EVENTS"; }
                         self.assertEqual(output.read_text(), 'existing configuration\n')
 
     def test_preseed_renderer_failure_stops_later_generation(self):
+        # Check preseed renderer failure stops later generation.
         with tempfile.TemporaryDirectory() as directory:
             result = self.run_shell('''
 kvm::util::read_common_options() { :; }
@@ -291,6 +327,7 @@ system::preseed_to_ubuntu_ks_cfg() { echo UNEXPECTED; }
             self.assertNotIn('UNEXPECTED', result.stdout)
 
     def run_whonix(self, root, *, env=None):
+        # Invoke the Whonix installer against simulated host tools.
         return self.run_shell('''
 whonix::init_context() { :; }
 write_warning() { echo "$*" >&2; }
@@ -315,8 +352,10 @@ virsh() {
              **(env or {})})
 
     def whonix_assets(self, root):
+        # Prepare the expected Whonix download fixtures.
         (root / 'work').mkdir()
         (root / 'images with spaces').mkdir()
+
         for name in ('Whonix-Gateway', 'Whonix-Workstation'):
             (root / 'work' / f'{name}.xml').write_text(
                 "<domain><devices><disk><source file='old.qcow2'/></disk>"
@@ -325,18 +364,23 @@ virsh() {
             )
 
     def test_whonix_discovers_staged_or_workdir_images_with_spaces(self):
+        # Check Whonix discovers staged or workdir images with spaces.
+
         for staged in (False, True):
             with self.subTest(staged=staged), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)
                 self.whonix_assets(root)
+
                 for name in ('Whonix-Gateway', 'Whonix-Workstation'):
                     (root / 'work' / f'{name}-fallback.qcow2').touch()
                     if staged:
                         (root / 'images with spaces' / f'{name}-staged.qcow2').touch()
+
                 result = self.run_whonix(root)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(result.stderr, '')
                 self.assertEqual(len((root / 'events').read_text().splitlines()), 2)
+
                 for name in ('Whonix-Gateway', 'Whonix-Workstation'):
                     xml = ET.parse(root / 'work' / f'{name}-fixed.xml')
                     suffix = 'staged' if staged else 'fallback'
@@ -346,13 +390,17 @@ virsh() {
                     self.assertEqual(xml.find('.//graphics').get('listen'), '127.0.0.1')
 
     def test_whonix_missing_image_and_define_failure_stop_the_workflow(self):
+        # Check Whonix missing image and define failure stop the workflow.
+
         for missing in (False, True):
             with self.subTest(missing=missing), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)
                 self.whonix_assets(root)
                 if not missing:
+
                     for name in ('Whonix-Gateway', 'Whonix-Workstation'):
                         (root / 'work' / f'{name}.qcow2').touch()
+
                 result = self.run_whonix(root, env={'DEFINE_STATUS': '23'})
                 self.assertNotEqual(result.returncode, 0)
                 events = root / 'events'
@@ -361,12 +409,16 @@ virsh() {
                 self.assertNotIn('command not found', result.stderr)
 
     def test_whonix_keeps_existing_version_unless_refresh_is_requested(self):
+        # Check Whonix keeps existing version unless refresh is requested.
+
         for refresh in ('0', '1'):
             with self.subTest(refresh=refresh), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)
                 self.whonix_assets(root)
+
                 for name in ('Whonix-Gateway', 'Whonix-Workstation'):
                     (root / 'work' / f'{name}.qcow2').touch()
+
                 result = self.run_whonix(root, env={
                     'EXISTING': '1', 'REFRESH': refresh, 'ADD_WORKSTATION': '1',
                 })
@@ -379,6 +431,7 @@ virsh() {
                     self.assertTrue(all(event.startswith('define:') for event in events))
 
     def test_minecraft_generator_copies_current_standalone_module_idempotently(self):
+        # Check Minecraft generator copies current standalone module idempotently.
         module = ROOT / 'modules/minecraft-server-manager.mod/rtd-minecraft-server'
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory) / 'minecraft launcher'
@@ -397,6 +450,7 @@ template::minecraft_server_launcher --write "$1"
             self.assertIn('Usage:', help_result.stdout)
 
     def test_minecraft_generator_rejects_missing_module_and_invalid_arguments(self):
+        # Check Minecraft generator rejects missing module and invalid arguments.
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             (root / 'core').mkdir()
@@ -404,6 +458,7 @@ template::minecraft_server_launcher --write "$1"
             library.write_text(library_function('template::minecraft_server_launcher'))
             target = root / 'launcher'
             target.write_text('keep existing launcher\n')
+
             for args in (('--write', str(target)), (), ('--write',),
                          ('--write', ''), ('--unknown', str(target)),
                          ('--write', str(target), 'extra')):
@@ -417,6 +472,7 @@ template::minecraft_server_launcher "$@"
                     self.assertEqual(target.read_text(), 'keep existing launcher\n')
 
     def test_minecraft_generator_propagates_copy_failure(self):
+        # Check Minecraft generator propagates copy failure.
         result = self.run_shell('''
 cp() { return 23; }
 ''' + library_function('template::minecraft_server_launcher') +
@@ -425,6 +481,7 @@ cp() { return 23; }
         self.assertEqual(result.returncode, 23, result.stderr)
 
     def minecraft_assets(self, root, *, legacy_startup=False):
+        # Prepare the simulated Minecraft server files.
         home = root / 'account home'
         home.mkdir()
         (home / '.bashrc').write_text('# preserve user settings\n' +
@@ -437,6 +494,7 @@ cp() { return 23; }
         return home, module
 
     def run_minecraft_setup(self, root, *, env=None, repeat=1):
+        # Run the Minecraft setup route without contacting external services.
         source = '''
 write_status() { :; }
 write_information() { :; }
@@ -494,6 +552,8 @@ system::toggle_oem_auto_login() { echo "autologin:$_OEM_USER:$*" >> "$EVENTS"; r
         })
 
     def test_minecraft_setup_uses_account_home_and_does_not_duplicate_startup(self):
+        # Check Minecraft setup uses account home and does not duplicate startup.
+
         for legacy_startup in (False, True):
             with self.subTest(legacy=legacy_startup), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)
@@ -512,6 +572,8 @@ system::toggle_oem_auto_login() { echo "autologin:$_OEM_USER:$*" >> "$EVENTS"; r
                 self.assertFalse(any(path.name.startswith('tmp.') for path in root.iterdir()))
 
     def test_minecraft_startup_is_interactive_only_and_launch_uses_selected_user(self):
+        # Check Minecraft startup is interactive only and launch uses selected user.
+
         for confirm in ('0', '255'):
             with self.subTest(confirm=confirm), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)
@@ -542,6 +604,7 @@ system::toggle_oem_auto_login() { echo "autologin:$_OEM_USER:$*" >> "$EVENTS"; r
                                  f'launched:builder:{home}')
 
     def test_minecraft_failures_stop_setup_before_following_actions(self):
+        # Check Minecraft failures stop setup before following actions.
         cases = [
             ({'ADMIN_STATUS': '1'}, False, False),
             ({'SUDO_USER': 'root'}, False, False),
@@ -553,6 +616,7 @@ system::toggle_oem_auto_login() { echo "autologin:$_OEM_USER:$*" >> "$EVENTS"; r
             ({'AUTOLOGIN_STATUS': '1'}, True, True),
             ({'CONFIRM_STATUS': '0', 'LAUNCH_STATUS': '23'}, True, True),
         ]
+
         for env, launcher_exists, autologin_attempted in cases:
             with self.subTest(env=env), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)
@@ -567,6 +631,8 @@ system::toggle_oem_auto_login() { echo "autologin:$_OEM_USER:$*" >> "$EVENTS"; r
                 self.assertFalse(any(path.name.startswith('tmp.') for path in root.iterdir()))
 
     def test_server_menu_cancellation_and_lamp_selection_keep_their_routes(self):
+        # Check server menu cancellation and lamp selection keep their routes.
+
         for selection, status in (('1', '1'), ('1', '255'), ('2', '0')):
             with self.subTest(selection=selection, status=status), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)
@@ -585,6 +651,7 @@ system::toggle_oem_auto_login() { echo "autologin:$_OEM_USER:$*" >> "$EVENTS"; r
                     self.assertFalse((root / 'events').exists())
 
     def test_server_menu_unexpected_dialog_failure_is_reported(self):
+        # Check server menu unexpected dialog failure is reported.
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             result = self.run_minecraft_setup(root, env={'MENU_STATUS': '127'})

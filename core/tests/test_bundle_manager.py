@@ -1,3 +1,15 @@
+#:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+#::  test_bundle_manager.py // Linux
+#:: Author(s):    RTD team
+#:: Version:      Repository revision
+#::
+#:: Purpose:      Exercise the bundle model and real Bash dispatcher without changing packages.
+#:: Value:        Catch regressions in bundle manager before deployment.
+#:: Usage:        Run from the checkout as a normal user, without sudo.
+#:: Examples:     python3 -B -m unittest discover -s core/tests -p test_bundle_manager.py
+#:: Dependencies: Python 3 unittest and the local RTD checkout; Bash for shell fixtures.
+#:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+
 """Exercise the bundle model and real Bash dispatcher without changing packages."""
 import os
 from pathlib import Path
@@ -43,10 +55,12 @@ recipe:_Media:_Photography () {
 
 class CatalogTests(unittest.TestCase):
     def test_all_recipes_and_direct_store_apps_accounted_for(self):
+        # Compare all recipes and direct store applications against the picker inventory.
         reader = runpy.run_path(str(MODULE / "recipe_catalog.py"))
         text = RECIPES.read_text()
         recipes = set(re.findall(r"^\s*recipe:_(\S+)\s*\(\)", text, re.M))
         members, names, ids = set(), set(), set()
+
         for line in reader["catalog"](RECIPES):
             if line.startswith("@"):
                 category, title, icon, description = line.split("|")
@@ -58,26 +72,33 @@ class CatalogTests(unittest.TestCase):
             self.assertTrue(label)
             ids.add(key)
             members.update(old.split())
+
         self.assertEqual(members - {"-"}, recipes)
+
         for line in text.splitlines():
+
             for kind, package in re.findall(r'software::from_(flathub.org|snapcraft.io)\s+"?([.\w+-]+)',
                                             line.split("#")[0]):
                 source = "flatpak" if kind == "flathub.org" else "snap"
                 self.assertIn(f"{source}:{package}", ids)
 
     def test_editing_only_the_recipe_file_changes_the_live_catalog(self):
+        # Check editing only the recipe file changes the live catalog.
         with tempfile.TemporaryDirectory() as work:
             root = Path(work)
             module = root / "modules" / MODULE.name
             module.mkdir(parents=True)
+
             for name in ("rtd-oem-bundle-manager", "bundle-actions.sh", "recipe_catalog.py"):
                 shutil.copy(MODULE / name, module)
+
             source = root / "core" / RECIPES.name
             source.parent.mkdir()
             source.write_text(ART)
             command = [module / "rtd-oem-bundle-manager", "--catalog"]
 
             def menu():
+                # Collect menu output for the fixture catalog.
                 return subprocess.check_output(command, cwd=root, text=True, timeout=60)
 
             self.assertNotIn("|Photography|", menu())
@@ -102,6 +123,7 @@ recipe:_Special () {
             self.assertIn("|New name|", menu())
 
     def test_rejects_dynamic_package_names_without_executing_them(self):
+        # Treat computed package names as invalid data, never as shell commands.
         reader = runpy.run_path(str(MODULE / "recipe_catalog.py"))
         with tempfile.TemporaryDirectory() as work:
             path = Path(work) / RECIPES.name
@@ -113,6 +135,7 @@ recipe:_Special () {
             self.assertFalse(marker.exists())
 
     def test_unattended_defaults_follow_metadata_and_preserve_receipts(self):
+        # Check unattended defaults follow metadata and preserve receipts.
         with tempfile.TemporaryDirectory() as work:
             path = Path(work) / RECIPES.name
             path.write_text('bundle_prefix="recipe:_"\n' + ART + PHOTOGRAPHY.replace("DEFAULT=FALSE", "DEFAULT=TRUE"))
@@ -134,6 +157,7 @@ software::list_bundles --zformat-installable
             self.assertEqual(receipt.read_text(), "Media:_Digital_Art_and_Imaging\n")
 
     def test_bundle_individual_search_and_mode_selection(self):
+        # Check bundle individual search and mode selection.
         try:
             ui = runpy.run_path(str(MODULE / "bundle_manager.py"), run_name="bundle_test")
         except (ImportError, ValueError) as error:
@@ -159,6 +183,7 @@ software::list_bundles --zformat-installable
 
 
     def test_oem_tab_does_not_discard_or_combine_software_choices(self):
+        # Check OEM tab does not discard or combine software choices.
         try:
             ui = runpy.run_path(str(MODULE / "bundle_manager.py"), run_name="bundle_test")
         except (ImportError, ValueError) as error:
@@ -173,9 +198,11 @@ software::list_bundles --zformat-installable
         self.assertEqual(len(model.filtered("")), 1)
         model.oem = True
         self.assertEqual(model.filtered("")[0][0].name, "OEM configuration")
+
         for app in bundles[1].apps:
             model.toggle([app])
             self.assertEqual(model.plan(), [app])
+
         model.oem = False
         self.assertEqual(model.plan(), bundles[0].apps)
         model.remove = True
@@ -184,6 +211,7 @@ software::list_bundles --zformat-installable
 
 class WorkerTests(unittest.TestCase):
     def setUp(self):
+        # Prepare an isolated catalog and package state.
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
@@ -194,8 +222,10 @@ class WorkerTests(unittest.TestCase):
         self.events = self.root / "events"
         self.events.touch()
         # Even a regression in the worker cannot find the host package managers.
+
         for tool in ("bash", "python3", "mkdir", "mktemp", "mv", "rm", "flock", "cat", "awk", "sort", "grep", "sed"):
             (self.root / tool).symlink_to(shutil.which(tool))
+
         self.env = dict(PATH=str(self.root), HOME=str(self.root), STATE=str(self.state),
                         EVENTS=str(self.events), completed_bundles_list=str(self.receipts),
                         _SCRIPT_DIR=str(MODULE))
@@ -239,12 +269,14 @@ dpkg() { [[ $1 == --remove ]] && remove "native:$2"; }
 """ + library_function("software::check_native_package_dependency")
 
     def apply(self, *args, status=0, **env):
+        # Submit the selected fixture operations to the worker.
         result = subprocess.run(["/bin/bash", "-c", self.prelude + '\nbm::apply "$@"', "test", *args],
                                 capture_output=True, text=True, timeout=10, env={**self.env, **env})
         self.assertEqual(result.returncode, status, result.stdout + result.stderr)
         return result.stdout + result.stderr
 
     def test_zypper_retries_lock_without_interrupting_a_transaction(self):
+        # Check zypper retries lock without interrupting a transaction.
         self.prelude += """
 bm::platform() { echo suse; }
 sleep() { :; }
@@ -265,6 +297,7 @@ zypper() {
     add "native:extension-manager"
 }
 """
+
         for transactions, code in (("ao 0", "7"), ("ao 1 /busy", "7"), ("ao 0", "104")):
             self.state.write_text("")
             self.events.write_text("")
@@ -276,6 +309,7 @@ zypper() {
             self.assertEqual("idle-release" in events, code == "7" and transactions == "ao 0")
 
     def test_suse_native_aliases_and_extension_verification(self):
+        # Check SUSE native aliases and extension verification.
         self.prelude += """
 bm::platform() { echo suse; }
 zypper() {
@@ -290,6 +324,7 @@ software::add_gnome_extensions() {
 }
 """
         self.state.write_text("native:gnome-shell\n")
+
         for leap in ("", "yes"):
             result = subprocess.run(["bash", "-c", self.prelude + "\nbm::load list"],
                                     env={**self.env, "LEAP": leap}, check=True, text=True, capture_output=True)
@@ -299,15 +334,19 @@ software::add_gnome_extensions() {
                               "native:arc-theme", "native:gnome-shell-extension-appindicator"} & keys)
             self.assertIn("native:gnome-extensions" if leap else "native:gnome-extensions-app", keys)
             self.assertEqual("native:gtk3-metatheme-arc" in keys, not leap)
+
         self.apply("install", "extension:615", SILENT="yes", status=1)
         self.apply("install", "extension:615")
         self.apply("remove", "extension:615", status=2)
 
     def test_new_recipe_drives_install_remove_and_custom_worker(self):
+        # Check new recipe drives install remove and custom worker.
         module = self.root / "modules" / MODULE.name
         module.mkdir(parents=True)
+
         for name in ("bundle-actions.sh", "recipe_catalog.py"):
             shutil.copy(MODULE / name, module)
+
         path = self.root / "core" / RECIPES.name
         path.parent.mkdir()
         path.write_text(ART + PHOTOGRAPHY + """
@@ -332,6 +371,7 @@ recipe:_Tools:_Example () {
         self.assertIn("native:example-app", self.state.read_text())
 
     def test_selected_app_and_full_bundle_reconcile_exact_records(self):
+        # Check selected app and full bundle reconcile exact records.
         one, two = "flatpak:org.cryptomator.Cryptomator", "flatpak:com.veracrypt.VeraCrypt"
         self.apply("install", one)
         self.assertEqual(self.state.read_text().splitlines(), [one])
@@ -344,6 +384,7 @@ recipe:_Tools:_Example () {
         self.assertEqual(self.receipts.read_text(), "Other_bundle\n")
 
     def test_install_dependency_and_remove_only_requested_package(self):
+        # Check install dependency and remove only requested package.
         self.apply("install", "native:remmina-plugin-rdp")
         self.assertEqual(self.events.read_text().splitlines(), [
             "add:native:remmina", "add:native:remmina-plugin-rdp"])
@@ -351,6 +392,7 @@ recipe:_Tools:_Example () {
         self.assertEqual(self.state.read_text(), "native:remmina\n")
 
     def test_two_native_titles_share_one_verified_transaction(self):
+        # Check two native titles share one verified transaction.
         self.prelude += """
 software::add_native_package() {
     echo "batch:$*" >> "$EVENTS"
@@ -363,6 +405,7 @@ software::add_native_package() {
         self.assertEqual(self.events.read_text().splitlines(), ["batch:htop btop"])
 
     def test_bundle_plan_uses_stable_id_and_ignores_already_installed(self):
+        # Check bundle plan uses stable ID and ignores already installed.
         self.state.write_text("flatpak:org.cryptomator.Cryptomator\n")
         result = subprocess.run(["bash", "-c", self.prelude + "\nbm::plan_bundle SEC:_Secure_Storage"],
                                 text=True, capture_output=True, check=True, env=self.env)
@@ -370,6 +413,7 @@ software::add_native_package() {
         self.assertEqual(self.events.read_text(), "")
 
     def test_selecting_a_flatpak_does_not_add_unselected_flatseal(self):
+        # Check selecting a Flatpak does not add unselected Flatseal.
         self.prelude += "\n" + library_function("software::ensure_flatpak_package_managment")
         self.prelude += library_function("software::from_flathub.org")
         self.prelude += r"""
@@ -391,6 +435,7 @@ software::_flatpak_cmd() {
         self.assertIn("add:flatpak:com.github.tchx84.Flatseal", self.events.read_text())
 
     def test_removing_full_bundle_does_not_call_install_or_autoremove(self):
+        # Check removing full bundle does not call install or autoremove.
         members = ["native:tilix", "snap:waveterm", "native:dialog", "native:byobu"]
         self.state.write_text("\n".join(members + ["native:unrelated"]) + "\n")
         self.receipts.write_text("ADM:_Advanced_Terminals\nOther_bundle\n")
@@ -400,6 +445,7 @@ software::_flatpak_cmd() {
         self.assertEqual(self.receipts.read_text(), "Other_bundle\n")
 
     def test_failed_or_silent_store_never_marks_a_bundle_complete(self):
+        # Check failed or silent store never marks a bundle complete.
         keys = ["snap:plexmediaserver", "flatpak:org.keepassxc.KeePassXC", "native:btop"]
         output = self.apply("install", *keys, FAIL=keys[1], SILENT=keys[0], status=1)
         self.assertIn("RTD_FAILED " + keys[0], output)
@@ -413,8 +459,11 @@ software::_flatpak_cmd() {
         self.assertNotIn("Media:_Streaming_Servers", self.receipts.read_text())
 
     def test_validation_precedes_changes_and_config_is_never_uninstalled(self):
+        # Check validation precedes changes and config is never uninstalled.
+
         for bad in ("snap:arbitrary", "native:--help", 'native:$(touch invalid)', "native:btop"):
             self.apply("install", "native:btop", bad, status=2)
+
         self.apply("remove", "setup:OEM:_Themes_and_Tweaks", status=2)
         self.apply("install", "native:btop", "setup:OEM:_Restricted_Fonts", status=2)
         self.apply("remove", "flatpak:org.videolan.VLC", BROKEN_STORE="flatpak", status=1)
@@ -422,6 +471,7 @@ software::_flatpak_cmd() {
         self.assertEqual(self.receipts.read_text(), "Other_bundle\n")
 
     def test_single_vendor_requests_never_install_siblings(self):
+        # Check single vendor requests never install siblings.
         self.prelude += "\n" + "\n".join(shell_function(RECIPES, name) for name in (
             "recipe:_Top_Curated_Games_for_Linux", "recipe:_CLOUD:_MEGA_Cloud_Storage",
             "recipe:_SEC:_Proton_Suite_of_Ecrypted_Services"))

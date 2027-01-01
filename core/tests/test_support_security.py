@@ -1,3 +1,15 @@
+#:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+#::  test_support_security.py // Linux
+#:: Author(s):    RTD team
+#:: Version:      Repository revision
+#::
+#:: Purpose:      Private host fixtures: never change the real firewall, SSH, packages or timers.
+#:: Value:        Catch regressions in support security before deployment.
+#:: Usage:        Run from the checkout as a normal user, without sudo.
+#:: Examples:     python3 -B -m unittest discover -s core/tests -p test_support_security.py
+#:: Dependencies: Python 3 unittest and the local RTD checkout; Bash for shell fixtures.
+#:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+
 """Private host fixtures: never change the real firewall, SSH, packages or timers."""
 import contextlib
 import importlib.util
@@ -20,6 +32,7 @@ SPEC.loader.exec_module(security)
 
 class SecurityTests(unittest.TestCase):
     def setUp(self):
+        # Isolate the worker’s filesystem and command environment.
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
@@ -36,6 +49,7 @@ class SecurityTests(unittest.TestCase):
         self.stack.enter_context(patch.object(security.shutil, 'which', lambda cmd: cmd in ('ufw', 'apt-get', 'sshd')))
 
     def host(self, *args, **kwargs):
+        # Simulate host utilities without modifying security policy.
         self.calls.append(args)
         if args[:2] == self.failure:
             return 1, '', 'test failure'
@@ -57,23 +71,29 @@ class SecurityTests(unittest.TestCase):
         return 0, '', ''
 
     def test_sanitized_exports_and_read_only_overview(self):
+        # Check sanitized exports and read only overview.
         security.main('overview')
         self.assertIn('RTD SECURITY OVERVIEW', self.out.getvalue())
         self.assertFalse(security.STATE.exists())
         self.assertIn('1 matching cached entries', self.out.getvalue())
         self.assertIn('1 failure log entries', self.out.getvalue())
+
         for fmt in ('json', 'txt', 'html'):
             security.main('export', fmt, 'public')
             file, = (security.STATE / 'reports').glob('*.' + fmt)
             self.assertEqual(file.stat().st_mode & 0o777, 0o600)
             text = file.read_text()
+
             for sensitive in ('private_user', '192.0.2.1', 'private-pkg'):
                 self.assertNotIn(sensitive, text)
+
             self.assertIn('ATTENTION', text)
+
         self.assertTrue(all('-s' in c for c in self.calls if c[0] == 'apt-get'))
         self.assertTrue(all(c[1] == 'is-active' for c in self.calls if c[0] == 'systemctl'))
 
     def test_missing_and_failed_checks_do_not_pass(self):
+        # Check missing and failed checks do not pass.
         self.failure = ('apt-get', '-s')
         report = security.assess('custom:patches,av')
         self.assertEqual({row['key'] for row in report['findings']}, {'patches', 'av'})
@@ -84,12 +104,15 @@ class SecurityTests(unittest.TestCase):
             self.assertNotEqual(next(row['status'] for row in report['findings'] if row['key'] == 'patches'), 'OK')
 
     def test_vendor_advisory_commands_use_cache(self):
+        # Check vendor advisory commands use cache.
+
         for manager, flag in [('dnf', '--cacheonly'), ('zypper', '--no-refresh')]:
             with patch.object(security.shutil, 'which', lambda name: name == manager):
                 security.advisory()
                 self.assertIn(flag, self.calls[-1])
 
     def test_support_end_uses_only_matching_local_release(self):
+        # Check support end uses only matching local release.
         release = self.root / 'os-release'
         release.write_text('ID="debian"\nVERSION_CODENAME=fixture\n')
         self.assertIsNone(security.support_date(release, self.root))
@@ -97,6 +120,7 @@ class SecurityTests(unittest.TestCase):
         self.assertEqual(str(security.support_date(release, self.root)), '2030-01-02')
 
     def test_dashboard_links_to_every_findings_group_without_raw_logs(self):
+        # Check dashboard links to every findings group without raw logs.
         security.main('dashboard')
         rows = [line.split('\t') for line in self.out.getvalue().splitlines()[1:]]
         self.assertTrue(all(len(row) == 3 for row in rows))
@@ -105,6 +129,7 @@ class SecurityTests(unittest.TestCase):
         self.assertNotIn('private_user', self.out.getvalue())
 
     def test_integrity_checks_content_permissions_added_removed_and_links(self):
+        # Check integrity checks content permissions added removed and links.
         path = self.root / 'passwd'
         path.write_text('account information')
         path.chmod(0o644)
@@ -121,6 +146,7 @@ class SecurityTests(unittest.TestCase):
         self.assertEqual([line.split(':')[0] for line in diff], ['Removed', 'Changed', 'Added'])
 
     def test_ssh_trial_arms_before_reload_and_rolls_back_after_disconnect(self):
+        # Check SSH trial arms before reload and rolls back after disconnect.
         security.main('trial', 'root')
         token = self.out.getvalue().strip()
         self.assertRegex(token, '^undo-[a-f0-9]{16}$')
@@ -137,6 +163,7 @@ class SecurityTests(unittest.TestCase):
             security.main('finish', token, 'keep')
 
     def test_ssh_keep_and_rollback_refuse_overwrite(self):
+        # Check SSH keep and rollback refuse overwrite.
         security.ssh_trial('root')
         token = self.out.getvalue().strip()
         security.finish(token, 'keep')
@@ -147,6 +174,7 @@ class SecurityTests(unittest.TestCase):
         self.assertIn('PermitRootLogin no', security.policy_path('root').read_text())
 
     def test_invalid_or_unarmed_ssh_trial_leaves_no_dropin(self):
+        # Check invalid or unarmed SSH trial leaves no dropin.
         with self.assertRaises(RuntimeError):
             security.ssh_trial('tries')  # fixture does not honour the drop-in
         self.assertFalse(security.policy_path('tries').exists())
@@ -157,6 +185,7 @@ class SecurityTests(unittest.TestCase):
         self.assertFalse(list(self.root.glob('*.timer')))
 
     def test_ssh_trial_does_not_replace_mfa_or_edited_policy(self):
+        # Check SSH trial does not replace mfa or edited policy.
         with patch.object(security, 'ssh_settings', return_value={
                 'pubkeyauthentication': 'yes', 'authenticationmethods': 'publickey,keyboard-interactive'}):
             with self.assertRaises(RuntimeError):
@@ -169,6 +198,7 @@ class SecurityTests(unittest.TestCase):
         self.assertEqual(path.read_text(), 'Administrator settings')
 
     def test_temporary_ufw_rule_has_specific_undo(self):
+        # Check temporary ufw rule has specific undo.
         security.main('grant', '192.0.2.5', '443', 'tcp', '15')
         timer, = self.root.glob('*.timer')
         command = next(c for c in self.calls if c[:2] == ('ufw', 'prepend'))
@@ -179,6 +209,7 @@ class SecurityTests(unittest.TestCase):
         self.assertFalse(timer.exists())
 
     def test_firewalld_grant_is_runtime_only_and_scoped(self):
+        # Check firewalld grant is runtime only and scoped.
         with patch.object(security, 'firewall', return_value=(['firewall-cmd'], '')), \
              patch.object(security, 'run', side_effect=[(0, 'public', ''), (1, '', ''), (0, '', ''), (0, '', '')]) as run:
             security.grant('2001:db8::1', '53', 'udp', '60')
@@ -188,10 +219,13 @@ class SecurityTests(unittest.TestCase):
             self.assertIn('family="ipv6"', added[2])
 
     def test_bad_arguments_and_unavailable_rollback_cannot_modify_firewall(self):
+        # Check bad arguments and unavailable rollback cannot modify firewall.
+
         for source, port in [('0.0.0.0/0', '80'), ('bad', '22'), ('192.0.2.1', '0'),
                              ('192.0.2.1', '65536'), ('192.0.2.1', '80;echo')]:
             with self.assertRaises(ValueError):
                 security.grant(source, port, 'tcp', '15')
+
         with self.assertRaises(ValueError):
             security.jail('--help', '192.0.2.1')
         with self.assertRaises(ValueError):
@@ -203,6 +237,7 @@ class SecurityTests(unittest.TestCase):
         self.assertFalse(self.marker)
 
     def test_timer_does_not_replace_unmanaged_or_edited_units(self):
+        # Check timer does not replace unmanaged or edited units.
         service, timer, worker = security.job_paths('check')
         service.write_text('administrator')
         with self.assertRaises(RuntimeError):
@@ -219,13 +254,18 @@ class SecurityTests(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which('systemd-analyze'), 'requires systemd')
     def test_systemd_accepts_generated_units(self):
+        # Check systemd accepts generated units.
+
         for name, when in [('av', 'daily'), ('check', 'weekly'), ('undo-' + 'a' * 16, '2030-01-01 10:15:00 UTC')]:
             files = security.units(name, when)
+
             for path, content in files.items():
                 path.write_text(content)
+
             subprocess.run(['systemd-analyze', 'verify', *files], capture_output=True, check=True, timeout=10)
 
     def test_clamav_detection_is_not_an_error_or_implicit_quarantine(self):
+        # Check clamav detection is not an error or implicit quarantine.
         clam = self.root / 'clamscan'
         clam.write_text('#!/bin/bash\nprintf "%s\\n" "$@"\nexit "$CODE"\n')
         clam.chmod(0o755)
@@ -242,6 +282,7 @@ class SecurityTests(unittest.TestCase):
             self.assertIn('--move=', self.out.getvalue())
 
     def test_bash_cancel_and_package_recovery(self):
+        # Check Bash cancel and package recovery.
         result = subprocess.run(['bash', '-c', '''
 source "$1"
 RTD_SUPPORT_UI="${1%/*}/support_menu.py"
@@ -263,6 +304,8 @@ rtd_security_require test-command fixture "$2" && echo RESUMED
         self.assertEqual(result.stdout, 'fixture\nRESUMED\n')
 
     def test_standalone_worker_must_match_checkout_and_is_disposed(self):
+        # Check standalone worker must match checkout and is disposed.
+
         for variant in ('original', 'modified'):
             with self.subTest(variant=variant):
                 result = subprocess.run(['bash', '-c', '''

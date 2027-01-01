@@ -1,3 +1,14 @@
+#:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+#::  packages.yaml // Linux
+#:: Author(s):    RTD team
+#:: Version:      Repository revision
+#::
+#:: Purpose:      Map portable capabilities to native package providers and verification probes.
+#:: Value:        Generate matching Bash and JSON data for both unattended and interactive use.
+#:: Usage:        Edit in Core, rebuild with python3 core/software/build.py and review both outputs.
+#:: Examples:     python3 core/software/build.py --check
+#:: Dependencies: Python 3, PyYAML and Bash. Validation does not install packages.
+#:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
 # RTD native package translations. Edit here, then run python3 core/software/build.py.
 # Keys are stable capabilities. Map only genuine equivalents. Unlisted native
 # names stay literal, so a new package never requires a Core release.

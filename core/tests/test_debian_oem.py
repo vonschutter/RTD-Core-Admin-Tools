@@ -1,3 +1,15 @@
+#:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+#::  test_debian_oem.py // Linux
+#:: Author(s):    RTD team
+#:: Version:      Repository revision
+#::
+#:: Purpose:      Debian first-user setup and static SPICE unit regression checks.
+#:: Value:        Catch regressions in Debian OEM before deployment.
+#:: Usage:        Run from the checkout as a normal user, without sudo.
+#:: Examples:     python3 -B -m unittest discover -s core/tests -p test_debian_oem.py
+#:: Dependencies: Python 3 unittest and the local RTD checkout; Bash for shell fixtures.
+#:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+
 """Debian first-user setup and static SPICE unit regression checks."""
 
 import os
@@ -12,7 +24,9 @@ from test_oem_themes import library_function
 
 class DebianOemTests(unittest.TestCase):
     def test_preseed_reserves_first_user_only_for_gnome_desktops(self):
+        # Check preseed reserves first user only for GNOME desktops.
         function = library_function('template::preseed_cfg::main')
+
         for role, task, reserved in (
             ('VDI', 'gnome-desktop', True),
             ('desktop', 'gnome-desktop', True),
@@ -31,6 +45,7 @@ class DebianOemTests(unittest.TestCase):
                 self.assertEqual('passwd/user-uid string 29998' in target.read_text(), reserved)
 
     def test_debian_cannot_clean_identity_after_failed_first_user_preparation(self):
+        # Check Debian cannot clean identity after failed first user preparation.
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             gdm = root / 'gdm3'
@@ -52,6 +67,7 @@ ln() { echo UNEXPECTED-CLEANUP; }
             self.assertNotIn('UNEXPECTED-CLEANUP', result.stdout)
 
     def test_static_spice_unit_is_attached_to_graphical_session(self):
+        # Check static SPICE unit is attached to graphical session.
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             unit = root / 'usr/lib/systemd/user/spice-vdagent.service'

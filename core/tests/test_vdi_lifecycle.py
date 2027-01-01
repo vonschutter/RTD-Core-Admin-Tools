@@ -1,4 +1,16 @@
 #!/usr/bin/env python3
+#:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+#::  test_vdi_lifecycle.py // Linux
+#:: Author(s):    RTD team
+#:: Version:      Repository revision
+#::
+#:: Purpose:      Verify stage-two reseal/power transitions without changing a running VM.
+#:: Value:        Catch regressions in VDI lifecycle before deployment.
+#:: Usage:        Run from the checkout as a normal user, without sudo.
+#:: Examples:     python3 -B -m unittest discover -s core/tests -p test_vdi_lifecycle.py
+#:: Dependencies: Python 3 unittest and the local RTD checkout; Bash for shell fixtures.
+#:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+
 """Verify stage-two reseal/power transitions without changing a running VM."""
 
 from __future__ import annotations
@@ -22,6 +34,8 @@ CORE = Path(__file__).resolve().parents[1]
 
 class VdiLifecycleTests(unittest.TestCase):
     def test_unattended_reboot_check_never_prompts_even_with_terminal(self):
+        # Use a pseudo-terminal to catch accidental prompts in unattended mode.
+
         for policy, mode in (
             ({'RTD_NONINTERACTIVE': '1'}, ''),
             ({'DEBIAN_FRONTEND': 'noninteractive'}, ''),
@@ -60,9 +74,10 @@ reboot() { echo UNEXPECTED-REBOOT; return 1; }
                     self.assertIn('deferred to the automated workflow', result.stdout)
 
     def check_install_watcher_survives_launcher_hangup(self, function):
+        # Verify that the installer completes disk boot after losing its launcher.
         builder = library_function(function)
-        launch = builder[builder.index('\tnohup '):builder.index(
-            '\n\tkvm::wait_for_domain_definition'
+        launch = builder[builder.index('nohup '):builder.index(
+            'kvm::wait_for_domain_definition'
         )]
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -83,17 +98,21 @@ reboot() { echo UNEXPECTED-REBOOT; return 1; }
                 stderr=subprocess.DEVNULL,
             )
             try:
+
                 for _ in range(100):
                     if record.exists():
                         break
                     time.sleep(.01)
+
                 self.assertTrue(record.exists())
                 os.killpg(process.pid, signal.SIGHUP)
                 process.wait(timeout=2)
+
                 for _ in range(100):
                     if 'disk-boot' in record.read_text():
                         break
                     time.sleep(.01)
+
                 self.assertEqual(record.read_text().splitlines(), ['installer', 'disk-boot'])
                 args = (root / 'events.args').read_text().splitlines()
                 self.assertIn('--wait=-1', args)
@@ -105,19 +124,24 @@ reboot() { echo UNEXPECTED-REBOOT; return 1; }
                     process.wait()
 
     def test_debian_install_watcher_survives_launcher_hangup(self):
+        # Check Debian install watcher survives launcher hangup.
         self.check_install_watcher_survives_launcher_hangup('kvm::make_vm_now_from_debian_org')
 
     def test_fedora_install_watcher_survives_launcher_hangup(self):
+        # Check Fedora install watcher survives launcher hangup.
         self.check_install_watcher_survives_launcher_hangup('kvm::make_vm_now_from_fedora_org')
 
     def test_suse_install_watcher_survives_launcher_hangup(self):
+        # Check SUSE install watcher survives launcher hangup.
         self.check_install_watcher_survives_launcher_hangup('kvm::make_vm_now_from_opensuse_org')
 
     def test_shutdown_requires_successful_bundles_and_reseal(self):
+        # Keep the VM running if either bundle installation or resealing fails.
         name = 'rtd_template_finalize::run_finalization_tasks'
         function = name + '() {' + (CORE / 'rtd-vm-template-finalize-linux.sh').read_text().split(
             name + '() {', 1
         )[1].split('\n}\n', 1)[0] + '\n}\n'
+
         for bundle_result, reseal_result in ((0, 0), (13, 0), (0, 17)):
             with self.subTest(bundle=bundle_result, reseal=reseal_result), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)
@@ -157,19 +181,24 @@ system::rtd_oem_reseal::_finalize_shutdown() { echo poweroff >> "$RECORD"; }
                     self.assertEqual(events.count('poweroff'), 1)
 
     def test_kubuntu_reseal_arms_graphical_frontend_without_starting_it(self):
+        # Defer the Kubuntu setup window until the next graphical login.
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             frontend = root / 'usr/lib/ubiquity/ubiquity/frontend/gtk_ui.py'
             frontend.parent.mkdir(parents=True)
             frontend.touch()
+
             for command in ('X', 'ubiquity-dm'):
                 binary = root / 'usr/bin' / command
                 binary.parent.mkdir(parents=True, exist_ok=True)
                 binary.touch()
                 binary.chmod(0o755)
+
             function = library_function('system::rtd_oem_reseal::_prepare_ubuntu_graphical')
+
             for path in ('/etc/systemd', '/var/lib/oem-config', '/usr/lib/ubiquity', '/usr/lib/rtd', '/usr/bin'):
                 function = function.replace(path, f'{root}{path}')
+
             script = '''
 write_error() { echo "$*" >&2; }
 software::check_native_package_dependency() { echo "packages:$*"; }
@@ -210,6 +239,7 @@ system::rtd_oem_reseal::_install_guest_additions() { echo guest-tools; }
                 self.assertEqual(events.mock_calls[:2], [call.gid(100, 100, 100), call.uid(29999, 29999, 29999)])
                 self.assertEqual(events.mock_calls[2][0], 'execute')
             hook = root / 'usr/lib/rtd/oem-python/sitecustomize.py'
+
             for program in ('oem-config', 'another-program'):
                 with self.subTest(program=program), patch('sys.argv', [program]), \
                         patch.dict(os.environ, {'PATH': '/usr/bin:/bin'}):
@@ -218,6 +248,7 @@ system::rtd_oem_reseal::_install_guest_additions() { echo guest-tools; }
                         self.assertTrue(os.environ['PATH'].startswith(str(root / 'usr/lib/rtd/oem-bin') + ':'))
                     else:
                         self.assertEqual(os.environ['PATH'], '/usr/bin:/bin')
+
             # A Wayland-only image must not be marked ready if the X server
             # dependency was unavailable, even when package installation returned 0.
             (root / 'usr/bin/X').unlink()

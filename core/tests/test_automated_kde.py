@@ -1,4 +1,16 @@
 #!/usr/bin/env python3
+#:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+#::  test_automated_kde.py // Linux
+#:: Author(s):    RTD team
+#:: Version:      Repository revision
+#::
+#:: Purpose:      Exercise unattended dependency checks and Plasma 6 OEM configuration.
+#:: Value:        Catch regressions in automated KDE before deployment.
+#:: Usage:        Run from the checkout as a normal user, without sudo.
+#:: Examples:     python3 -B -m unittest discover -s core/tests -p test_automated_kde.py
+#:: Dependencies: Python 3 unittest and the local RTD checkout; Bash for shell fixtures.
+#:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+
 """Exercise unattended dependency checks and Plasma 6 OEM configuration."""
 
 from __future__ import annotations
@@ -21,12 +33,14 @@ except ImportError:
 
 class AutomatedKdeTests(unittest.TestCase):
     def run_shell(self, source, env=None):
+        # Run the KDE operation with isolated command substitutes.
         return subprocess.run(
             ["/bin/bash", "-c", source], env={**os.environ, **(env or {})},
             text=True, capture_output=True, timeout=5, check=False,
         )
 
     def test_automated_dependency_checks_do_not_prompt(self):
+        # Check automated dependency checks do not prompt.
         source = """
 write_status() { :; }
 write_error() { echo "$*" >&2; }
@@ -37,6 +51,7 @@ system::install_missing_commands() { printf 'install:%s:%s\\n' "$*" "$DEBIAN_FRO
 """ + library_function("dependency::command_exists") + """
 dependency::command_exists rtd-test-missing-dependency
 """
+
         for policy in ({"RTD_NONINTERACTIVE": "1", "DEBIAN_FRONTEND": ""},
                        {"RTD_NONINTERACTIVE": "0", "DEBIAN_FRONTEND": "noninteractive"}):
             with self.subTest(policy=policy):
@@ -46,6 +61,7 @@ dependency::command_exists rtd-test-missing-dependency
                 self.assertNotIn("UNEXPECTED-PROMPT", result.stderr)
 
     def test_existing_oem_sudo_helper_writes_and_validates_authorization(self):
+        # Check existing OEM sudo helper writes and validates authorization.
         with tempfile.TemporaryDirectory() as directory:
             policy = Path(directory) / "oem-sudoers"
             function = library_function("system::toggle_oem_auto_elevated_privilege").replace(
@@ -68,6 +84,7 @@ visudo() { return "$VISUDO_STATUS"; }
             self.assertNotEqual(invalid.returncode, 0)
 
     def test_automatic_install_uses_noninteractive_sudo_and_propagates_failure(self):
+        # Check automatic install uses noninteractive sudo and propagates failure.
         with tempfile.TemporaryDirectory() as directory:
             sudo = Path(directory) / "sudo"
             sudo.write_text('#!/bin/sh\nprintf "sudo:%s\\n" "$*"\nexit 29\n')
@@ -84,6 +101,7 @@ dependency::command_exists rtd-test-missing-dependency
             self.assertIn("sudo:-n install-command rtd-test-missing-dependency", result.stdout)
 
     def test_sddm_autologin_overrides_kubuntu_defaults_and_selects_wayland(self):
+        # Check SDDM autologin overrides Kubuntu defaults and selects Wayland.
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             configs = root / "etc/sddm.conf.d"
@@ -109,6 +127,7 @@ system::toggle_oem_auto_login --enable
             self.assertEqual(config["Autologin"]["Session"], "plasma.desktop")
 
     def test_plasma6_uses_qt6_tools_and_icon_config_fallback_without_installing(self):
+        # Check Plasma 6 uses Qt 6 tools and icon config fallback without installing.
         source = """
 write_status() { :; }
 write_error() { echo "$*" >&2; }
@@ -133,6 +152,7 @@ kde::set_icon_theme --theme breeze-dark
 
     @unittest.skipUnless(yaml, "Netplan tests require PyYAML")
     def test_network_preparation_preserves_server_addressing_without_live_changes(self):
+        # Check network preparation preserves server addressing without live changes.
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             configs = root / "etc/netplan"
@@ -153,8 +173,10 @@ kde::set_icon_theme --theme breeze-dark
             function = library_function("system::prepare_ubuntu_desktop_networking")
             # Exercise file generation as an unprivileged test user, in a sandbox.
             function = function.replace('[[ $EUID -eq 0 ]]', 'true')
+
             for path in ("/etc/netplan", "/lib/netplan", "/run/netplan"):
                 function = function.replace(path, f"{root}{path}")
+
             source = """
 write_error() { echo "$*" >&2; }
 write_status() { :; }
@@ -197,6 +219,7 @@ system::prepare_ubuntu_desktop_networking --apply
             self.assertEqual(target.read_text(), prior)
 
     def test_global_theme_uses_plasma6_package_ids(self):
+        # Check global theme uses Plasma 6 package IDs.
         source = """
 write_error() { echo "$*" >&2; }
 plasma-apply-lookandfeel() {
@@ -211,6 +234,7 @@ kde::set_global_look_and_feel --package Breeze-Dark
         self.assertIn("apply:--apply org.kde.breezedark.desktop", result.stdout)
 
     def test_fonts_create_a_konsole_profile_on_a_fresh_account(self):
+        # Check fonts create a Konsole profile on a fresh account.
         with tempfile.TemporaryDirectory() as directory:
             tools = Path(directory) / "bin"
             tools.mkdir()

@@ -1,3 +1,15 @@
+#:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+#::  test_operation_results.py // Linux
+#:: Author(s):    RTD team
+#:: Version:      Repository revision
+#::
+#:: Purpose:      Operation results survive reporting; all package/media commands are stubbed.
+#:: Value:        Catch regressions in operation results before deployment.
+#:: Usage:        Run from the checkout as a normal user, without sudo.
+#:: Examples:     python3 -B -m unittest discover -s core/tests -p test_operation_results.py
+#:: Dependencies: Python 3 unittest and the local RTD checkout; Bash for shell fixtures.
+#:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+
 """Operation results survive reporting; all package/media commands are stubbed."""
 import os
 from pathlib import Path
@@ -11,14 +23,20 @@ from test_workflow_routes import shell_function, ROOT
 
 class OperationResultTests(unittest.TestCase):
     def run_shell(self, source, *, env=None, cwd=None):
+        # Capture the workflow result and diagnostic output in isolation.
         return subprocess.run(['bash', '--noprofile', '--norc', '-c', source],
                               capture_output=True, text=True, timeout=8, cwd=cwd,
                               env={**os.environ, **(env or {})})
 
     def test_compression_results_and_exact_item_arguments(self):
+        # Check compression results and exact item arguments.
+
         for helper in ('tool::compress_provided_items', 'tool::compress_all_items_here'):
+
             for encrypted in (False, True):
+
                 for worker_status in (0, 23):
+
                     for report_status in (0, 7):
                         with self.subTest(helper=helper, encrypted=encrypted,
                                           worker=worker_status, report=report_status), tempfile.TemporaryDirectory() as directory:
@@ -61,7 +79,10 @@ tool::_compress_7z_items() {
                                 self.assertIn('Failed to create archives for:', result.stdout)
 
     def test_encryption_cancel_returns_without_exiting_caller(self):
+        # Check encryption cancel returns without exiting caller.
+
         for helper in ('tool::compress_provided_items', 'tool::compress_all_items_here'):
+
             for code in (1, 255):
                 with self.subTest(helper=helper, code=code), tempfile.TemporaryDirectory() as directory:
                     Path(directory, 'file').touch()
@@ -80,6 +101,7 @@ echo CONTINUED:$rc
                     self.assertNotIn('UNEXPECTED', result.stdout)
 
     def test_task_wrapper_keeps_arguments_and_failure_status(self):
+        # Check task wrapper keeps arguments and failure status.
         with tempfile.TemporaryDirectory() as directory:
             result = self.run_shell(library_function('software::add_software_task') + '''
 task() { printf '<%s>\\n' "$@"; return 37; }
@@ -92,6 +114,8 @@ echo RETURN:$rc
             self.assertEqual(Path(directory, 'log').read_text(), '<two words>\n<*.txt>\n<>\n')
 
     def test_legacy_package_adapter_contract_and_verification(self):
+        # Check legacy package adapter contract and verification.
+
         for package, expected in (('present', 1), ('new', 0), ('broken', 1), ('absent', 1)):
             with self.subTest(package=package), tempfile.TemporaryDirectory() as directory:
                 result = self.run_shell('''
@@ -110,7 +134,9 @@ echo RETURN:$rc
                 self.assertEqual('verified:' in log, package in ('new', 'broken'))
 
     def test_steam_fallback_only_after_failed_native_install_and_never_on_remove(self):
+        # Check Steam fallback only after failed native install and never on remove.
         recipe = shell_function(ROOT / 'core/_rtd_recipies.info', 'recipe:_Top_Curated_Games_for_Linux')
+
         for mode, native, vendor, installed, expected in (
                 ('', 0, 0, 'yes', 0), ('', 1, 0, 'no', 0), ('', 1, 17, 'no', 17),
                 ('--remove', 1, 0, 'yes', 0), ('--remove', 1, 0, 'no', 0)):
@@ -132,10 +158,14 @@ command() { [[ "$*" == '-v apt' ]]; }
                     self.assertNotIn('native', result.stdout)
 
     def test_real_compression_worker_partial_failure_reaches_public_wrappers(self):
+        # Check real compression worker partial failure reaches public wrappers.
+
         for helper in ('tool::compress_provided_items', 'tool::compress_all_items_here'):
             with self.subTest(helper=helper), tempfile.TemporaryDirectory() as directory:
+
                 for name in ('good file', 'bad file'):
                     Path(directory, name).touch()
+
                 source = '''
 set -e
 write_information() { :; }
@@ -153,6 +183,8 @@ nproc() { echo 2; }
                 self.assertIn('bad file', result.stdout)
 
     def test_compression_rejects_empty_passphrase(self):
+        # Check compression rejects empty passphrase.
+
         for helper in ('tool::compress_provided_items', 'tool::compress_all_items_here'):
             with self.subTest(helper=helper), tempfile.TemporaryDirectory() as directory:
                 Path(directory, 'file').touch()
@@ -167,6 +199,7 @@ tool::_compress_7z_items() { echo UNEXPECTED; }
                 self.assertNotIn('UNEXPECTED', result.stdout)
 
     def test_compress_all_does_not_hide_directory_listing_failure(self):
+        # Check compress all does not hide directory listing failure.
         result = self.run_shell('''
 set -e
 dependency::command_exists() { :; }
@@ -177,8 +210,11 @@ write_information() { echo UNEXPECTED; }
         self.assertNotIn('UNEXPECTED', result.stdout)
 
     def test_all_four_compression_entrypoints_propagate_worker_results(self):
+        # Check all four compression entrypoints propagate worker results.
         directory = ROOT / 'modules/oem-system-admin.mod'
+
         for name in ('rtd-7z-this', 'rtd-7z-encrypt-this', 'rtd-7z-all-files-here', 'rtd-7z-encrypt-all-files-here'):
+
             for worker_status in (0, 1):
                 with self.subTest(script=name, worker=worker_status), tempfile.TemporaryDirectory() as workdir:
                     Path(workdir, 'file').touch()

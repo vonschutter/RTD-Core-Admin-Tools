@@ -1,1 +1,12 @@
+#:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+#::  _config.yml // Linux
+#:: Author(s):    RTD team
+#:: Version:      Repository revision
+#::
+#:: Purpose:      Select the Jekyll theme for the Minecraft server documentation.
+#:: Value:        Keep the published guide consistent across pages.
+#:: Usage:        Read by Jekyll when building this directory.
+#:: Examples:     jekyll build
+#:: Dependencies: Jekyll and jekyll-theme-midnight.
+#:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
 theme: jekyll-theme-midnight

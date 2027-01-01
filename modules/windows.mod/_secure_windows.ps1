@@ -30,6 +30,19 @@
 
 #>
 
+#:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+#::  _secure_windows.ps1 // Windows
+#:: Author(s):    SimeonOnSecurity
+#:: Version:      4.0.2
+#::
+#:: Purpose:      Apply the selected Windows security, update and optimization policies.
+#:: Value:        Provision a repeatable Windows baseline using the bundled upstream workflow.
+#:: Usage:        Review all defaults first: elevated execution can clear Group Policy and change services.
+#:: Examples:     Get-Help .\_secure_windows.ps1 -Full
+#:: Dependencies: Windows PowerShell, administrator access and the upstream policy resources.
+#:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+
+
 <# 
 
 .DESCRIPTION "Enhance the security and privacy of your Windows 10 and Windows 11 deployments with our fully optimized, hardened, and debloated script. Adhere to industry best practices and Department of Defense STIG/SRG requirements for optimal performance and security."
@@ -143,6 +156,7 @@ if ($paramscheck | Where-Object { $_ } | Select-Object) {
 # Install Local Group Policy if Not Already Installed
 if ($paramscheck | Where-Object { $_ } | Select-Object) {
     Start-Job -Name InstallGPOPackages -ScriptBlock {
+
         foreach ($F in (Get-ChildItem "$env:SystemRoot\servicing\Packages\Microsoft-Windows-GroupPolicy-ClientTools-Package~*.mum").FullName) {
             if ((dism /online /get-packages | where-object { $_.name -like "*Microsoft-Windows-GroupPolicy-ClientTools*" }).count -eq 0) {
                 dism /Online /NoRestart /Add-Package:$F
@@ -154,12 +168,15 @@ if ($paramscheck | Where-Object { $_ } | Select-Object) {
                 dism /Online /NoRestart /Add-Package:$F
             }
         }
+
     }
 }
 
 #GPO Configurations
 function Import-GPOs([string]$gposdir) {
+    # Import the Group Policy backups from the requested directory.
     Write-Host "Importing Group Policies from $gposdir ..." -ForegroundColor Green
+
     Foreach ($gpoitem in Get-ChildItem $gposdir) {
         Write-Host "Importing $gpoitem GPOs..." -ForegroundColor White
         $gpopath = "$gposdir\$gpoitem"
@@ -167,6 +184,7 @@ function Import-GPOs([string]$gposdir) {
         .\Files\LGPO\LGPO.exe /g $gpopath > $null 2>&1
         #Write-Host "Done" -ForegroundColor Green
     }
+
 }
 
 if ($cleargpos -eq $true) {
@@ -335,8 +353,10 @@ if ($dotnet -eq $true) {
     #Vul ID: V-7061	   	Rule ID: SV-7444r3_rule   	STIG ID: APPNET0046
     #The Trust Providers Software Publishing State must be set to 0x23C00.
     New-PSDrive HKU Registry HKEY_USERS | Out-Null
+
     ForEach ($UserSID in (Get-ChildItem "HKU:\")) {
         Write-Output $UserSID.Name | ConvertFrom-String -Delimiter "\\" -PropertyNames "PATH", "SID" | Set-Variable -Name "SIDs"
+
         ForEach ($SID in $SIDs.SID) {
             #Vul ID: V-30935	   	Rule ID: SV-40977r3_rule	   	STIG ID: APPNET0063
             If (Test-Path -Path "HKU:\$SID\Software\Microsoft\Windows\CurrentVersion\WinTrust\Trust Providers\Software Publishing\State") {
@@ -349,7 +369,9 @@ if ($dotnet -eq $true) {
                 Write-Host "Set Trust Providers Software Publishing State to 146432/0x23C00 for SID $SID" -ForegroundColor White
             }
         }
+
     }
+
     [gc]::collect()
 
 
@@ -463,6 +485,7 @@ if ($dotnet -eq $true) {
     #>
 
     # .Net 32-Bit
+
     ForEach ($DotNetVersion in (Get-ChildItem $netframework32 -Directory)) {
         Write-Host ".Net 32-Bit $DotNetVersion Is Installed" -ForegroundColor Green
         #Starting .net exe/API to pass configuration Arguments
@@ -529,6 +552,7 @@ if ($dotnet -eq $true) {
     
 
     # .Net 64-Bit
+
     ForEach ($DotNetVersion in (Get-ChildItem $netframework64 -Directory)) {  
         Write-Host ".Net 64-Bit $DotNetVersion Is Installed" -ForegroundColor Green
         #Starting .net exe/API to pass configuration Arguments
@@ -592,6 +616,7 @@ if ($dotnet -eq $true) {
         }#End testpath
             #>
     }
+
 }
 else {
     Write-Output "The Dot Net Framework Section Was Skipped..."
@@ -800,6 +825,7 @@ if ($mitigations -eq $true) {
         #Disable Office OLE
         #https://adsecurity.org/?p=3299
         $officeversions = '16.0', '15.0', '14.0', '12.0'
+
         ForEach ($officeversion in $officeversions) {
             New-Item -Path "HKLM:\SOFTWARE\Microsoft\Office\$officeversion\Outlook\" -Name "Security" -Force
             New-Item -Path "HKCU:\SOFTWARE\Microsoft\Office\$officeversion\Outlook\" -Name "Security" -Force
@@ -1194,6 +1220,7 @@ if ($removebloatware -eq $true) {
         Write-Host "Removing Bloatware"
         Write-Host "Removing Bloat Windows Apps"
         $WindowsApps = "*ACGMediaPlayer*", "*ActiproSoftwareLLC*", "*AdobePhotoshopExpress*", "*AdobeSystemsIncorporated.AdobePhotoshopExpress*", "*BubbleWitch3Saga*", "*CandyCrush*", "*CommsPhone*", "*ConnectivityStore*", "*Dolby*", "*Duolingo-LearnLanguagesforFree*", "*EclipseManager*", "*Facebook*", "*FarmHeroesSaga*", "*Flipboard*", "*HiddenCity*", "*Hulu*", "*LinkedInforWindows*", "*Microsoft.3dbuilder*", "*Microsoft.549981C3F5F10*", "*Microsoft.Advertising.Xaml_10.1712.5.0_x64__8wekyb3d8bbwe*", "*Microsoft.Advertising.Xaml_10.1712.5.0_x86__8wekyb3d8bbwe*", "*Microsoft.Appconnector*", "*Microsoft.Asphalt8Airborne*", "*Microsoft.BingNews*", "*Microsoft.BingWeather*", "*Microsoft.DrawboardPDF*", "*Microsoft.GamingApp*", "*Microsoft.GetHelp*", "*Microsoft.Getstarted*", "*Microsoft.MSPaint*", "*Microsoft.Messaging*", "*Microsoft.Microsoft3DViewer*", "*Microsoft.MicrosoftOfficeHub*", "*Microsoft.MicrosoftOfficeOneNote*", "*Microsoft.MicrosoftSolitaireCollection*", "*Microsoft.MicrosoftStickyNotes*", "*Microsoft.MixedReality.Portal*", "*Microsoft.OneConnect*", "*Microsoft.People*", "*Microsoft.Print3D*", "*Microsoft.SkypeApp*", "*Microsoft.Wallet*", "*Microsoft.Whiteboard*", "*Microsoft.WindowsAlarms*", "*Microsoft.WindowsCommunicationsApps*", "*Microsoft.WindowsFeedbackHub*", "*Microsoft.WindowsMaps*", "*Microsoft.WindowsSoundRecorder*", "*Microsoft.YourPhone*", "*Microsoft.ZuneMusic*", "*Microsoft.ZuneVideo*", "*Microsoft3DViewer*", "*MinecraftUWP*", "*Netflix*", "*Office.Sway*", "*OneCalendar*", "*OneNote*", "*PandoraMediaInc*", "*RoyalRevolt*", "*SpeedTest*", "*Sway*", "*Todos*", "*Twitter*", "*Viber*", "*WindowsScan*", "*Wunderlist*", "*bingsports*", "*empires*", "*spotify*", "*windowsphone*", "*xing*", "2FE3CB00.PicsArt-PhotoStudio", "46928bounde.EclipseManager", "4DF9E0F8.Netflix", "613EBCEA.PolarrPhotoEditorAcademicEdition", "6Wunderkinder.Wunderlist", "7EE7776C.LinkedInforWindows", "89006A2E.AutodeskSketchBook", "9E2F88E3.Twitter", "A278AB0D.DisneyMagicKingdoms", "A278AB0D.MarchofEmpires", "ActiproSoftwareLLC.562882FEEB491", "CAF9E577.Plex", "ClearChannelRadioDigital.iHeartRadio", "D52A8D61.FarmVille2CountryEscape", "D5EA27B7.Duolingo-LearnLanguagesforFree", "DB6EA5DB.CyberLinkMediaSuiteEssentials", "DolbyLaboratories.DolbyAccess", "Drawboard.DrawboardPDF", "Facebook.Facebook", "Fitbit.FitbitCoach", "Flipboard.Flipboard", "GAMELOFTSA.Asphalt8Airborne", "KeeperSecurityInc.Keeper", "Microsoft.3DBuilder", "Microsoft.549981C3F5F10", "Microsoft.549981C3F5F10", "Microsoft.Advertising.Xaml", "Microsoft.AppConnector", "Microsoft.BingFinance", "Microsoft.BingFoodAndDrink", "Microsoft.BingHealthAndFitness", "Microsoft.BingNews", "Microsoft.BingSports", "Microsoft.BingTranslator", "Microsoft.BingTravel", "Microsoft.BingWeather", "Microsoft.CommsPhone", "Microsoft.ConnectivityStore", "Microsoft.GamingServices", "Microsoft.GetHelp", "Microsoft.Getstarted", "Microsoft.Messaging", "Microsoft.Microsoft3DViewer", "Microsoft.MicrosoftOfficeHub", "Microsoft.MicrosoftPowerBIForWindows", "Microsoft.MicrosoftSolitaireCollection", "Microsoft.MinecraftUWP", "Microsoft.MixedReality.Portal", "Microsoft.NetworkSpeedTest", "Microsoft.News", "Microsoft.Office.Lens", "Microsoft.Office.OneNote", "Microsoft.Office.Sway", "Microsoft.OneConnect", "Microsoft.People", "Microsoft.Print3D", "Microsoft.ScreenSketch", "Microsoft.SkypeApp", "Microsoft.Wallet", "Microsoft.Whiteboard", "Microsoft.WindowsAlarms", "Microsoft.WindowsCamera", "Microsoft.WindowsFeedbackHub", "Microsoft.WindowsMaps", "Microsoft.WindowsPhone", "Microsoft.WindowsReadingList", "Microsoft.WindowsSoundRecorder", "Microsoft.Xbox.TCUI", "Microsoft.XboxApp", "Microsoft.XboxGameOverlay", "Microsoft.XboxSpeechToTextOverlay", "Microsoft.YourPhone", "Microsoft.ZuneMusic", "Microsoft.ZuneVideo", "Microsoft3DViewer", "NORDCURRENT.COOKINGFEVER", "PandoraMediaInc.29680B314EFC2", "Playtika.CaesarsSlotsFreeCasino", "ShazamEntertainmentLtd.Shazam", "SlingTVLLC.SlingTV", "SpotifyAB.SpotifyMusic", "TheNewYorkTimes.NYTCrossword", "ThumbmunkeysLtd.PhototasticCollage", "TuneIn.TuneInRadio", "WinZipComputing.WinZipUniversal", "XINGAG.XING", "flaregamesGmbH.RoyalRevolt2", "king.com.*", "king.com.BubbleWitch3Saga", "king.com.CandyCrushSaga", "king.com.CandyCrushSodaSaga", "microsoft.windowscommunicationsapps"
+
         ForEach ($WindowsApp in $WindowsApps) {
             Get-AppxPackage -allusers $WindowsApp | Remove-AppxPackage -AllUsers
             Get-AppXProvisionedPackage -Online | Where-Object DisplayName -eq $WindowsApp | Remove-AppxProvisionedPackage -Online
@@ -1217,6 +1244,7 @@ if ($removebloatware -eq $true) {
         )
     
         New-Item -Force  "HKCU:\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager"
+
         foreach ($key in $cdm) {
             Set-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager" $key 0
         }
@@ -1311,6 +1339,7 @@ if ($removebloatware -eq $true) {
         Start-Sleep 10
     
         Write-Output "Removing additional OneDrive leftovers"
+
         foreach ($item in (Get-ChildItem "$env:WinDir\WinSxS\*onedrive*")) {
             Takeown-Folder $item.FullName
             Remove-Item -Recurse -Force $item.FullName
@@ -1398,11 +1427,13 @@ if ($removebloatware -eq $true) {
         #Run this again to avoid error on 1803 or having to reboot.
         Get-AppxPackage -AllUsers | Where-Object { $_.Name -NotMatch $WhitelistedApps } | Remove-AppxPackage -ErrorAction SilentlyContinue
         $AppxRemoval = Get-AppxProvisionedPackage -Online | Where-Object { $_.PackageName -NotMatch $WhitelistedApps } 
+
         ForEach ( $App in $AppxRemoval) {
         
             Remove-AppxProvisionedPackage -Online -PackageName $App.PackageName 
             
         }
+
     }
 
     Start-Job -Name "Remove-Keys" -ScriptBlock {  
@@ -1441,10 +1472,12 @@ if ($removebloatware -eq $true) {
         )
         
         #This writes the output of each key it is removing and also removes the keys listed above.
+
         ForEach ($Key in $Keys) {
             Write-Output "Removing $Key from registry"
             Remove-Item $Key -Recurse -ErrorAction SilentlyContinue
         }
+
     }
 }
 else {
@@ -2503,6 +2536,7 @@ if ($privacy -eq $true) {
             "StartLayout"
             "Windows"
         )
+
         foreach ($group in $groups) {
             Mkdir -Force  "HKCU:\Software\Microsoft\Windows\CurrentVersion\SettingSync\Groups\$group"
             Set-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\SettingSync\Groups\$group" "Enabled" 0
@@ -2536,6 +2570,7 @@ if ($privacy -eq $true) {
         Set-ItemProperty "HKCU:\Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppContainer\Storage\microsoft.microsoftedge_8wekyb3d8bbwe\MicrosoftEdge\PhishingFilter" "EnabledV9" 0
     
         Write-Output "Disable background access of default apps"
+
         foreach ($key in (Get-ChildItem "HKCU:\Software\Microsoft\Windows\CurrentVersion\BackgroundAccessApplications")) {
             Set-ItemProperty ("HKCU:\Software\Microsoft\Windows\CurrentVersion\BackgroundAccessApplications\" + $key.PSChildName) "Disabled" 1
         }
@@ -2870,6 +2905,7 @@ if ($nessusPID -eq $true) {
     Write-Host "Resolve: Nessus Plugin ID 63155 - Microsoft Windows Unquoted Service Path Enumeration" -ForegroundColor Green
     Start-Job -Name "Nessus Plugin ID 63155 - Microsoft Windows Unquoted Service Path Enumeration" -ScriptBlock {
         # https://github.com/VectorBCO/windows-path-enumerate/blob/development/Windows_Path_Enumerate.ps1
+
         ForEach ($i in 1..2) {
             # Get all services
             $FixParameters = @()
@@ -2884,6 +2920,7 @@ if ($nessusPID -eq $true) {
                 }
             }
             $PTElements = @()
+
             ForEach ($FixParameter in $FixParameters) {
                 Get-ChildItem $FixParameter.Path -ErrorAction SilentlyContinue | ForEach-Object {
                     $SpCharREGEX = '([\[\]])'
@@ -2959,7 +2996,9 @@ if ($nessusPID -eq $true) {
                     } # End If
                 } # End Foreach
             } # End Foreach
+
         } # End Foreach   
+
     } # End Job
 }
 else {
@@ -2982,6 +3021,7 @@ if ($diskcompression -eq $true) {
     #Enable Disk Compression and Disable File Indexing
     Start-Job -Name "Enable Disk Compression and Disable File Indexing" -ScriptBlock {
         $DriveLetters = (Get-WmiObject -Class Win32_Volume).DriveLetter
+
         ForEach ($Drive in $DriveLetters) {
             If (-not ([string]::IsNullOrEmpty($Drive))) {
                 $indexing = $Drive.IndexingEnabled
@@ -2993,6 +3033,7 @@ if ($diskcompression -eq $true) {
                 }
             }
         }
+
     }
 }
 else {

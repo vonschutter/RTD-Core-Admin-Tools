@@ -1,3 +1,15 @@
+#:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+#::  test_library_deprecations.py // Linux
+#:: Author(s):    RTD team
+#:: Version:      Repository revision
+#::
+#:: Purpose:      Deprecation visibility, quiet compatibility adapters, and migrated callers.
+#:: Value:        Catch regressions in library deprecations before deployment.
+#:: Usage:        Run from the checkout as a normal user, without sudo.
+#:: Examples:     python3 -B -m unittest discover -s core/tests -p test_library_deprecations.py
+#:: Dependencies: Python 3 unittest and the local RTD checkout; Bash for shell fixtures.
+#:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+
 """Deprecation visibility, quiet compatibility adapters, and migrated callers."""
 import unittest
 from test_library_loading import CORE, LibraryFixture
@@ -7,6 +19,7 @@ from test_workflow_routes import shell_function
 
 class LibraryDeprecationTests(LibraryFixture, unittest.TestCase):
     def test_registry_lists_callable_names_and_real_replacements_with_inline_guidance(self):
+        # Check registry lists callable names and real replacements with inline guidance.
         result = self.run_shell('''
 source "$LIBRARY" "" || exit $?
 library::list_deprecated_functions
@@ -16,6 +29,7 @@ library::list_deprecated_functions
                    if '\t2.69\t' in line]
         self.assertEqual(len(records), 13)
         self.assertEqual(len({r[0] for r in records}), len(records))
+
         for name, replacement, since, mode in records:
             with self.subTest(name=name):
                 self.assertIn(f'`{name}`', (CORE.parent / 'docs/RTD_LIBRARY_COMPATIBILITY.md').read_text())
@@ -31,6 +45,7 @@ library::function_documentation "$NAME"
                 self.assertIn('Deprecated: since 2.69; retained through 2.x.', result.stdout)
 
     def test_cli_deprecation_filter_help_and_invalid_arguments(self):
+        # Check CLI deprecation filter help and invalid arguments.
         result = self.run_shell('''
 source "$LIBRARY" "" || exit $?
 clear() { :; }
@@ -46,17 +61,21 @@ bash "$LIBRARY" --deprecated system::find_vm_bridge_gemini
 ''')
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn('system::find_vm_bridge_gemini\tsystem::find_vm_bridge\t2.69\tadapter', result.stdout)
+
         for args, status in (('missing::name', 1), ('--unknown', 2), ('one two', 2)):
             result = self.run_shell('source "$LIBRARY" "" || exit $?\nlibrary::main --deprecated ' + args)
             self.assertEqual(result.returncode, status, result.stderr)
 
     def test_forwarding_adapters_preserve_arguments_output_and_failure_without_warnings(self):
+        # Check forwarding adapters preserve arguments output and failure without warnings.
         adapters = (
             ('system::find_vm_bridge_gemini', 'system::find_vm_bridge'),
             ('system::download_and_manipulate_iso_debian', 'oem::task::auto_install_iso_debian'),
             ('rtd_oem_ubuntu_auto_install_iso_builder', 'oem::task::auto_install_iso_ubuntu'),
         )
+
         for name, target in adapters:
+
             for status in (0, 37):
                 with self.subTest(name=name, status=status):
                     result = self.run_shell(f'''
@@ -67,27 +86,37 @@ write_warning() {{ echo UNEXPECTED-WARNING; }}
                     self.assertEqual(result.stdout, '<one item>\n<*>\n<>\n')
 
     def test_source_has_no_automatic_deprecation_notices(self):
+        # Check source has no automatic deprecation notices.
         result = self.run_shell('source "$LIBRARY" "" || exit $?\nlibrary::is_ready')
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertNotIn('Deprecated:', result.stdout + result.stderr)
         self.assertNotIn('DEPRECATED', result.stdout + result.stderr)
 
     def test_live_callers_use_existing_strict_api_without_legacy_install_name(self):
+        # Check live callers use existing strict API without legacy install name.
+
         for name in ('rtd_server_setup_choices_services', 'rtd_server_setup_choices_productivity'):
             self.assertNotIn('InstallSoftwareFromRepo', library_function(name))
             self.assertIn('software::check_native_package_dependency', library_function(name))
+
         for path in (CORE / '_rtd_recipies.info', CORE.parent / 'modules/simple-support-tool.mod/rtd-simple-support-tool'):
             code = '\n'.join(line for line in path.read_text().splitlines() if not line.lstrip().startswith('#'))
             self.assertNotIn('InstallSoftwareFromRepo', code)
+
         # Keep callable adapters for external scripts, not the retired manager.
+
         for name in ('display_software_installation_choices_gtk', 'software::add_software_task',
                      'software::display_bundle_install_choices_gtk', 'software::display_bundle_removal_choices_gtk'):
             self.assertTrue(library_function(name))
+
         self.assertFalse((CORE.parent / 'modules/oem-bundle-manager.mod/rtd-oem-bundle-manager-legacy').exists())
 
     def test_migrated_dropbox_recipe_is_idempotent_and_reports_vendor_or_required_package_failure(self):
+        # Check migrated dropbox recipe is idempotent and reports vendor or required package
+        # failure.
         recipe = shell_function(CORE / '_rtd_recipies.info', 'recipe:_CLOUD:_Dropbox_Cloud_Storage')
         checker = library_function('software::check_native_package_dependency')
+
         for manager, vendor, state, install, expected in (
                 ('apt', 0, 'present', 'success', 0), ('dnf', 0, 'missing', 'success', 0),
                 ('apt', 23, 'present', 'success', 23), ('dnf', 0, 'missing', 'failure', 1),
@@ -115,10 +144,13 @@ software::add_native_package() {
                 self.assertEqual('install' in result.stdout, manager in ('apt', 'dnf') and vendor == 0 and state == 'missing')
 
     def test_virtualbox_migration_preserves_distro_requests_and_qt_selection(self):
+        # Check virtualbox migration preserves distro requests and qt selection.
         text = (CORE / '_rtd_recipies.info').read_text()
         start = text.index('recipe:_Virtualization:_VirtualBox () {')
         recipe = text[start:text.index('\n}\n', start) + 3]
+
         for manager in ('apt', 'dnf', 'zypper'):
+
             for desktop in ('gnome', 'plasma'):
                 with self.subTest(manager=manager, desktop=desktop):
                     repo = self.root / 'virtualbox.repo'
@@ -158,9 +190,11 @@ dnf() { echo "dnf:$*" >> "$EVENTS"; }
                         self.assertEqual(sum(e.startswith('dnf:') for e in events), 2)
 
     def test_productivity_menus_use_idempotent_calls_for_existing_packages(self):
+        # Check productivity menus use idempotent calls for existing packages.
         support = CORE.parent / 'modules/simple-support-tool.mod/rtd-simple-support-tool'
         functions = (library_function('rtd_server_setup_choices_productivity'),
                      shell_function(support, 'rtd_setup_choices_cli_workstation'))
+
         for function in functions:
             name = function.split('(', 1)[0].strip()
             with self.subTest(menu=name):

@@ -1,3 +1,14 @@
+//:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+//  zenity_gtk_probe.c // Linux
+// Author(s):    RTD team
+// Version:      Repository revision
+//
+// Purpose:      Inspect GTK widgets in an isolated Zenity test process.
+// Value:        Check actual rendered rows and responses rather than just command arguments.
+// Usage:        Load only through the native GTK fixture, never in the user desktop.
+// Examples:     RTD_NATIVE_GTK_TESTS=1 python3 -m unittest discover -s core/tests -p test_library_gtk_native.py
+// Dependencies: C compiler, GTK 4 Zenity, GLib and the test display.
+//:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
 /* Native Zenity GTK4 test probe; loaded only into the isolated test subprocess.
  * Uses exported GTK/GLib functions so tests need no GTK development headers.
  * Records rendered cells and text, then clicks OK/Back and finally Cancel.
@@ -37,45 +48,56 @@ static unsigned row_number;
 static int is_list;
 
 static void *column_view_in(void *widget) {
+    /* Locate the first column view below this widget. */
     if (g_type_check_instance_is_a(widget, gtk_column_view_get_type())) return widget;
+
     for (void *child = gtk_widget_get_first_child(widget); child;
          child = gtk_widget_get_next_sibling(child)) {
         void *view = column_view_in(child);
         if (view) return view;
     }
+
     return NULL;
 }
 
 static void field(FILE *out, const char *value) {
+    /* Write a delimited text value for the test reader. */
     fprintf(out, "%s%c", value ? value : "", 0);
 }
 
 static void number(FILE *out, unsigned value) {
+    /* Write a numeric field in the probe record. */
     fprintf(out, "%u%c", value, 0);
 }
 
 static const char *label_in(void *widget) {
+    /* Find the first label beneath a rendered cell. */
     if (g_type_check_instance_is_a(widget, gtk_label_get_type()))
         return gtk_label_get_text(widget);
+
     for (void *child = gtk_widget_get_first_child(widget); child;
          child = gtk_widget_get_next_sibling(child)) {
         const char *label = label_in(child);
         if (label) return label;
     }
+
     return NULL;
 }
 
 static void walk(void *widget, FILE *out) {
+    /* Collect visible cells, text and actionable buttons. */
     const char *type = g_type_name_from_instance(widget);
     if (g_type_check_instance_is_a(widget, gtk_column_view_get_type())) {
         is_list = 1;
         void *columns = gtk_column_view_get_columns(widget);
+
         for (unsigned i = 0; i < g_list_model_get_n_items(columns); i++) {
             void *column = g_list_model_get_item(columns, i);
             field(out, "COLUMN"); number(out, i);
             field(out, gtk_column_view_column_get_title(column));
             g_object_unref(column);
         }
+
         void *model = gtk_column_view_get_model(widget);
         field(out, "MODEL"); field(out, g_type_name_from_instance(model));
         field(out, "ROWS"); number(out, g_list_model_get_n_items(model));
@@ -83,6 +105,7 @@ static void walk(void *widget, FILE *out) {
     }
     if (strcmp(type, "GtkColumnViewRowWidget") == 0) {
         unsigned column = 0;
+
         for (void *cell = gtk_widget_get_first_child(widget); cell;
              cell = gtk_widget_get_next_sibling(cell)) {
             if (strcmp(g_type_name_from_instance(cell), "GtkColumnViewCellWidget") != 0)
@@ -90,6 +113,7 @@ static void walk(void *widget, FILE *out) {
             field(out, "CELL"); number(out, row_number); number(out, column++);
             field(out, label_in(cell));
         }
+
         if (column) row_number++;
     }
     if (g_type_check_instance_is_a(widget, gtk_text_view_get_type())) {
@@ -107,12 +131,15 @@ static void walk(void *widget, FILE *out) {
         if (label && (!strcmp(label, "Cancel") || !strcmp(label, "_Cancel")))
             cancel_button = g_object_ref(widget);
     }
+
     for (void *child = gtk_widget_get_first_child(widget); child;
          child = gtk_widget_get_next_sibling(child))
         walk(child, out);
+
 }
 
 static int inspect_dialog(void *ignored) {
+    /* Wait for the dialog, record its state and trigger the next response. */
     (void)ignored;
     void *windows = gtk_window_get_toplevels();
     if (!g_list_model_get_n_items(windows)) return 1;
@@ -150,6 +177,7 @@ static int inspect_dialog(void *ignored) {
 }
 
 __attribute__((constructor)) static void install_probe(void) {
+    /* Register the inspection callback only in the selected process. */
     if (!getenv("RTD_GTK_PROBE_DIR")) return;
     /* Do not inject into anything the tested Zenity process might launch. */
     unsetenv("LD_PRELOAD");

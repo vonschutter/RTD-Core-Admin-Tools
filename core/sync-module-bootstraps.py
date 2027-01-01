@@ -1,4 +1,16 @@
 #!/usr/bin/env python3
+#:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+#::  sync-module-bootstraps.py // Linux
+#:: Author(s):    RTD team
+#:: Version:      Repository revision
+#::
+#:: Purpose:      Synchronize standalone Bash module loaders from their maintained source.
+#:: Value:        Prevent independently downloaded modules from loading different library versions.
+#:: Usage:        Run from Core. Omit --check to replace stale loaders.
+#:: Examples:     python3 core/sync-module-bootstraps.py --check
+#:: Dependencies: Python 3 standard library and the Core checkout.
+#:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+
 """Synchronize standalone Bash module loaders from their maintained source."""
 from __future__ import annotations
 
@@ -11,6 +23,7 @@ DECLARATION = re.compile(r'^rtd::bootstrap_library\(\) \{', re.M)
 
 
 def function_span(source: str) -> tuple[int, int] | None:
+    """Return the exact loader span, excluding neighboring module code."""
     match = DECLARATION.search(source)
     if match is None:
         return None
@@ -19,12 +32,14 @@ def function_span(source: str) -> tuple[int, int] | None:
 
 
 def synchronize(root: Path, check: bool = False, modules=None) -> list[Path]:
+    """Compare embedded loaders with the canonical source and optionally update them."""
     template = (root / 'core/rtd-bootstrap-library.sh').read_text()
     span = function_span(template)
     if span is None:
         raise ValueError('Missing canonical bootstrap function')
     function = template[slice(*span)]
     changed = []
+
     for path in sorted((modules or root / 'modules').rglob('*')):
         if not path.is_file():
             continue
@@ -41,17 +56,21 @@ def synchronize(root: Path, check: bool = False, modules=None) -> list[Path]:
         changed.append(path)
         if not check:
             path.write_text(source[:span[0]] + function + source[span[1]:])
+
     return changed
 
 
 def main() -> int:
+    """Select the modules tree and report drift in check mode."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--check', action='store_true', help='Report drift without modifying modules')
     parser.add_argument("--modules", type=Path, help="Override the modules tree, e.g. the Desktop checkout")
     args = parser.parse_args()
     changed = synchronize(ROOT, args.check, args.modules)
+
     for path in changed:
         print(path if args.modules else path.relative_to(ROOT))
+
     print(f'{len(changed)} bootstrap(s) {"out of sync" if args.check else "updated"}.')
     return 1 if args.check and changed else 0
 

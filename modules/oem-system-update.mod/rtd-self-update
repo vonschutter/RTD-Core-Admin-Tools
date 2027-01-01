@@ -13,48 +13,52 @@
 set -eo pipefail
 mode=--update
 confirm=yes
+
 while (( $# )); do
-    case "$1" in
-        --autoconfirm) confirm=no ;;
-        --repair|--reinitialize) mode=--repair ;;
-        --rollback) mode=--rollback ;;
-        --help|-h)
-            echo "Usage: rtd-self-update [--autoconfirm] [--repair|--rollback]"
-            exit 0 ;;
-        *) echo "Unknown option: $1" >&2; exit 2 ;;
-    esac
-    shift
+
+        case "$1" in
+                --autoconfirm) confirm=no ;;
+                --repair|--reinitialize) mode=--repair ;;
+                --rollback) mode=--rollback ;;
+                --help|-h)
+                        echo "Usage: rtd-self-update [--autoconfirm] [--repair|--rollback]"
+                        exit 0 ;;
+                *) echo "Unknown option: $1" >&2; exit 2 ;;
+        esac
+
+        shift
 done
 
 # Repair and rollback must work even when the installed library is unusable.
 clear_update_screen() {
-    if [[ -t 1 ]]; then
-        clear -x 2>/dev/null || printf '\033[H\033[2J'
-    elif [[ -t 2 ]]; then
-        printf '\033[H\033[2J' >&2
-    else
-        { printf '\033[H\033[2J' >/dev/tty; } 2>/dev/null || :
-    fi
+        # Clear the interactive update display without polluting captured output.
+        if [[ -t 1 ]]; then
+                clear -x 2>/dev/null || printf '\033[H\033[2J'
+        elif [[ -t 2 ]]; then
+                printf '\033[H\033[2J' >&2
+        else
+                { printf '\033[H\033[2J' >/dev/tty; } 2>/dev/null || :
+        fi
 }
 
 if [[ $confirm == yes ]]; then
-    if command -v dialog >/dev/null && [[ -t 0 ]]; then
-        clear_update_screen
-        status=0
-        dialog --defaultno --yesno "Apply RTD ${mode#--} on $HOSTNAME? The previous installation is retained for one rollback." 12 74 || status=$?
-        clear_update_screen
-        (( status == 0 )) || exit 0
-    else
-        read -r -p "Apply RTD ${mode#--} on $HOSTNAME? [y/N] " answer
-        [[ $answer == [Yy] ]] || exit 0
-    fi
+        if command -v dialog >/dev/null && [[ -t 0 ]]; then
+                clear_update_screen
+                status=0
+                dialog --defaultno --yesno "Apply RTD ${mode#--} on $HOSTNAME? The previous installation is retained for one rollback." 12 74 || status=$?
+                clear_update_screen
+                (( status == 0 )) || exit 0
+        else
+                read -r -p "Apply RTD ${mode#--} on $HOSTNAME? [y/N] " answer
+                [[ $answer == [Yy] ]] || exit 0
+        fi
 fi
 root=${RTD_TEST_ROOT:-}
 args=("$mode")
 if [[ -n $root ]]; then args+=(--root "$root"); fi
 if [[ -n ${RTD_SOURCE_DIR:-} ]]; then args+=(--source-dir "$RTD_SOURCE_DIR"); fi
 if [[ $mode == --rollback ]]; then
-    exec bash "$root/opt/rtd/rtd-me.sh.cmd" "${args[@]}"
+        exec bash "$root/opt/rtd/rtd-me.sh.cmd" "${args[@]}"
 fi
 stage=$(mktemp -d)
 trap 'rm -rf -- "$stage"' EXIT
@@ -64,25 +68,27 @@ repo="${RTD_SETUP_URL:-https://github.com/${_GIT_PROFILE:-vonschutter}/RTD-Setup
 fetch=(git)
 attempts=1
 if [[ $repo == https://github.com/* ]]; then
-    fetch=(env GIT_TERMINAL_PROMPT=0 GIT_ASKPASS= git -c credential.helper=)
-    attempts=3
+        fetch=(env GIT_TERMINAL_PROMPT=0 GIT_ASKPASS= git -c credential.helper=)
+        attempts=3
 fi
+
 for ((attempt=1; attempt<=attempts; attempt++)); do
-    checkout=$stage/setup-$attempt
-    if "${fetch[@]}" clone --depth=1 --single-branch --no-tags --branch main -- "$repo" "$checkout"; then
-        break
-    fi
-    if (( attempt == attempts )); then
-        echo 'Could not download RTD Setup. Check network access and the repository address, then rerun rtd-self-update. No installation was started.' >&2
-        exit 1
-    fi
-    printf 'Retrying the public RTD Setup download (%d/%d). No GitHub login is needed.\n' "$((attempt+1))" "$attempts" >&2
-    sleep "$attempt"
+        checkout=$stage/setup-$attempt
+        if "${fetch[@]}" clone --depth=1 --single-branch --no-tags --branch main -- "$repo" "$checkout"; then
+                break
+        fi
+        if (( attempt == attempts )); then
+                echo 'Could not download RTD Setup. Check network access and the repository address, then rerun rtd-self-update. No installation was started.' >&2
+                exit 1
+        fi
+        printf 'Retrying the public RTD Setup download (%d/%d). No GitHub login is needed.\n' "$((attempt+1))" "$attempts" >&2
+        sleep "$attempt"
 done
+
 revision=$(git -C "$checkout" rev-parse --verify 'refs/remotes/origin/main^{commit}')
 [[ $(git -C "$checkout" rev-parse HEAD) == "$revision" ]] && git -C "$checkout" diff-index --quiet "$revision" -- || {
-    echo 'RTD Setup verification failed. Nothing was installed.' >&2
-    exit 1
+        echo 'RTD Setup verification failed. Nothing was installed.' >&2
+        exit 1
 }
 installer=$checkout/rtd-me.sh.cmd
 # Never replace a complete installation with only a checkout of Setup.

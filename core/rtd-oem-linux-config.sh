@@ -10,14 +10,14 @@
 #:: Dependencies: Bash 4.4+, _rtd_library, sudo and Software Bundles.
 
 if [[ "${1:-}" == "--help" || "${1:-}" == "-h" ]]; then
-	cat <<EOF
+        cat <<EOF
 Usage:
   $(basename "$0") [--help|-h|--first-login-bundle-manager]
 
 Description:
   Run the RTD OEM Linux configuration and software setup workflow.
 EOF
-	exit 0
+        exit 0
 fi
 
 
@@ -36,7 +36,7 @@ export zstatus="${1:-}"
 _requirements="dialog wget curl rsync git"
 
 if [[ ${1:-} == --first-login-bundle-manager ]]; then
-    oem::first_login_bundle_manager
+        oem::first_login_bundle_manager
 else
-    oem::linux_config "$@"
+        oem::linux_config "$@"
 fi

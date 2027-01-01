@@ -1,3 +1,15 @@
+#:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+#::  test_library_help.py // Linux
+#:: Author(s):    RTD team
+#:: Version:      Repository revision
+#::
+#:: Purpose:      Exercise documentation lookup, cache invalidation, and every list format.
+#:: Value:        Catch regressions in library help before deployment.
+#:: Usage:        Run from the checkout as a normal user, without sudo.
+#:: Examples:     python3 -B -m unittest discover -s core/tests -p test_library_help.py
+#:: Dependencies: Python 3 unittest and the local RTD checkout; Bash for shell fixtures.
+#:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+
 """Exercise documentation lookup, cache invalidation, and every list format."""
 
 from __future__ import annotations
@@ -12,6 +24,7 @@ from test_library_loading import LibraryFixture
 
 class LibraryHelpTests(LibraryFixture, unittest.TestCase):
     def setUp(self):
+        # Prepare a private help cache and library fixture.
         super().setUp()
         text = self.library.read_text().replace(
             'global:\n', 'global:\n990 help_fixture::table_only ; Catalog fallback: with colon\n', 1,
@@ -40,9 +53,11 @@ help_fixture::dash_description() {
         self.library.write_text(text)
 
     def help_shell(self, script):
+        # Run a help lookup with the fixture environment.
         return self.run_shell('source "$LIBRARY" "" || exit $?\n' + script)
 
     def test_literal_namespaced_lookup_uses_inline_then_catalog_fallback(self):
+        # Check literal namespaced lookup uses inline then catalog fallback.
         result = self.help_shell('''
 library::__get_function_description help_fixture::inline
 library::__get_function_description help_fixture::multiline
@@ -55,6 +70,7 @@ library::__get_function_description help_fixture::table_only
         self.assertNotIn('<no description found>', result.stdout)
 
     def test_cold_and_warm_lists_match_without_accumulating_array_entries(self):
+        # Check cold and warm lists match without accumulating array entries.
         result = self.help_shell('''
 for mode in --zformat --hformat --make-doc ''; do
     library::list_loaded_internal_functions ${mode:+"$mode"} > "$TMPDIR/first" || exit $?
@@ -70,6 +86,7 @@ library::list_loaded_internal_functions --yformat || exit $?
         self.assertNotIn('bad substitution', result.stderr)
 
     def test_list_formats_contain_the_same_logical_records(self):
+        # Check list formats contain the same logical records.
         result = self.help_shell('''
 library::list_loaded_internal_functions --yformat || exit $?
 for ((i=0; i<${#functions_list[@]}; i+=3)); do
@@ -82,6 +99,7 @@ cmp "$TMPDIR/zformat" "$TMPDIR/yformat"
         self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_descriptions_are_parsed_and_saved_once_per_source(self):
+        # Check descriptions are parsed and saved once per source.
         result = self.help_shell('''
 awk() {
     [[ "$*" != *'function trim(value)'* ]] || echo parse >> "$EVENTS"
@@ -100,6 +118,7 @@ library::list_loaded_internal_functions --yformat || exit $?
                       files[0].read_bytes())
 
     def test_fresh_process_reuses_disk_descriptions_without_parsing_source(self):
+        # Check fresh process reuses disk descriptions without parsing source.
         first = self.help_shell('awk() { command awk "$@"; }\nlibrary::list_loaded_internal_functions --make-doc')
         self.assertEqual(first.returncode, 0, first.stderr)
         second = self.help_shell('''
@@ -114,6 +133,7 @@ library::list_loaded_internal_functions --make-doc
         self.assertEqual(first.stdout, second.stdout)
 
     def test_cache_invalidates_when_content_changes_with_same_size_and_mtime(self):
+        # Check cache invalidates when content changes with same size and mtime.
         first = self.help_shell('library::__get_function_description help_fixture::multiline')
         self.assertEqual(first.returncode, 0, first.stderr)
         stat = self.library.stat()
@@ -126,10 +146,12 @@ library::list_loaded_internal_functions --make-doc
         self.assertIn('A different summary.', second.stdout)
 
     def test_truncated_or_old_cache_is_rebuilt_without_executing_contents(self):
+        # Check truncated or old cache is rebuilt without executing contents.
         initial = self.help_shell('library::list_loaded_internal_functions --make-doc')
         self.assertEqual(initial.returncode, 0, initial.stderr)
         cache = next((self.root / 'cache/rtd').glob('*.cache'))
         valid = cache.read_bytes()
+
         for malformed in (b'#mtime:9999999999\necho EXECUTED\n', valid[:-4]):
             with self.subTest(malformed=malformed[:20]):
                 cache.write_bytes(malformed)
@@ -140,6 +162,7 @@ library::list_loaded_internal_functions --make-doc
                 self.assertFalse((self.root / 'events').exists())
 
     def test_live_function_addition_and_removal_are_reflected_in_same_shell(self):
+        # Check live function addition and removal are reflected in same shell.
         result = self.help_shell('''
 library::list_loaded_internal_functions --yformat || exit $?
 first_count=${#functions_list[@]}
@@ -153,6 +176,7 @@ library::list_loaded_internal_functions --yformat || exit $?
         self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_unwritable_cache_does_not_prevent_help(self):
+        # Check unwritable cache does not prevent help.
         result = self.help_shell('''
 library::__cache_dir() { echo /proc/rtd-unwritable-cache; }
 library::__get_function_description help_fixture::multiline
@@ -161,6 +185,7 @@ library::__get_function_description help_fixture::multiline
         self.assertIn('A continued summary.', result.stdout)
 
     def test_function_documentation_uses_exact_name_and_library_source(self):
+        # Check function documentation uses exact name and library source.
         result = self.help_shell('library::function_documentation help_fixture::multiline')
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn('A continued summary.', result.stdout)
@@ -170,6 +195,7 @@ library::__get_function_description help_fixture::multiline
         self.assertNotEqual(result.returncode, 0)
 
     def test_removed_temporary_library_still_has_documentation(self):
+        # Check removed temporary library still has documentation.
         temporary_library = self.library.with_name('_rtd_library.download-test')
         temporary_library.write_bytes(self.library.read_bytes())
         self.env['LIBRARY'] = str(temporary_library)
@@ -182,6 +208,7 @@ library::function_documentation help_fixture::multiline
         self.assertEqual(result.stdout.count('A continued summary.'), 2)
 
     def test_documentation_does_not_change_callers_pipefail_setting(self):
+        # Check documentation does not change callers pipefail setting.
         result = self.help_shell('''
 set +o pipefail
 library::__get_function_description help_fixture::multiline || exit $?
@@ -190,10 +217,14 @@ library::__get_function_description help_fixture::multiline || exit $?
         self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_terminal_and_zenity_viewers_display_selected_documentation(self):
+        # Check terminal and zenity viewers display selected documentation.
+
         for backend in ('dialog', 'zenity'):
             with self.subTest(backend=backend):
+
                 for path in (self.root / 'picked', self.root / 'displayed'):
                     path.unlink(missing_ok=True)
+
                 result = self.help_shell('''
 _help_fixture_ui() {
     case " $* " in
@@ -224,16 +255,19 @@ library::show_devhelp "$BACKEND"
                     self.assertIn('--title=RTD Library Function Documentation Viewer', args)
                     cells = args[10:]
                     self.assertEqual(len(cells) % 3, 0)
+
                     for index in range(0, len(cells), 3):
                         self.assertEqual(cells[index], str(index // 3 + 1))
                         self.assertNotEqual(cells[index + 1], '--')
                         self.assertTrue(cells[index + 2])
+
                     self.assertIn('help_fixture::multiline', cells[1::3])
                 else:
                     self.assertIn('help_fixture::multiline', args)
 
     @unittest.skipUnless(shutil.which('zenity'), 'Zenity is not installed')
     def test_real_zenity_accepts_dash_prefixed_list_data_before_opening_display(self):
+        # Check real zenity accepts dash prefixed list data before opening display.
         result = self.help_shell('''
 zenity() {
     printf '%s\\0' "$@" > "$TMPDIR/zenity-args"
@@ -257,7 +291,10 @@ library::main --devhelp-gtk
         self.assertNotIn('- A list value beginning with a dash.', args)
 
     def test_viewer_cancellation_and_unexpected_failures_preserve_results(self):
+        # Check viewer cancellation and unexpected failures preserve results.
+
         for backend in ('dialog', 'zenity'):
+
             for status in (1, 252, 255, 37):
                 with self.subTest(backend=backend, status=status):
                     result = self.help_shell(f'''
@@ -268,6 +305,7 @@ library::show_devhelp {backend}
                     self.assertEqual(result.returncode, 37 if status == 37 else 0, result.stderr)
 
     def test_yad_viewer_refresh_and_cleanup_only_stop_owned_processes(self):
+        # Check yad viewer refresh and cleanup only stop owned processes.
         result = self.help_shell('''
 pkill() { echo UNEXPECTED-PKILL >&2; return 99; }
 yad() {
@@ -317,11 +355,13 @@ exit "$rc"
         self.assertIn('A continued summary.', (self.root / 'displayed').read_text())
         self.assertEqual((self.root / 'panes').read_text().strip(), '2')
         self.assertFalse(list(self.root.glob('rtd-devhelp.*')))
+
         for pid in (self.root / 'children').read_text().splitlines():
             with self.subTest(child=pid), self.assertRaises(ProcessLookupError):
                 os.kill(int(pid), 0)
 
     def test_yad_viewer_error_removes_private_files(self):
+        # Check yad viewer error removes private files.
         result = self.help_shell('''
 yad() { [[ "$1" != --paned ]] || return 37; exec sleep 30; }
 library::show_devhelp_yad

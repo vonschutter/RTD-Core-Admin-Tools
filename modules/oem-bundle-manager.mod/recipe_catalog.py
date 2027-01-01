@@ -1,3 +1,15 @@
+#:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+#::  recipe_catalog.py // Linux
+#:: Author(s):    RTD team
+#:: Version:      Repository revision
+#::
+#:: Purpose:      RTD software catalog reader for the GTK picker and privileged worker.
+#:: Value:        Read the inventory without sourcing installer code.
+#:: Usage:        Use the catalog option without administrator privileges.
+#:: Examples:     rtd-oem-bundle-manager --catalog
+#:: Dependencies: Python 3 and the matching generated recipe files.
+#:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+
 """RTD software catalog reader for the GTK picker and privileged worker.
 
 Use the same compiled catalog and package translations in both processes.
@@ -40,6 +52,7 @@ def display_name(package):
 
 
 def literal_apps(line):
+    """Read literal package calls without evaluating shell code."""
     command, _, label = line.partition("#")
     words = shlex.split(command)
     if not words or words[0] not in SOURCES:
@@ -50,6 +63,7 @@ def literal_apps(line):
         packages.pop()
     if not packages or (len(packages) > 1 and (label or source != "native")):
         raise ValueError("use one package per labelled line")
+
     for package in packages:
         if not PACKAGE.fullmatch(package):
             raise ValueError(f"expected a literal package name, got {package!r}")
@@ -57,6 +71,7 @@ def literal_apps(line):
 
 
 def declared_app(value):
+    """Decode an explicit application declaration."""
     fields = [part.strip() for part in value.split("|")]
     if len(fields) not in (2, 3):
         raise ValueError("expected # APP=source:package | Display name [| platform]")
@@ -79,18 +94,22 @@ def read_recipe(recipe, body, groups):
     number = 0
 
     def finish_section():
+        """Commit the accumulated applications to their catalog section."""
         if not entries:
             return
         title = metadata.get("TITLE", name.replace("_", " "))
         group = groups.setdefault(title, Group(title))
+
         for field_name in ("category", "icon", "description"):
             value = metadata.get(field_name.upper())
             if value:
                 if getattr(group, field_name) not in ("", value):
                     raise ValueError(f"conflicting {field_name} for {title}")
                 setattr(group, field_name, value)
+
         if not group.category:
             group.category = category.replace("_", " ") or "Other"
+
         for key, label, condition, owner in entries:
             if not label or "|" in label:
                 raise ValueError("invalid application label")
@@ -106,6 +125,7 @@ def read_recipe(recipe, body, groups):
             group.apps[key] = (label, condition, owner)
 
     try:
+
         for number, line in body:
             line = line.strip()
             if not line:
@@ -141,8 +161,10 @@ def read_recipe(recipe, body, groups):
                 continue
             if explicit:
                 break  # Only the trusted installer runs the implementation.
+
             for app in literal_apps(line):
                 entries.append((*app, recipe))
+
         if not entries:
             raise ValueError("no applications; declare # APP= or # ACTION=")
         finish_section()
@@ -151,10 +173,12 @@ def read_recipe(recipe, body, groups):
 
 
 def legacy_catalog(path):
+    """Adapt a legacy recipe file to the current picker model."""
     groups = {}
     seen = set()
     vendor_workers = {}
     recipe = None
+
     for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
         if recipe is None:
             match = FUNCTION.fullmatch(line)
@@ -170,17 +194,22 @@ def legacy_catalog(path):
             recipe = None
         else:
             body.append((number, line))
+
     if recipe or not groups:
         raise ValueError("missing recipe or closing } at the start of a line")
 
     # Group by category, retaining the author's order within each category.
     categories = {}
+
     for group in groups.values():
         categories.setdefault(group.category or "Other", []).append(group)
+
     for category, entries in categories.items():
+
         for group in entries:
             yield "|".join(("@" + category, group.title, group.icon or "application-x-executable",
                             group.description or group.title))
+
             for key, (label, condition, owner) in group.apps.items():
                 if key.startswith("vendor:"):
                     if key in vendor_workers:
@@ -196,9 +225,11 @@ def read_catalog(path):
     data = json.loads((directory / "catalog.json").read_text(encoding="utf-8"))
     if data["version"] != 1 or hashlib.sha256(path.read_bytes()).hexdigest() != data["bash"]:
         raise ValueError("Mismatched recipe files. Rebuild the catalog or update RTD.")
+
     for name in ("packages.yaml", "recipes.yaml", "handlers.sh"):
         if hashlib.sha256((directory / name).read_bytes()).hexdigest() != data["inputs"][name]:
             raise ValueError(f"{name} changed. Run python3 core/software/build.py in the checkout.")
+
     return data
 
 
@@ -206,13 +237,17 @@ def selectors(platform, release=None, machine=None):
     """Same precedence as software::_provider in the standalone Bash library."""
     if release is None:
         release = {}
+
         for path in (Path("/etc/os-release"), Path("/usr/lib/os-release")):
             if path.is_file():
+
                 for line in path.read_text().splitlines():
                     key, _, value = line.partition("=")
                     if key in ("ID", "VERSION_ID"):
                         release[key] = value.strip('"').lower()
+
                 break
+
     host = release.get("ID", "")
     version = release.get("VERSION_ID", "")
     arch = machine or os.uname().machine
@@ -221,10 +256,12 @@ def selectors(platform, release=None, machine=None):
               "opensuse-leap": "suse", "opensuse-tumbleweed": "suse", "sles": "suse"}
     if family.get(host, platform) != platform:
         host = ""
+
     for key in (host + "@" + version if host and version else "", host, platform):
         if key:
             yield key + "/" + arch
             yield key
+
     yield "default"
 
 
@@ -245,6 +282,7 @@ def catalog(path, platform=None):
     search = tuple(selectors(platform)) if platform else ()
     providers = {alias: spec for name, spec in data["capabilities"].items()
                  for alias in (name, *spec.get("aliases", []))}
+
     for group in data["groups"]:
         title = group["title"]
         yield "|".join(("@" + group["category"], title, group.get("icon", "application-x-executable"),
@@ -252,6 +290,7 @@ def catalog(path, platform=None):
         # A multi-package capability expands to concrete, reviewable rows.
         # Keep each receipt owner when overlapping capabilities share a package.
         rows = {}
+
         for key, (label, condition, owners) in group["apps"].items():
             kind, package = key.split(":", 1)
             choices = [key]
@@ -259,6 +298,7 @@ def catalog(path, platform=None):
                 spec = providers[package]
                 table = spec["providers"]
                 menu = spec.get("menu", {})
+
                 for item in search:
                     if item in menu:
                         choices = [menu[item]]
@@ -269,12 +309,14 @@ def catalog(path, platform=None):
                         break
                 else:
                     continue
+
             for choice in choices:
                 name = label if len(choices) == 1 else label + " · " + choice.split(":", 1)[1]
                 row = rows.setdefault(choice, [name, condition, []])
                 if row[1] != condition:
                     raise ValueError(f"{title}: different conditions for {choice}")
                 row[2].extend(owner for owner in owners if owner not in row[2])
+
         for key, (label, condition, owners) in rows.items():
             yield "|".join((key, label, " ".join(owners), condition))
 

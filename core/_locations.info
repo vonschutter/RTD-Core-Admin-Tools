@@ -1,23 +1,15 @@
 #!/bin/bash
-#::                             S Y S T E M    B U I L D     C O M P O N E N T
-#::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
-#:::::::::::::::::::::::::::::::::::::::::::://   Settings File    //::::::::::::::::::::::::::::::::::// Linux //::::::::
+#:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+#::  _locations.info // Linux
+#:: Author(s):    SLS
+#:: Version:      1.0
 #::
-#:: Author:   	SLS
-#:: Version 	1.0
-#::
-#::
-#::	Purpose: To be a shared location for settings in regard to locations online and local.
-#::
-#::
-#::
-#::
-#::
-#::
-#::
-#::
-#::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
-#::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+#:: Purpose:      Define local paths and upstream locations for RTD components.
+#:: Value:        Allow a deployment to override the Git profile in one place.
+#:: Usage:        Load through the RTD library after setting any site overrides.
+#:: Examples:     source /opt/rtd/core/_rtd_library ""
+#:: Dependencies: Bash and the RTD library.
+#:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
 
 #::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
 # Location of all scripts and settings on the internet. This may be set as a variable "GIT_Profile"
@@ -84,20 +76,20 @@ _oracle_java_url="https://download.oracle.com/java/20/latest/jdk-20_linux-x64_bi
 # Preferred Zorin OS mirrors for ISO downloads. Ordered in the same sequence presented on
 # https://zorin.com/os/download/18/core/ so the scripts try geographically distributed mirrors first.
 KVM_ZORIN_ISO_MIRRORS=(
-	"https://distro.ibiblio.org/pub/linux/distributions/zorinos/"
-	"https://mirror.clarkson.edu/zorinos/isos/"
-	"https://mirror.webworld.ie/zorinos/"
-	"https://mirror.metanet.ch/zorinos/"
-	"https://ftp.halifax.rwth-aachen.de/zorinos/"
-	"https://mirror.23m.com/zorinos/isos/"
-	"https://mirror.dogado.de/zorinos/"
-	"https://mirror.serverion.com/zorinos/"
-	"https://mirrors.dotsrc.org/zorinos/"
-	"https://ftpmirror2.infania.net/mirror/zorinos/isos/"
-	"https://mirror.kumi.systems/zorinos/"
-	"https://mirror.ihost.md/zorinos/"
-	"https://mirror.hosthink.net/zorinos/"
-	"https://mirror.nju.edu.cn/zorinos/"
+        "https://distro.ibiblio.org/pub/linux/distributions/zorinos/"
+        "https://mirror.clarkson.edu/zorinos/isos/"
+        "https://mirror.webworld.ie/zorinos/"
+        "https://mirror.metanet.ch/zorinos/"
+        "https://ftp.halifax.rwth-aachen.de/zorinos/"
+        "https://mirror.23m.com/zorinos/isos/"
+        "https://mirror.dogado.de/zorinos/"
+        "https://mirror.serverion.com/zorinos/"
+        "https://mirrors.dotsrc.org/zorinos/"
+        "https://ftpmirror2.infania.net/mirror/zorinos/isos/"
+        "https://mirror.kumi.systems/zorinos/"
+        "https://mirror.ihost.md/zorinos/"
+        "https://mirror.hosthink.net/zorinos/"
+        "https://mirror.nju.edu.cn/zorinos/"
 )
 
 #::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
@@ -230,11 +222,11 @@ _SUSE_NVIDIA_TUMBLEWEED="https://download.nvidia.com/opensuse/tumbleweed/"
 : "${KVM_FEDORA_KEY_FORMAT:="binary"}"
 
 if [[ -n "${_DEFAULT_FEDORA_VER}" ]]; then
-	: "${_mirrorlist_url:="https://mirrors.fedoraproject.org/mirrorlist?repo=fedora-${_DEFAULT_FEDORA_VER}&arch=${KVM_FEDORA_ARCH}"}"
-	: "${_source_url:="${KVM_FEDORA_RELEASES_MIRROR%/}/${_DEFAULT_FEDORA_VER}/Everything/${KVM_FEDORA_ARCH}/os/"}"
+        : "${_mirrorlist_url:="https://mirrors.fedoraproject.org/mirrorlist?repo=fedora-${_DEFAULT_FEDORA_VER}&arch=${KVM_FEDORA_ARCH}"}"
+        : "${_source_url:="${KVM_FEDORA_RELEASES_MIRROR%/}/${_DEFAULT_FEDORA_VER}/Everything/${KVM_FEDORA_ARCH}/os/"}"
 else
-	: "${_mirrorlist_url:=""}"
-	: "${_source_url:=""}"
+        : "${_mirrorlist_url:=""}"
+        : "${_source_url:=""}"
 fi
 
 # Additional Fedora repos for use: 

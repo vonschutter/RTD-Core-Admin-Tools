@@ -1,3 +1,15 @@
+#:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+#::  test_user_guides.py // Linux
+#:: Author(s):    RTD team
+#:: Version:      Repository revision
+#::
+#:: Purpose:      Check the offline task guides and shell examples without running any installer.
+#:: Value:        Catch regressions in user guides before deployment.
+#:: Usage:        Run from the checkout as a normal user, without sudo.
+#:: Examples:     python3 -B -m unittest discover -s core/tests -p test_user_guides.py
+#:: Dependencies: Python 3 unittest and the local RTD checkout; Bash for shell fixtures.
+#:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+
 """Check the offline task guides and shell examples without running any installer."""
 
 import re
@@ -18,8 +30,11 @@ GUIDES = [ROOT / "README.md"] + [
 
 class HandbookTests(unittest.TestCase):
     def test_local_links_and_images(self):
+        # Check local links and images.
+
         for guide in GUIDES:
             text = guide.read_text()
+
             for image, destination in re.findall(r"(!?)\[[^\]]+\]\(([^ )]+)", text):
                 if "://" in destination:
                     self.assertFalse(image, "Keep guide images available offline")
@@ -38,8 +53,11 @@ class HandbookTests(unittest.TestCase):
                         })
 
     def test_bash_examples_parse_without_execution(self):
+        # Check Bash examples parse without execution.
+
         for guide in GUIDES:
             blocks = re.findall(r"```bash\n(.*?)\n *```", guide.read_text(), re.S)
+
             for block in blocks:
                 with self.subTest(page=guide.name, example=block.splitlines()[0]):
                     subprocess.run(["bash", "-n"], input=block, text=True, check=True)

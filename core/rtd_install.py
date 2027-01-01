@@ -1,3 +1,15 @@
+#:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+#::  rtd_install.py // Linux
+#:: Author(s):    RTD team
+#:: Version:      Repository revision
+#::
+#:: Purpose:      Publish verified RTD components as one reversible installation.
+#:: Value:        Keep component publication, receipts and rollback in one transaction.
+#:: Usage:        Use Setup for live changes; --root redirects publication to a test tree.
+#:: Examples:     bash rtd-me.sh.cmd --components core --plan
+#:: Dependencies: Python 3, Git, Bash, GNU cp; live deployment requires administrator access.
+#:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+
 """Publish verified RTD components as one reversible installation.
 
 Graphical registrations use the shared launch guard for dependency repair
@@ -56,6 +68,7 @@ SHARE_DIRS = {"usr/share/icons", "usr/share/wallpapers", "usr/share/backgrounds"
 
 
 def menu_entries(live, icon):
+    """Build desktop menu entries for the live installation."""
     return {
         MENU_PATH: ("file", """<!DOCTYPE Menu PUBLIC "-//freedesktop//DTD Menu 1.0//EN"
  "http://www.freedesktop.org/standards/menu-spec/1.0/menu.dtd">
@@ -88,21 +101,26 @@ X-RTD-Managed=true
 
 
 def require(condition, message):
+    """Stop publication if a required condition fails."""
     if not condition:
         raise ValueError(message)
 
 
 def digest(path):
+    """Compute a file digest for the receipt."""
     if path.is_symlink():
         return "link:" + os.readlink(path)
     h = hashlib.sha256()
     with path.open("rb") as stream:
+
         for chunk in iter(lambda: stream.read(1024 * 1024), b""):
             h.update(chunk)
+
     return h.hexdigest()
 
 
 def write_json(path, data):
+    """Publish JSON through a temporary file."""
     temporary = path.with_suffix(".tmp")
     with temporary.open("x") as stream:
         json.dump(data, stream, indent=2, sort_keys=True)
@@ -113,6 +131,7 @@ def write_json(path, data):
 
 
 def inside(tree, relative):
+    """Reject paths outside the component tree."""
     path = tree / relative
     require(not Path(relative).is_absolute() and ".." not in Path(relative).parts, relative)
     require(path.parent.resolve() == path.parent, f"Unexpected symlink in {path.parent}")
@@ -145,6 +164,7 @@ def registry(tree, live, profile, registrations, hashes=None, tweaks=False, comp
     descriptors = list(tree.glob("modules/*/*tools.json"))
     # Nested modules must belong to a selected code component, never a
     # template, generated asset or local directory in the copied tree.
+
     for name in hashes or ():
         match = re.fullmatch(r"([a-z0-9-]+)/modules/[^/]+/[^/]*tools[.]json", name)
         if match and match[1] in components and match[1] not in ("templates", "core"):
@@ -152,8 +172,10 @@ def registry(tree, live, profile, registrations, hashes=None, tweaks=False, comp
             require(not descriptor.is_symlink() and digest(descriptor) == hashes[name],
                     f"Changed module descriptor: {name}")
             descriptors.append(descriptor)
+
     for descriptor in sorted(descriptors):
         folder = descriptor.parent
+
         for cmd, gui in json.loads(descriptor.read_text()).items():
             require(re.fullmatch(r"rtd-[\w.-]+", cmd) and cmd not in seen, f"Invalid or duplicate command: {cmd}")
             seen.add(cmd)
@@ -201,9 +223,11 @@ def registry(tree, live, profile, registrations, hashes=None, tweaks=False, comp
                 lines.append("OnlyShowIn=" + gui["only"])
             require(all("\n" not in line for line in lines), cmd)
             entries["usr/share/applications/" + cmd + ".desktop"] = ("file", "\n".join(lines) + "\n")
+
     require("rtd-self-update" in seen and "rtd-simple-support-tool" in seen, "Incomplete Core registry")
     if profile in ("desktop", "vdi"):
         entries.update(menu_entries(live, artwork(tree, live, "core/Media_files/rtd-folder.svg", hashes)))
+
         for rel, (kind, content) in registrations.items():
             path = Path(rel)
             require(rel not in entries and str(path) == rel, f"Duplicate registration: {rel}")
@@ -218,6 +242,7 @@ def registry(tree, live, profile, registrations, hashes=None, tweaks=False, comp
                 require(kind == "file" and (launcher or catalog) and "X-RTD-Managed=true" in content,
                         f"Invalid component registration: {rel}")
             entries[rel] = (kind, content)
+
     if tweaks and profile != "headless":
         entries[TWEAKS_LOGIN] = ("file", f"""[Desktop Entry]
 Type=Application
@@ -243,6 +268,7 @@ X-RTD-Managed=true
 
 
 def snapshot(path):
+    """Capture the current registration for rollback."""
     if path.is_symlink():
         return ["link", os.readlink(path)]
     if not path.exists():
@@ -252,6 +278,8 @@ def snapshot(path):
 
 
 def apply(root, entries):
+    """Write the planned registrations under the selected root."""
+
     for relative, value in entries.items():
         path = inside(root, relative)
         if not value:
@@ -273,20 +301,25 @@ def changes(root, live, desired, previous, migrations=None):
     """Never adopt unrelated commands, local overrides or arbitrary filesystem paths."""
     desired = dict(desired)
     old = previous.get("registrations", {})
+
     for rel in previous.get("entries", []):
         require(rel in MENU_FILES or str(Path(rel).parent) in SHARE_DIRS or
                 re.fullmatch(r"usr/(local/bin/rtd-[\w.-]+|share/applications/rtd[\w.-]*\.desktop)", rel), rel)
         desired.setdefault(rel, None)
+
     for name in LEGACY:
         rel = f"usr/share/applications/{name}.desktop"
         path = root / rel
         if path.is_file() and not path.is_symlink() and (
                 f"Exec={live}/modules/" in path.read_text() or "X-RTD-Managed=true" in path.read_text()):
             desired.setdefault(rel, None)
+
     for path in (root / "usr/local/bin").glob("rtd-*"):
         if path.is_symlink() and os.readlink(path).startswith(f"{live}/modules/"):
             desired.setdefault(str(path.relative_to(root)), None)
+
     undo = {}
+
     for rel, value in list(desired.items()):
         path = inside(root, rel)
         before = snapshot(path)
@@ -316,6 +349,7 @@ def changes(root, live, desired, previous, migrations=None):
             continue
         require(owned, f"Local entry conflicts with RTD: {path}")
         undo[rel] = before
+
     return desired, undo
 
 
@@ -325,10 +359,12 @@ def tree_digest(directory):
     result = hashlib.sha256()
 
     def fail(error):
+        """Propagate traversal failures instead of hashing an incomplete tree."""
         raise error
 
     for base, dirs, names in os.walk(directory, onerror=fail):
         dirs.sort()
+
         for name in sorted(dirs + names):
             path = Path(base) / name
             if path.is_symlink():
@@ -339,6 +375,7 @@ def tree_digest(directory):
                 require(path.is_file(), f"Unsupported asset: {path}")
                 value = digest(path)
             result.update(json.dumps([str(path.relative_to(directory)), value]).encode())
+
     return result.hexdigest()
 
 
@@ -350,6 +387,7 @@ def overlap(path, other):
 def prepare_components(stage, candidate, live, revisions, previous, repair):
     """Read each repository's layout. Optional installers write only to private staging."""
     managed, registrations, trees, commands = {}, {}, {}, []
+
     for name, expected in previous.get("trees", {}).items():
         nested = re.fullmatch(r"([a-z0-9-]+)/assets", name)
         require(re.fullmatch(r"[a-z0-9-]+-assets", name) or
@@ -360,6 +398,7 @@ def prepare_components(stage, candidate, live, revisions, previous, repair):
             require(not dest.is_symlink() and (repair or tree_digest(dest) == expected),
                     f"Modified assets: {name}; back up changes before --repair")
             shutil.rmtree(dest)
+
     for component, revision in revisions.items():
         directory = stage / component
         tracked = set(subprocess.check_output(
@@ -377,12 +416,15 @@ def prepare_components(stage, candidate, live, revisions, previous, repair):
             require(manifest.is_file() and not manifest.is_symlink(), f"Invalid manifest: {manifest}")
             spec = json.loads(manifest.read_text())
             require(spec["version"] == 1 and spec["commands"], f"Unsupported {component} installer")
+
             for required in spec["required"]:
                 source = inside(directory, required)
                 require(required in tracked and source.is_file() and not source.is_symlink(),
                         f"Incomplete {component} checkout: {required}")
+
             commands.extend(spec["commands"])
         mounts = spec.get("mounts", {})
+
         for relative in sorted(tracked):
             name = Path(relative)
             if set(name.parts) & {"tests", "__pycache__", ".gitignore", ".git", ".github", ".agents",
@@ -405,6 +447,7 @@ def prepare_components(stage, candidate, live, revisions, previous, repair):
             require(str(name) not in managed and not any(overlap(name, t) for t in trees),
                     f"Component collision: {name}")
             managed[str(name)] = directory / relative
+
         if component == "templates":
             require(any(path.startswith("templates/") for path in managed), "Missing document templates")
         if "installer" not in spec:
@@ -426,6 +469,7 @@ def prepare_components(stage, candidate, live, revisions, previous, repair):
             expanded = plan.with_suffix(".expanded")
             require(spec.get("prefix") == component and expanded.is_dir() and not expanded.is_symlink(),
                     f"Missing or redirected expanded files: {expanded}")
+
             for item in expanded.rglob("*"):
                 name = Path(component) / item.relative_to(expanded)
                 require(not item.is_symlink(), f"Unexpected link in expanded files: {name}")
@@ -438,17 +482,21 @@ def prepare_components(stage, candidate, live, revisions, previous, repair):
                         or (existing.is_file() and digest(existing) == digest(item)),
                         f"Move the unmanaged file aside: {live / name}")
                 managed[str(name)] = item
+
         extra = json.loads(plan.read_text())
         require(not registrations.keys() & extra.keys(), "Duplicate component registration")
         registrations.update(extra)
+
     return managed, registrations, trees, commands
 
 
 def assemble(stage, candidate, live, installer, revisions, receipt, repair):
+    """Assemble components and installer metadata in the candidate tree."""
     previous = receipt.get("files", {})
     managed, registrations, trees, commands = prepare_components(stage, candidate, live, revisions, receipt, repair)
     managed["rtd-me.sh.cmd"] = installer
     hashes = {}
+
     for relative, src in managed.items():
         dest = inside(candidate, relative)
         require(not src.is_symlink(), f"Unexpected source symlink: {src}")
@@ -469,28 +517,34 @@ def assemble(stage, candidate, live, installer, revisions, receipt, repair):
             modules = os.path.relpath(candidate / "modules", dest.parent)
             dest.write_text(dest.read_text().replace("](../modules/", f"]({modules}/"))
         hashes[relative] = digest(dest)
+
     for relative in previous.keys() - managed.keys():
         dest = inside(candidate, relative)
         if dest.is_file() or dest.is_symlink():
             require(digest(dest) == previous[relative] or repair, f"Modified obsolete file: {relative}")
             dest.unlink()
             # Retire empty module directories on moves, never local files.
+
             for parent in dest.parents:
                 if parent == candidate or any(parent.iterdir()):
                     break
                 parent.rmdir()
+
     for name in ("_rtd_library", "_branding.info", "_locations.info", "_rtd_recipies.info",
                  "rtd-oem-enable-config.sh", "rtd-oem-linux-config.sh"):
         require("core/" + name in managed, f"Missing Core file {name}")
+
     # Verify both generated consumers before activating or backing up anything.
     # No PyYAML or compiler is required on a minimal target. This checks for a
     # mixed build, not publisher identity (that is the checkout's responsibility).
     catalog = json.loads((candidate / "core/software/catalog.json").read_text())
     require(catalog.get("version") == 1 and catalog.get("bash") == hashes["core/_rtd_recipies.info"],
             "Mismatched RTD recipe artifacts. Rebuild core/software/build.py in the source checkout.")
+
     for name in ("packages.yaml", "recipes.yaml", "handlers.sh"):
         require(catalog.get("inputs", {}).get(name) == hashes["core/software/" + name],
                 f"Stale software catalog: {name}. Run python3 core/software/build.py in the source checkout.")
+
     subprocess.run(["bash", "-n", candidate / "core/_rtd_library"], check=True)
     subprocess.run(["bash", "-c", 'source "$1/core/_rtd_library" "" && library::is_ready "" oem::register_all_tools',
                     "verify", candidate], env=dict(os.environ, _OEM_DIR=str(candidate)), check=True, stdout=subprocess.DEVNULL)
@@ -498,6 +552,7 @@ def assemble(stage, candidate, live, installer, revisions, receipt, repair):
 
 
 def restore(root, live, backup, manual=False):
+    """Restore the previous deployment and registrations."""
     journal = json.loads((backup / "undo.json").read_text())
     saved = backup / "tree"
     if saved.exists() or not journal["had_tree"]:
@@ -515,6 +570,7 @@ def restore(root, live, backup, manual=False):
 
 
 def deploy(args):
+    """Coordinate locking, validation, publication and recovery."""
     root = args.root.resolve()
     live = root / "opt/rtd"
     parent = live.parent
@@ -538,8 +594,10 @@ def deploy(args):
     receipt = live / RECEIPT
     previous = json.loads(receipt.read_text()) if receipt.is_file() else {}
     if args.register:
+
         for name, expected in previous.get("trees", {}).items():
             require(tree_digest(inside(live, name)) == expected, f"Changed assets: {name}; use Setup --repair")
+
         profile = previous.get("profile", args.profile)
         desired = registry(live, live, profile, previous.get("registrations", {}), previous.get("files"),
                            previous.get("tweaks", False), previous.get("components", {}))
@@ -568,9 +626,11 @@ def deploy(args):
         components = components[:-len(",tweaks")]
     require(components in allowed, "Components conflict with the selected profile")
     revisions = {}
+
     for component in components.split(","):
         revisions[component] = subprocess.check_output(
             ["git", "-C", args.stage / component, "rev-parse", "HEAD"], text=True).strip()
+
     with tempfile.TemporaryDirectory(prefix=".rtd-build-", dir=parent) as work:
         candidate = Path(work) / "tree"
         if live.exists():
@@ -588,16 +648,19 @@ def deploy(args):
             components += ",tweaks"
         # Setup reads both before Python dependencies are checked. They travel
         # with the receipt during activation, interrupted installs and rollback.
+
         for name, value in ((".rtd-profile", args.profile), (".rtd-components", components)):
             path = candidate / name
             path.unlink(missing_ok=True)
             path.write_text(value + "\n")
+
         log = candidate / "log"
         if not log.exists() and not log.is_symlink():
             log.symlink_to(root / "var/log/rtd")
         # A registration may include a one-time digest of its predecessor. Strip
         # this before registry validation and recording the permanent receipt.
         migrations = {}
+
         for rel, entry in registrations.items():
             if len(entry) == 3:
                 prior = entry[2]
@@ -607,9 +670,12 @@ def deploy(args):
                           ".." not in Path(prior[5:]).parts)),
                         f"Invalid registration migration: {rel}")
                 migrations[rel] = entry.pop()
+
         desired = registry(candidate, live, args.profile, registrations, hashes, tweaks, revisions)
+
         for command in commands:
             require("usr/local/bin/" + command in desired, f"Missing registration: {command}")
+
         actions, undo = changes(root, live, desired, previous, migrations)
         (candidate / RECEIPT).unlink(missing_ok=True)
         write_json(candidate / RECEIPT, dict(schema=1, profile=args.profile, components=revisions, tweaks=tweaks,
@@ -624,9 +690,11 @@ def deploy(args):
             candidate.rename(live)
             print("RTD_STEP:install:done", flush=True)
             apply(root, actions)
+
             for rel, value in desired.items():
                 path = inside(root, rel)
                 require(snapshot(path) == list(value) and path.exists(), f"Failed registration: {rel}")
+
             if backup.exists():
                 require((backup / "undo.json").is_file(), f"Unexpected path {backup}")
                 shutil.rmtree(backup)
@@ -638,6 +706,7 @@ def deploy(args):
 
 
 def main():
+    """Parse the requested installation or recovery operation."""
     parser = argparse.ArgumentParser()
     parser.add_argument("--root", type=Path, default=Path("/"))
     parser.add_argument("--profile", choices=PROFILES)
