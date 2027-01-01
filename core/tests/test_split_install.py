@@ -1,4 +1,4 @@
-"""Exercise concurrent RTD deployments, upgrades, component manifest layouts, registration integrity and rollback.
+"""Exercise RTD deployments, upgrades, display payloads, registration integrity and rollback.
 
 Run python3 -B -m unittest discover -s core/tests -p test_split_install.py
 from Core with Setup, Desktop and Themes as siblings. Requires Git, Bash,
@@ -263,9 +263,7 @@ class SplitInstallTests(unittest.TestCase):
                     (payloads / "unused.7z").write_bytes(b"not runtime data")
                     pictures = {"Red & gold.jpg": b"fixture", "New night.png": b"fixture"}
                     if spec.get("expanded"):
-                        # Exercise the new packaging contract without downloading a display pack.
-                        spec["required"].remove("payload/wallpaper/manifest.json")
-                        (repo / manifest).write_text(json.dumps(spec))
+                        # Replace the full-screen library with a tiny local display fixture below.
                         variants = repo / "payload/wallpaper/variants"
                         variants.mkdir(parents=True)
                         (variants / "unused.7z").write_bytes(b"not runtime data")
@@ -290,6 +288,22 @@ class SplitInstallTests(unittest.TestCase):
                     packs = json.loads((source / "modules/Theme-Studio/packs.json").read_text())
                     packs["archives"] = {"icon/Sample.7z": hashlib.sha256(icon.read_bytes()).hexdigest()}
                     if spec.get("expanded"):
+                        if "wallpaper/RTD.zip" not in packs["media"]:
+                            archive = variants / "1920x1080/RTD.7z"
+                            archive.parent.mkdir()
+                            with zipfile.ZipFile(archive, "w") as bundle:
+                                for name, data in pictures.items():
+                                    bundle.writestr("RTD/" + name, data)
+                            hashes = {name: hashlib.sha256(data).hexdigest() for name, data in pictures.items()}
+                            record = dict(sha256=hashlib.sha256(archive.read_bytes()).hexdigest(),
+                                          images_sha256=hashlib.sha256(json.dumps(hashes, sort_keys=True).encode()).hexdigest())
+                            index = dict(rtd=dict(count=len(pictures), variants={"1920x1080": record}))
+                            (repo / "payload/wallpaper/manifest.json").write_text(json.dumps(index))
+                        else:
+                            # Older checkouts shipped a flat RTD ZIP; omit their optional category gallery.
+                            (repo / "payload/wallpaper/manifest.json").unlink()
+                            spec["required"].remove("payload/wallpaper/manifest.json")
+                            (repo / manifest).write_text(json.dumps(spec))
                         for key, record in packs["media"].items():
                             archive = repo / "payload" / key
                             files = {"RTD": pictures, "Classic": {"classic-dark.svg": b"fixture"},
