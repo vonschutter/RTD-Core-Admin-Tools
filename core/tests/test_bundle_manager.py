@@ -156,6 +156,20 @@ software::list_bundles --zformat-installable
             self.assertNotIn("Media:_Digital_Art_and_Imaging", lines)
             self.assertEqual(receipt.read_text(), "Media:_Digital_Art_and_Imaging\n")
 
+    def test_first_login_apps_preserve_guest_selection(self):
+        try:
+            command = runpy.run_path(str(MODULE / "bundle_manager.py"), run_name="bundle_test")["first_login_command"]
+        except (ImportError, ValueError) as error:
+            self.skipTest(f"GTK bindings unavailable: {error}")
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            (base / ".rtd-profile").write_text("vdi")
+            (base / ".rtd-components").write_text("core,desktop,templates")
+            self.assertFalse(command(base, False, False))
+            self.assertEqual(command(base, False, True)[-1], "workstation")
+            self.assertEqual(command(base, True, True)[-4:],
+                             ["--profile", "vdi", "--components", "core,desktop,templates,themes,workstation"])
+
     def test_bundle_individual_search_and_mode_selection(self):
         # Check bundle individual search and mode selection.
         try:

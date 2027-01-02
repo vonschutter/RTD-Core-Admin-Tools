@@ -22,7 +22,7 @@ from pathlib import Path
 
 CORE = Path(__file__).resolve().parents[1]
 LIBRARY = CORE / "_rtd_library"
-FINALIZER = CORE / "rtd-vm-template-finalize-linux.sh"
+FINALIZER = CORE / "rtd-oem-linux-config.sh"
 
 
 class UbuntuOemHandoffTests(unittest.TestCase):

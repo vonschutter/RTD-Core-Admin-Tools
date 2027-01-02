@@ -64,7 +64,7 @@ read -r
 
                 self.fail(f'Missing {marker!r} in {view!r}')
 
-            for keys, expected in [(('Left', 'Enter'), 'Installer: --rollback\nFinished: 0'),
+            for keys, expected in [(('Left', 'Enter'), '↶  Restoring the previous RTD installation\nInstaller: --rollback\nFinished: 0'),
                                    (('Enter',), 'Finished: 0'), (('Escape', 'Escape'), 'Finished: 0')]:
                 with self.subTest(keys=keys):
                     tmux('new-session', '-d', '-x', '100', '-y', '30', 'bash', script, root, SELF_UPDATE)
@@ -83,7 +83,7 @@ class NativeUpdateDialogTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix='rtd-dialog-check-') as directory:
             root = Path(directory)
             code = ''.join(library_function(name) for name in (
-                'dialog::clear_screen', 'dialog::run', 'dialog::configured')) + '''
+                'dialog::clear_screen', 'dialog::run', 'dialog::configured', 'write_host')) + '''
 security::ensure_admin() { :; }
 write_warning() { :; }
 write_error() { :; }

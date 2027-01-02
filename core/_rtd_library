@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 #::                    RTD system library // Linux
 #:: Author(s): SLS, KLS, NB and the RTD team
-#:: Version: 2.69
+#:: Version: 2.70
 #:: Purpose: Share RTD system operations and supervise graphical launches.
 #:: Value: Share dependency checks, launcher refresh and unattended Setup delivery.
 #::           template::rtd_guest_install headless  (render only; target runs as root)
 #::           software::refresh_flatpak_desktop_registration --menus-only (desktop user)
+#::           write_host --textbox "Log" /var/log/rtd/setup.log (configured TUI)
+#::           oem::distro_release_upgrade --interactive (review target before changes)
 #:: Usage: Source from Bash; launch registered apps as the desktop user.
 #::        Captured output, including Setup checks, needs no TERM or tput.
 #:: Examples: source /opt/rtd/core/_rtd_library ""
@@ -30,7 +32,7 @@
 ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
 ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::// Linux //:::::::
 ::  Author(s):    SLS, KLS, NB.  Buffalo Center, IA & Avarua, Cook Islands
-::  Version:      2.69
+::  Version:      2.70
 ::
 ::
 ::  Purpose:    To collect and enable the use of code snippets in other scripts.
@@ -625,7 +627,7 @@ fi
 
 # If the vars exist but the functions do not, we clear the stale vars and loads normally.
 # That is the right defensive behavior for re-exec, byobu/tmux, sudo, and similar process-boundary cases.
-_RTD_LIBRARY_SELF_VERSION="2.69"
+_RTD_LIBRARY_SELF_VERSION="2.70"
 if [[ "${RTDFUNCTIONS:-}" == "${_RTD_LIBRARY_SELF_VERSION}" ]] &&
                 declare -F library::is_ready >/dev/null 2>&1 && library::is_ready "${_RTD_LIBRARY_SELF_VERSION}"; then
         unset _RTD_LIBRARY_SELF_VERSION
@@ -1416,7 +1418,7 @@ rtd_ui::text_file() {
                         zenity --text-info --title="$title" --width=820 --height=560 --filename="$file"
                 ;;
                 dialog)
-                        dialog --backtitle "${BACKTITLE:-${BRANDING:-RTD}}" --title "$title" --textbox "$file" "${HEIGHT:-22}" "${WIDTH:-80}"
+                        write_host --textbox "$title" "$file" "${HEIGHT:-22}" "${WIDTH:-80}"
                 ;;
                 *)
                         printf '%s\n' "$title"
@@ -1847,7 +1849,7 @@ dialog::display_cmd_output() {
         # End of Documentation
         _cmd="$*"
 
-        ${_cmd} | dialog::configured --backtitle "\Zb$PUBLICATION             $VERSION\ZB" --progressbox "RUNNING: ${_cmd}" 25 120
+        ${_cmd} | write_host --progressbox "RUNNING: ${_cmd}" 25 120
 
 }
 
@@ -11194,14 +11196,16 @@ system::add_or_remove_login_script() {
 
         _create_autostart_file() {
                 # Description: Write a login entry for the selected command.
-                local exec_line
-                if command -v xterm >/dev/null 2>&1; then
-                        exec_line="/usr/bin/xterm -fa Monospace -fs 12 -e sudo -n --preserve-env=DISPLAY,DBUS_SESSION_BUS_ADDRESS,XAUTHORITY,XDG_RUNTIME_DIR,XDG_DATA_DIRS,WAYLAND_DISPLAY -H bash \"$script_path\""
-                        write_information "📜 Creating autostart entry using xterm"
+                local exec_line="/usr/bin/xterm -fa Monospace -fs 12 -e"
+                if ! command -v xterm >/dev/null; then
+                        software::add_native_package xterm || return 1
+                fi
+
+                if [[ $script_path == "${_OEM_DIR}/rtd-me.sh.cmd" ]]; then
+                        # Run wallpaper settings before crossing the sudo boundary.
+                        exec_line+=" /bin/bash \"$script_path\" --first-login-oem"
                 else
-                        software::add_native_package xterm
-                        exec_line="/usr/bin/xterm -fa Monospace -fs 12 -e sudo -n --preserve-env=DISPLAY,DBUS_SESSION_BUS_ADDRESS,XAUTHORITY,XDG_RUNTIME_DIR,XDG_DATA_DIRS,WAYLAND_DISPLAY -H bash \"$script_path\""
-                        write_information "📜 Creating autostart entry using default terminal"
+                        exec_line+=" sudo -n --preserve-env=DISPLAY,DBUS_SESSION_BUS_ADDRESS,XAUTHORITY,XDG_RUNTIME_DIR,XDG_DATA_DIRS,WAYLAND_DISPLAY -H bash \"$script_path\""
                 fi
 
                 if ! tee "$file_path" <<-EOF
@@ -11450,7 +11454,7 @@ system::generate_report_disk_space_used_by_directory() {
                 done
 
         )
-        total=$(echo ----- >>${store} && du -cksh $1 2>/dev/null | grep total >>${store}) | dialog::configured --backtitle "$BRANDING" --title "Completing report..." --progressbox "Working..." $HEIGHT $WIDTH
+        total=$(echo ----- >>${store} && du -cksh $1 2>/dev/null | grep total >>${store}) | write_host --progressbox "Working..." $HEIGHT $WIDTH
         result="$(cat ${store})"
         rm ${store}
 }
@@ -11848,7 +11852,7 @@ rtd_login::configure_xhost() {
 
 system::configure_local_xhost() {
         # Edit shell startup as the account owner, not as root following a user's links.
-        local user=$1 helper="${_OEM_DIR:-/opt/rtd}/core/rtd-login-setup.sh"
+        local user=$1 helper="${_OEM_DIR:-/opt/rtd}/rtd-me.sh.cmd"
         if [[ ! -r $helper ]]; then
                 write_warning "Missing RTD login helper: $helper"
                 return 1
@@ -13596,6 +13600,104 @@ oem::rtd_reset_default_environment_config() {
 }
 
 
+oem::upgrade_message() {
+        # Keep errors visible after the support menu redraws, including on SSH.
+        local title=$1 message=$2
+        if [[ $title == *failed* ]]; then
+                write_error "$message" >&2
+        else
+                write_information "$message"
+        fi
+
+        if [[ $interactive == interactive ]]; then
+                dialog::configured --title "$title" --msgbox "$message" 0 0
+        fi
+}
+
+oem::upgrade_step() {
+        # Save stderr and the real package manager status, not just tee's exit code.
+        local phase=$1 code detail
+        local -a result
+        shift
+        if "$@" 2>&1 | tee -a "$_LOGFILE"; then
+                result=("${PIPESTATUS[@]}")
+        else
+                result=("${PIPESTATUS[@]}")
+        fi
+
+        for code in "${result[@]}"; do
+                if (( code )); then
+                        detail=$(tail -n 10 -- "$_LOGFILE" 2>/dev/null)
+                        oem::upgrade_message "Release upgrade failed" "$phase failed (exit $code).
+Command: $*
+Log: $_LOGFILE
+$detail"
+                        return "$code"
+                fi
+        done
+}
+
+oem::fedora_upgrade() {
+        # Use Fedora's published stable releases. Do not select beta, Rawhide,
+        # a downgrade, or an unsupported jump across more than two releases.
+        local interactive=$1 current latest target version
+        local _LOGFILE=${_LOGFILE:-/var/log/rtd/fedora-upgrade.log}
+        local -a restart=(dnf system-upgrade reboot)
+        current=$(rpm -E %fedora) || current=""
+        if [[ ! $current =~ ^[1-9][0-9]{0,2}$ ]] || ! command -v dnf >/dev/null || [[ -e /run/ostree-booted ]]; then
+                oem::upgrade_message "Fedora upgrade failed" "This workflow needs an RPM-based Fedora installation and DNF. Atomic desktops use rpm-ostree."
+                return 1
+        fi
+
+        if ! latest=$(set -o pipefail; curl -fsSL --retry 2 --max-time 25 https://fedoraproject.org/releases.json |
+                        python3 -I -c 'import json, re, sys
+print(max(int(row["version"]) for row in json.load(sys.stdin)
+          if re.fullmatch(r"[1-9][0-9]{0,2}", str(row.get("version", "")))))'); then
+                oem::upgrade_message "Fedora upgrade failed" "Fedora $current: could not read stable releases from fedoraproject.org/releases.json. Check networking, certificates, curl and Python 3, then retry. No packages changed."
+                return 1
+        fi
+
+        if (( latest <= current )); then
+                oem::upgrade_message "Fedora release" "Installed: Fedora $current. Latest stable: Fedora $latest. No newer stable release is available."
+                return 0
+        fi
+
+        target=$latest
+        if (( latest - current > 2 )); then
+                target=$((current + 2))
+        fi
+
+        if [[ $interactive == interactive ]]; then
+                dialog::configured --title "Fedora release upgrade" --defaultno --yes-label "Prepare upgrade" --no-label "Cancel" \
+                        --yesno "Installed: Fedora $current    Latest stable: Fedora $latest
+Next step: Fedora $target (at most two releases at a time).
+
+Back up your files and connect power. DNF will update this system and download the new release. Third-party repositories can block the upgrade. You will be asked separately before restarting into the offline installation." 0 0 || return 0
+        fi
+
+        if ! version=$(LC_ALL=C dnf --version 2>&1); then
+                oem::upgrade_message "Fedora upgrade failed" "Cannot start DNF: $version"
+                return 1
+        fi
+
+        oem::upgrade_step "Updating Fedora $current" dnf upgrade --refresh -y || return $?
+
+        if [[ $version == *dnf5* || $version == 5.* ]]; then
+                restart=(dnf offline reboot)
+        elif ! dnf system-upgrade --help >/dev/null 2>&1; then
+                oem::upgrade_step "Installing the DNF 4 upgrade plugin" dnf install -y dnf-plugin-system-upgrade || return $?
+        fi
+
+        oem::upgrade_step "Downloading Fedora $target" dnf system-upgrade download --refresh --releasever="$target" -y || return $?
+
+        if [[ $interactive == interactive ]]; then
+                dialog::configured --title "Fedora $target ready" --defaultno --yes-label "Restart now" --no-label "Later" \
+                        --yesno "Save your work. Restart now to install Fedora $target offline? To continue later, run sudo ${restart[*]}." 0 0 || return 0
+        fi
+
+        oem::upgrade_step "Starting the offline upgrade" "${restart[@]}" -y
+}
+
 oem::distro_release_upgrade() {
         # Description:
         #   Attempts an OS release upgrade on Ubuntu, Pop!_OS, Debian, SUSE, or Fedora.
@@ -13616,11 +13718,12 @@ oem::distro_release_upgrade() {
         #
         # End of documentation
 
-        security::ensure_admin
+        security::ensure_admin || return 1
 
-        local interactive distro_id distro_name current_version latest_version releasever
+        local interactive distro_id distro_name current_version latest_version
+        local _LOGFILE=${_LOGFILE:-/var/log/rtd/release-upgrade.log}
 
-        case $1 in
+        case ${1:-} in
                 --interactive) interactive="interactive" ;;
                 *) interactive="" ;;
         esac
@@ -13633,110 +13736,102 @@ oem::distro_release_upgrade() {
                 return 1
         fi
 
+        local installed
+        installed=$(system::os_pretty_name)
+
         case "$distro_id" in
                 ubuntu | pop | tuxedo | zorin)
-                        write_warning "This may take some time. Please be patient."
+                        local preview="Setup will install the release checker and query the next supported release."
+                        if [[ $interactive == interactive ]]; then
+                                if command -v do-release-upgrade >/dev/null; then
+                                        preview=$(LC_ALL=C timeout 45 do-release-upgrade -c 2>&1) || {
+                                                oem::upgrade_message "Release check" "Installed: $installed
+${preview:-The release checker timed out. Check network access and try again.}"
+                                                return 1
+                                        }
+                                fi
 
-                        apt clean && apt update -m
-                        dpkg --configure -a
-                        apt install -f
-                        apt dist-upgrade -y
-                        apt autoremove --purge -y
+                                dialog::configured --title "$distro_name upgrade" --defaultno --yes-label "Prepare upgrade" --no-label "Cancel" \
+                                        --yesno "Installed: $installed
+$preview
 
-                        if ! command -v do-release-upgrade &>/dev/null; then
-                                write_status "Installing 'do-release-upgrade' support tools..."
+Back up files first. Preparation updates packages, removes unused dependencies and starts the distribution upgrader. Repository changes and a restart may follow." 0 0 || return 0
+                        fi
+
+                        if ! command -v do-release-upgrade >/dev/null; then
                                 software::check_native_package_dependency update-manager-core || return 1
                         fi
 
-                        if [[ "$interactive" == "interactive" ]]; then
-                                dialog::configured --title "$distro_name Upgrade" \
-                                        --yesno "Proceed with upgrading $distro_name to the next release?" 8 78
+                        apt clean && apt update -m && dpkg --configure -a && apt install -f &&
+                                apt dist-upgrade -y && apt autoremove --purge -y || {
+                                oem::upgrade_message "Upgrade failed" "Could not prepare $installed. Check /var/log/apt/term.log before retrying."
+                                return 1
+                        }
 
-                                case $? in
-                                        0) do-release-upgrade | tee -a "$_LOGFILE" ;;
-                                        1 | 255) return 1 ;;
-                                esac
-
-                        else
-                                do-release-upgrade --quiet | tee -a "$_LOGFILE"
-                        fi
+                        local -a options=()
+                        if [[ $interactive != interactive ]]; then options+=(--quiet); fi
+                        oem::upgrade_step "Upgrading $installed" do-release-upgrade "${options[@]}" || return $?
                 ;;
 
                 debian)
-                        write_warning "Debian does not support automatic upgrades between major releases."
-                        if [[ "$interactive" == "interactive" ]]; then
-                                dialog::configured --title "Debian Upgrade" \
-                                        --yesno "Would you like to attempt a manual upgrade to the next release?" 10 78
-
-                                case $? in
-                                        0)
-                                                current_version=$(grep VERSION= /etc/os-release | grep -oP '[0-9]{1,2}')
-                                                sed -i "s/$(lsb_release -cs)/testing/g" /etc/apt/sources.list
-                                                apt update && apt upgrade -y && apt full-upgrade -y
-                                                write_status "Manual upgrade to Debian testing branch attempted."
-                                        ;;
-                                        *) return 1 ;;
-                                esac
-
+                        if [[ $interactive != interactive ]]; then
+                                write_warning "Debian needs a manual release upgrade."
+                                return 1
                         fi
-                        return 1
+
+                        dialog::configured --defaultno --title "Debian upgrade" --yes-label "Use testing" --no-label "Cancel" \
+                                --yesno "Installed: $installed
+Target: rolling Debian testing, NOT a stable release.
+
+This manual option changes /etc/apt/sources.list and replaces system packages. Back up files first. Cancel if this machine must remain stable." 0 0 || return 0
+                        local codename
+                        codename=$(lsb_release -cs) && [[ $codename =~ ^[a-z]+$ ]] || return 1
+                        sed -i "s/$codename/testing/g" /etc/apt/sources.list &&
+                                apt update && apt upgrade -y && apt full-upgrade -y || {
+                                oem::upgrade_message "Upgrade failed" "Check Debian repository configuration and /var/log/apt/term.log. Sources may already have changed."
+                                return 1
+                        }
                 ;;
 
                 suse* | opensuse*)
-                        if ! command -v zypper &>/dev/null; then
-                                write_error "Zypper not found. Cannot proceed with SUSE upgrade."
+                        if ! command -v zypper >/dev/null; then
+                                oem::upgrade_message "Upgrade failed" "Zypper is required to upgrade $installed."
                                 return 1
                         fi
 
-                        current_version=$(grep VERSION_ID /etc/os-release | cut -d'"' -f2)
-                        latest_version=$(curl -s https://download.opensuse.org/distribution/openSUSE-current/iso/ | grep -Eo '1[5-9]\.[0-9]|20\.[0-9]+' | sort -V | tail -n1)
-
-                        write_status "Current SUSE version: $current_version"
-                        write_status "Latest available SUSE version: $latest_version"
-
-                        if [[ "$current_version" != "$latest_version" ]]; then
-                                write_warning "Upgrade to $latest_version will begin. This may take time."
-                                zypper modifyrepo --enable repo-update
-                                zypper refresh
-                                zypper --releasever="$latest_version" dup --force-resolution | tee -a "$_LOGFILE"
-                                if [[ $interactive == interactive ]]; then
-                                        dialog::configured --defaultno --yesno "Reboot this host now?" 0 0 || return 0
-                                fi
-                                reboot
-                        else
-                                write_information "System is already running latest SUSE version."
+                        current_version=$(grep '^VERSION_ID=' /etc/os-release | cut -d= -f2 | tr -d '"')
+                        latest_version=$(curl -fsSL --max-time 25 https://download.opensuse.org/distribution/openSUSE-current/iso/ |
+                                grep -Eo 'openSUSE-Leap-[0-9]+\.[0-9]+' | cut -d- -f3 | sort -V | tail -n1)
+                        if [[ ! $current_version =~ ^[0-9]+\.[0-9]+$ || -z $latest_version || $distro_id != opensuse-leap ]]; then
+                                oem::upgrade_message "Release check failed" "Installed: $installed. Unable to verify a compatible openSUSE Leap release. Check your distribution's upgrade guidance. No repositories changed."
+                                return 1
                         fi
+
+                        if [[ $(printf '%s\n' "$current_version" "$latest_version" | sort -V | tail -n1) == "$current_version" ]]; then
+                                oem::upgrade_message "Release check" "$installed: no newer Leap release is available (latest: $latest_version)."
+                                return 0
+                        fi
+
+                        if [[ $interactive == interactive ]]; then
+                                dialog::configured --defaultno --title "openSUSE upgrade" --yes-label "Upgrade" --no-label "Cancel" \
+                                        --yesno "Installed: $installed
+Target: Leap $latest_version. Back up files first. Zypper will refresh repositories and replace packages. A restart is required." 0 0 || return 0
+                        fi
+
+                        oem::upgrade_step "Enabling updates" zypper modifyrepo --enable repo-update || return $?
+                        oem::upgrade_step "Refreshing repositories" zypper refresh || return $?
+                        oem::upgrade_step "Installing Leap $latest_version" zypper --releasever="$latest_version" dup --force-resolution || return $?
+
+                        if [[ $interactive == interactive ]]; then
+                                dialog::configured --defaultno --yesno "Reboot this host now?" 0 0 || return 0
+                        fi
+
+                        reboot
                 ;;
 
                 fedora)
-                        if ! command -v dnf &>/dev/null; then
-                                write_error "DNF not found. Cannot proceed with Fedora upgrade."
-                                return 1
-                        fi
-
-                        current_version=$(rpm -E %fedora)
-                        latest_version=$(curl -s https://dl.fedoraproject.org/pub/fedora/linux/releases/ | grep -Eo 'href="[0-9]+/' | grep -Eo '[0-9]+' | sort -V | tail -n1)
-
-                        if [[ "$interactive" == "interactive" ]]; then
-                                releasever=$(dialog::configured --title "Fedora Upgrade" \
-                                        --inputbox "Enter Fedora version to upgrade to (Latest: $latest_version, Current: $current_version)" 10 78 "$latest_version" 3>&1 1>&2 2>&3)
-                        else
-                                releasever="$latest_version"
-                        fi
-
-                        if [[ ! "$releasever" =~ ^[0-9]+$ ]]; then
-                                write_error "Invalid release version input."
-                                return 1
-                        fi
-
-                        dnf clean all
-                        dnf upgrade --refresh -y
-                        dnf install -y dnf-plugin-system-upgrade
-                        dnf system-upgrade download --refresh --releasever="$releasever" | tee -a "$_LOGFILE"
-                        if [[ $interactive == interactive ]]; then
-                                dialog::configured --defaultno --yesno "Reboot and begin the Fedora upgrade now?" 0 0 || return 0
-                        fi
-                        dnf system-upgrade reboot
+                        oem::fedora_upgrade "$interactive"
+                        return $?
                 ;;
 
                 *)
@@ -13785,7 +13880,7 @@ oem::remove_non_western_latin_fonts() {
 
 rtd_oem_enable::run() {
         # Description: Enable first-boot services for a provisioned OEM guest.
-        # Usage: rtd-oem-enable-config.sh PROFILE HANDOFF supplies trusted system paths.
+        # Usage: Setup --prepare-guest PROFILE HANDOFF supplies trusted system paths.
         (( EUID == 0 )) || return 1
         if [[ "${1:-}" == "--help" || "${1:-}" == "-h" ]]; then
                 cat <<EOF
@@ -13829,17 +13924,18 @@ EOF
 
         # A terminal-only installation gets login greetings but no GUI autologin,
         # temporary sudo rules, desktop registration or first-user wizard.
-        if [[ ${1:-} == headless ]]; then
+        if [[ ${1:-} == headless || ${2:-} == workstation ]]; then
                 return 0
         fi
+
         local template_supported="false"
         local template_reason="This distribution is not currently configured for fully automated RTD template finalization."
-        local template_launcher="${CORE_DIR}/rtd-oem-linux-config.sh"
+        local template_launcher="$BASE_DIR/rtd-me.sh.cmd"
 
         if [[ ${2:-template} == template ]] && rtd_oem_enable::template_workflow_supported; then
                 template_supported="true"
+                template_launcher="$CORE_DIR/rtd-oem-linux-config.sh"
                 template_reason="Automated RTD default bundle install and reseal are supported for this distribution."
-                template_launcher="${CORE_DIR}/rtd-vm-template-finalize-linux.sh"
                 system::ensure_directory_exists "/var/lib/${TLA_LOWERCASE}" || return 1
                 touch "${TEMPLATE_AUTOFINALIZE_MARKER}" || {
                         system::log_item "⛔ ERROR: Failed to create template auto-finalize marker ${TEMPLATE_AUTOFINALIZE_MARKER}"
@@ -13851,8 +13947,19 @@ EOF
 
         rtd_oem_enable::write_template_workflow_config "${template_supported}" "${template_launcher}" "${template_reason}"
 
-        system::toggle_oem_auto_elevated_privilege --enable || return 1
+        # Ubuntu's installer may use a custom build user. Its reserved UID
+        # survives the chroot and must agree with the temporary login policy.
+        local builder
+        builder=$(getent passwd 29998 | cut -d: -f1)
+        if [[ -n $builder && ${2:-} == template && $(system::distribution_type) == ubuntu ]]; then
+                _OEM_USER=$builder
+        fi
+
+        mkdir -p /etc/xdg/autostart || return 1
+        if command -v sddm >/dev/null; then mkdir -p /etc/sddm.conf.d || return 1; fi
+        if command -v lightdm >/dev/null; then mkdir -p /etc/lightdm/lightdm.conf.d || return 1; fi
         system::add_or_remove_login_script --add "${template_launcher}" || return 1
+        system::toggle_oem_auto_elevated_privilege --enable || return 1
         system::toggle_oem_auto_login --enable
         system::set_oem_elevated_privilege_gui --enable
 
@@ -13922,8 +14029,8 @@ rtd_oem_enable::write_template_workflow_config() {
   "distribution_type": "$(rtd_oem_enable::json_escape "$distro_type")",
   "auto_finalize_marker": "$(rtd_oem_enable::json_escape "$TEMPLATE_AUTOFINALIZE_MARKER")",
   "login_launcher": "$(rtd_oem_enable::json_escape "$launcher")",
-  "default_bundle_command": "rtd-oem-bundle-manager --noninteractive",
-  "post_oobe_login_action": "rtd-oem-linux-config.sh --first-login-bundle-manager",
+  "default_bundle_command": "rtd-software install-bundle ADM:_Base_CLI --noninteractive",
+  "post_oobe_login_action": "rtd-me.sh.cmd --first-login-bundle-manager",
   "reason": "$(rtd_oem_enable::json_escape "$reason")",
   "updated_at": "$(rtd_oem_enable::json_escape "$timestamp")"
 }
@@ -14054,17 +14161,6 @@ oem::linux_config() {
         local i
         system::wait_for_internet_availability
 
-        if [[ -f "${RTD_TEMPLATE_AUTOFINALIZE_MARKER}" ]]; then
-                write_information "🧰 RTD template auto-finalize marker found: ${RTD_TEMPLATE_AUTOFINALIZE_MARKER}"
-                if [[ -f "${_SCRIPT_DIR}/rtd-vm-template-finalize-linux.sh" ]]; then
-                        chmod 755 "${_SCRIPT_DIR}/rtd-vm-template-finalize-linux.sh" 2>/dev/null || true
-                        bash "${_SCRIPT_DIR}/rtd-vm-template-finalize-linux.sh"
-                        return $?
-                fi
-                write_error "Template auto-finalize was requested, but ${_SCRIPT_DIR}/rtd-vm-template-finalize-linux.sh was not found."
-                return 1
-        fi
-
         for i in $_requirements ; do
                 software::check_native_package_dependency $i
         done
@@ -14127,6 +14223,99 @@ oem::first_login_bundle_manager() {
         bash "${_MODS_DIR}/oem-bundle-manager.mod/rtd-oem-bundle-manager"
 }
 
+
+oem::minimum_software() {
+        # The generated recipe checks installed providers and alternatives
+        # (e.g. p7zip-full on older Debian). Never duplicate that package list.
+        local -x RTD_NONINTERACTIVE=1 DEBIAN_FRONTEND=noninteractive
+        recipe:_ADM:_Base_CLI || return 1
+        dependency::command_exists --silent vim git 7z zip btop dialog
+}
+
+oem::guest_software() {
+        # The desktop guest already has Base CLI and the two Wayland images.
+        # Install both GNOME layouts, but never activate competing docks together.
+        # A missing optional extension must not prevent access to Software Bundles.
+        local RTD_NONINTERACTIVE=1
+        oem::minimum_software || return 1
+
+        if pgrep -u "${SUDO_USER:-root}" -x gnome-shell >/dev/null; then
+                software::ensure_capability gnome-menu glib-schema-compiler || return 1
+                # Match extensions.gnome.org IDs to the installed UUIDs. Leave
+                # working distribution packages alone, especially Apps Menu.
+                local id path
+                local -A extensions=(
+                        [6]=apps-menu@gnome-shell-extensions.gcampax.github.com
+                        [307]=dash-to-dock@micxgx.gmail.com
+                        [1160]=dash-to-panel@jderose9.github.com
+                        [7065]=tilingshell@ferrarodomenico.com
+                        [615]=appindicatorsupport@rgcjonas.gmail.com
+                        [517]=caffeine@patapon.info
+                )
+                local -a missing=() failed=()
+
+                for id in "${!extensions[@]}"; do
+                        path=/usr/share/gnome-shell/extensions/${extensions[$id]}
+                        [[ -s $path/metadata.json && -s $path/extension.js ]] || missing+=("$id")
+                done
+
+                if (( ${#missing[@]} )); then
+                        software::add_gnome_extensions "${missing[@]}" || write_warning "Check GNOME installation details in $_LOGFILE."
+                fi
+
+                for id in "${missing[@]}"; do
+                        path=/usr/share/gnome-shell/extensions/${extensions[$id]}
+                        [[ -s $path/metadata.json && -s $path/extension.js ]] || failed+=("$id")
+                done
+
+                if (( ${#failed[@]} )); then
+                        export RTD_MISSING_EXTENSIONS="${failed[*]}"
+                        write_warning "Missing GNOME extensions: $RTD_MISSING_EXTENSIONS. See $_LOGFILE."
+                fi
+        fi
+}
+
+oem::guest_wallpaper() {
+        # Run in the owner's session, not under sudo: each desktop keeps its
+        # own settings database. A nonzero status lets the login hook retry.
+        local desktop="${XDG_CURRENT_DESKTOP:-}:${DESKTOP_SESSION:-}"
+        local light=$_OEM_DIR/wallpaper/Wayland.jpg dark=$_OEM_DIR/wallpaper/Wayland-dark.jpg
+        local schema=org.gnome.desktop.background key output
+        local -a keys
+        (( EUID != 0 )) && [[ -r $light && -r $dark ]] || return 1
+
+        case ${desktop,,} in
+                *kde*|*plasma*) plasma-apply-wallpaperimage "$light" ;;
+                *xfce*)
+                        mapfile -t keys < <(xfconf-query -c xfce4-desktop -l | grep -E '/(last-image|image-path)$')
+
+                        if (( ! ${#keys[@]} )); then
+                                while read -r output; do
+                                        keys+=("/backdrop/screen0/monitor$output/workspace0/last-image")
+                                done < <(xrandr --listactivemonitors | awk 'NR > 1 && NF {print $NF}')
+                        fi
+
+                        (( ${#keys[@]} )) || return 1
+
+                        for key in "${keys[@]}"; do
+                                xfconf-query -c xfce4-desktop -p "$key" --create -t string -s "$light" || return 1
+                        done
+                ;;
+                *lxqt*) pcmanfm-qt --set-wallpaper="$light" ;;
+                *lxde*) pcmanfm --set-wallpaper="$light" ;;
+                *sway*) swaymsg output '*' bg "$light" fill ;;
+                *i3*) feh --bg-fill "$light" ;;
+                *mate*) gsettings set org.mate.background picture-filename "$light" ;;
+                *)
+                        if [[ ${desktop,,} == *cinnamon* ]]; then schema=org.cinnamon.desktop.background; fi
+                        gsettings set "$schema" picture-uri "file://$light" || return 1
+
+                        if gsettings list-keys "$schema" | grep -Fxq picture-uri-dark; then
+                                gsettings set "$schema" picture-uri-dark "file://$dark"
+                        fi
+                ;;
+        esac
+}
 
 oem::desktop_defaults() {
         # Description: Apply the reviewed bundle defaults without copying personal data.
@@ -17544,7 +17733,7 @@ media::write_iso() {
         current=$(lsblk -dn -b -o MAJ:MIN,SIZE,SERIAL,WWN "$device") || return 1
         [[ "$identity" == "$current" ]] || return 1
         if dd "if=$iso" "of=$device" bs=4M conv=fsync status=progress 2>&1 | \
-                        dialog --title "Write ISO" --programbox "Writing $iso to $device" 25 90; then
+                        write_host --programbox "Writing $iso to $device" 25 90; then
                 pipeline_status=("${PIPESTATUS[@]}")
         else
                 pipeline_status=("${PIPESTATUS[@]}")
@@ -23065,7 +23254,7 @@ software::_update_progress() {
         local code
         local -a pipeline_status=()
         if software::_update_channel "$1" ui 2>&1 | tee -a "$_LOGFILE" | \
-                        dialog::configured --progressbox "$2" 25 120; then
+                        write_host --progressbox "$2" 25 120; then
                 pipeline_status=("${PIPESTATUS[@]}")
         else
                 pipeline_status=("${PIPESTATUS[@]}")
@@ -25043,20 +25232,19 @@ software::add_gnome_extensions() {
         for extension in "${extensions[@]}"; do
                 write_status "Status: Installing GNOME extension: $extension."
                 bash "$extension_installer" "$extension" --yes 2>&1 | tee -a "${_logfile}"
-                local installer_rc=${PIPESTATUS[0]}
-                local tee_rc=${PIPESTATUS[1]}
+                local installer_rc=${PIPESTATUS[0]} tee_rc=${PIPESTATUS[1]}
                 if (( tee_rc != 0 )); then
                         write_warning "Warning: Failed to write to log file ${_logfile} (tee exit ${tee_rc})."
                 fi
                 if (( installer_rc != 0 )); then
-                        write_error "Error: Failure to install GNOME extensgnome::set_ui_moca_tweaks_for_userion: $extension."
+                        write_error "Error: Failure to install GNOME extension: $extension."
                         install_status=1
                 else
                         write_status "Status: Successfully installed GNOME extension: $extension."
                 fi
         done
 
-        if (( install_status == 0 )); then
+        if (( install_status == 0 )) && [[ ${RTD_FIRST_LOGIN:-} != 1 ]]; then
                 if [[ "${XDG_SESSION_TYPE}" == "wayland" ]]; then
                         write_status "Status: GNOME extension(s) installed. Please log out/in to reload GNOME Shell (Wayland session)."
                 else
@@ -33220,7 +33408,7 @@ kvm::template_metadata_write() {
   "automation_status": "$(kvm::template_metadata_json_escape "$automation_status")",
   "ready_to_clone": $( [[ "${ready_to_clone,,}" == "true" ]] && printf 'true' || printf 'false' ),
   "default_bundles_source": "_rtd_recipies.info",
-  "default_bundle_install_command": "rtd-oem-bundle-manager --noninteractive",
+  "default_bundle_install_command": "rtd-software install-bundle ADM:_Base_CLI --noninteractive",
   "notes": "$(kvm::template_metadata_json_escape "$notes")",
   "created_at": "$(kvm::template_metadata_json_escape "$created_at")",
   "updated_at": "$(kvm::template_metadata_json_escape "$created_at")"
@@ -35133,7 +35321,7 @@ template::rtd_guest_install() {
 
         case $profile in
                 headless) ;;
-                desktop|vdi) handoff=template; components=core,desktop,themes ;;
+                desktop|vdi) handoff=template; components=core,desktop ;;
                 *) return 1 ;;
         esac
 
@@ -36848,39 +37036,6 @@ template::cloud_config() {
                 es_ES|es-ES|es) ubuntu_keyboard_layout="es" ;;
         esac
 
-        local vdi_autologin_session="gnome.desktop"
-        local vdi_lightdm_session="gnome"
-        local vdi_dm_autologin_config=""
-
-        case "${server_app}" in
-                kubuntu-desktop) vdi_autologin_session="plasma.desktop"; vdi_lightdm_session="plasma" ;;
-                xubuntu-desktop) vdi_autologin_session="xubuntu.desktop"; vdi_lightdm_session="xubuntu" ;;
-                ubuntu-mate-desktop) vdi_autologin_session="mate.desktop"; vdi_lightdm_session="mate" ;;
-                lubuntu-desktop) vdi_autologin_session="Lubuntu.desktop"; vdi_lightdm_session="Lubuntu" ;;
-                cinnamon-desktop-environment|cinnamon-core|ubuntucinnamon-desktop*) vdi_autologin_session="cinnamon.desktop"; vdi_lightdm_session="cinnamon" ;;
-        esac
-
-        case "${server_app}" in
-                kubuntu-desktop|lubuntu-desktop)
-                        vdi_dm_autologin_config=$(cat <<EOF
-        - ${in_target} /bin/bash -c 'printf "%s\n" "[Autologin]" "User=${Preference_InitialUser}" "Session=${vdi_autologin_session}" > /etc/sddm.conf.d/99-rtd-autologin.conf ; exit 0'
-EOF
-                        )
-                ;;
-                ubuntu-desktop)
-                        vdi_dm_autologin_config=$(cat <<EOF
-        - ${in_target} /bin/bash -c 'printf "%s\n" "[daemon]" "AutomaticLoginEnable=True" "AutomaticLogin=${Preference_InitialUser}" > /etc/gdm3/custom.conf ; exit 0'
-EOF
-                        )
-                ;;
-                *)
-                        vdi_dm_autologin_config=$(cat <<EOF
-        - ${in_target} /bin/bash -c 'printf "%s\n" "[Seat:*]" "autologin-user=${Preference_InitialUser}" "autologin-user-timeout=0" "user-session=${vdi_lightdm_session}" > /etc/lightdm/lightdm.conf.d/10-rtd-autologin.conf ; exit 0'
-EOF
-                        )
-                ;;
-        esac
-
         # Define common installation tasks for manageable code
         common_vdi_pre_config=$(cat <<EOF
         - echo '******************* Common VDI Pre-Config ********************'
@@ -36915,11 +37070,6 @@ EOF
 
         # The shared guest-integration finalizer selects exactly one SPICE
         # session launcher: the packaged systemd user unit or an XDG fallback.
-
-        # Configure first-login OEM setup directly; rtd-oem-enable-config.sh also refreshes these settings after clone.
-        - ${in_target} /bin/bash -c 'mkdir -p /etc/xdg/autostart /etc/sddm.conf.d /etc/lightdm/lightdm.conf.d /etc/gdm3 /etc/systemd/system/getty@tty1.service.d ; exit 0'
-${vdi_dm_autologin_config}
-        - ${in_target} /bin/bash -c 'printf "%s\n" "[Service]" "ExecStart=" "ExecStart=-/sbin/agetty --noissue --autologin ${Preference_InitialUser} %I \\\$TERM" "Type=idle" > /etc/systemd/system/getty@tty1.service.d/override.conf ; exit 0'
 
         # Run RTD Setup & register OEM configuration
         - ${in_target} /bin/bash -ec '${guest_install}'
@@ -37596,6 +37746,9 @@ write_host() {
         # Usage: write_host [option] [String]
         #
         # where [option] is a supported color:
+        # --textbox TITLE FILE [HEIGHT WIDTH] displays a scrollable report.
+        # --programbox / --progressbox TITLE [HEIGHT WIDTH] read stdin; the
+        # producer retains its own exit code in the calling pipeline.
         # --yellow            Prints message in YELLOW
         # --darkyellow        Prints message in DARK YELLOW
         # --red               Prints message in RED
@@ -37621,6 +37774,14 @@ write_host() {
         local color=""
 
         case ${_option} in
+                --textbox)
+                        dialog::configured --title "$2" --textbox "$3" "${4:-0}" "${5:-0}"
+                        return $?
+                ;;
+                --progressbox|--programbox)
+                        dialog::configured "$1" "$2" "${3:-0}" "${4:-0}"
+                        return $?
+                ;;
                 --endcolor|--reset) color="" ;;
                 # Yellow
                 --yellow|--Y|--Yellow) color=3 ;;

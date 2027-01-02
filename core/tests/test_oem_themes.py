@@ -40,6 +40,60 @@ def library_function(name: str) -> str:
 
 
 class OemThemeTests(unittest.TestCase):
+    @unittest.skipIf(os.geteuid() == 0, "wallpaper preferences belong to the desktop account")
+    def test_guest_wallpapers_use_the_signed_in_desktop(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            (base / "wallpaper").mkdir()
+            for photo in ("Wayland.jpg", "Wayland-dark.jpg"):
+                (base / "wallpaper" / photo).touch()
+            commands = {
+                "ubuntu:GNOME": "gsettings", "X-Cinnamon": "gsettings", "MATE": "gsettings",
+                "KDE": "plasma-apply-wallpaperimage", "XFCE": "xfconf-query",
+                "LXQt": "pcmanfm-qt", "LXDE": "pcmanfm", "i3": "feh", "sway": "swaymsg",
+            }
+            stub = '''#!/bin/bash
+echo "${0##*/} $*" >> "$EVENTS"
+echo picture-uri-dark
+echo /a/last-image
+'''
+            for tool in set(commands.values()):
+                (base / tool).write_text(stub)
+                (base / tool).chmod(0o755)
+            for desktop, tool in commands.items():
+                events = base / "events"
+                events.write_text("")
+                subprocess.run(["bash", "-c", library_function("oem::guest_wallpaper") +
+                                "\noem::guest_wallpaper"], check=True, stdout=subprocess.PIPE, env=dict(
+                                    os.environ, PATH=directory + ":/usr/bin", _OEM_DIR=directory,
+                                    XDG_CURRENT_DESKTOP=desktop, DESKTOP_SESSION="", EVENTS=str(events)))
+                log = events.read_text()
+                self.assertIn(tool + " ", log)
+                self.assertIn("Wayland.jpg", log)
+                if "GNOME" in desktop:
+                    self.assertIn("Wayland-dark.jpg", log)
+
+    def test_guest_minimum_is_shared_but_extensions_are_gnome_only(self):
+        code = library_function("oem::minimum_software") + library_function("oem::guest_software") + r'''
+recipe:_ADM:_Base_CLI() { echo base; }
+dependency::command_exists() { echo "$*"; }
+software::ensure_capability() { echo "$*"; }
+software::add_gnome_extensions() { echo "extensions $*"; }
+pgrep() { [[ $SESSION == gnome ]]; }
+write_warning() { :; }
+oem::guest_software
+'''
+        with tempfile.TemporaryDirectory() as directory:
+            code = code.replace('/usr/share/gnome-shell/extensions', directory)
+            for session in ('plasma', 'gnome'):
+                output = subprocess.check_output(['bash', '-c', code], text=True,
+                                                env=dict(os.environ, SESSION=session))
+                self.assertIn('base\n--silent vim git 7z zip btop dialog', output)
+                if session == 'gnome':
+                    self.assertEqual(set(output.split('extensions ')[1].split()), set('6 307 1160 7065 615 517'.split()))
+                else:
+                    self.assertNotIn('extensions', output)
+
     def test_wallpaper_replacement_never_prompts_on_a_terminal(self):
         # Check wallpaper replacement never prompts on a terminal.
         with tempfile.TemporaryDirectory() as directory:

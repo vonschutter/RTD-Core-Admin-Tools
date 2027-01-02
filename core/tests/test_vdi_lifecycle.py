@@ -138,22 +138,19 @@ reboot() { echo UNEXPECTED-REBOOT; return 1; }
     def test_shutdown_requires_successful_bundles_and_reseal(self):
         # Keep the VM running if either bundle installation or resealing fails.
         name = 'rtd_template_finalize::run_finalization_tasks'
-        function = name + '() {' + (CORE / 'rtd-vm-template-finalize-linux.sh').read_text().split(
+        function = name + '() {' + (CORE / 'rtd-oem-linux-config.sh').read_text().split(
             name + '() {', 1
         )[1].split('\n}\n', 1)[0] + '\n}\n'
 
         for bundle_result, reseal_result in ((0, 0), (13, 0), (0, 17)):
             with self.subTest(bundle=bundle_result, reseal=reseal_result), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)
-                bundle = root / 'modules/oem-bundle-manager.mod/rtd-oem-bundle-manager'
-                bundle.parent.mkdir(parents=True)
-                bundle.write_text(f'#!/bin/bash\nexit {bundle_result}\n')
-                bundle.chmod(0o755)
                 marker = root / 'auto-finalize'
                 marker.touch()
                 record = root / 'events'
                 script = '''
-rtd_template_finalize::supported() { return 0; }
+rtd_oem_enable::template_workflow_supported() { return 0; }
+oem::minimum_software() { return "$BUNDLE_RESULT"; }
 rtd_template_finalize::full_software_update() { echo update >> "$RECORD"; }
 rtd_template_finalize::write_status() { printf '%s:%s\\n' "$1" "$2" >> "$RECORD"; }
 rtd_template_finalize::configure_post_oobe_bundle_manager() { echo post-oobe >> "$RECORD"; }
@@ -166,7 +163,7 @@ system::rtd_oem_reseal::_finalize_shutdown() { echo poweroff >> "$RECORD"; }
                     ['bash', '-c', script], text=True, capture_output=True, timeout=5,
                     env={**os.environ, '_OEM_DIR': directory, '_LOGFILE': str(root / 'log'),
                          'RTD_TEMPLATE_AUTOFINALIZE_MARKER': str(marker), 'RECORD': str(record),
-                         'RESEAL_RESULT': str(reseal_result)}, check=False,
+                         'RESEAL_RESULT': str(reseal_result), 'BUNDLE_RESULT': str(bundle_result)}, check=False,
                 )
                 events = record.read_text().splitlines()
                 if bundle_result or reseal_result:

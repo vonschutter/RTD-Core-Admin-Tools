@@ -28,7 +28,7 @@ from test_oem_themes import library_function
 
 
 CORE = Path(__file__).resolve().parents[1]
-HELPER = CORE / "rtd-login-setup.sh"
+HELPER = CORE / "_rtd_library"
 QUOTES = "/opt/rtd/config/kens_quotes.txt"
 
 
@@ -179,7 +179,7 @@ class LoginSetupTests(unittest.TestCase):
         rc.write_text(old)
 
         for _ in range(2):
-            subprocess.run(["bash", str(HELPER), "--user"], env=self.env,
+            subprocess.run(["bash", "-c", 'source "$1" ""; rtd_login::configure_xhost "$HOME/.bashrc" repair', "fixture", str(HELPER)], env=self.env,
                            check=True, capture_output=True)
 
         backups = list(self.root.glob(".bashrc.before-rtd.*"))
@@ -190,10 +190,17 @@ class LoginSetupTests(unittest.TestCase):
         self.assertIn("echo kept", original)
         rc.unlink()
 
+        # Mirror the managed installation layout, without changing /opt.
+        installer = CORE.parent.parent / "RTD-Setup/rtd-me.sh.cmd"
+        if not installer.exists():
+            self.skipTest("integration requires RTD-Setup")
+        (self.root / "core").symlink_to(CORE)
+        (self.root / "rtd-me.sh.cmd").write_bytes(installer.read_bytes())
+
         for _ in range(2):
             subprocess.run(["bash", "-c", library_function("system::configure_local_xhost")
                             + '\nsystem::configure_local_xhost "$(id -un)"'],
-                           env=dict(self.env, _OEM_DIR=str(CORE.parent)), check=True)
+                           env=dict(self.env, _OEM_DIR=str(self.root)), check=True)
 
         self.assertEqual(rc.read_text().count("RTD local X11"), 1)
 

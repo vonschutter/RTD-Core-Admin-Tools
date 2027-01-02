@@ -388,9 +388,7 @@ main
 
     def test_oem_enable_guard_does_not_trust_a_stale_exported_version(self):
         # Check OEM enable guard does not trust a stale exported version.
-        block = (CORE / 'rtd-oem-enable-config.sh').read_text().split(
-            '# --- Load Core Library ---', 1
-        )[1].split('# --- Script Settings & Global Variables for Library ---', 1)[0]
+        block = 'source "$LIBRARY_PATH" "" || exit 1'
         result = self.run_shell(block + '\nlibrary::is_ready', env={
             'RTDFUNCTIONS': self.version, 'LIBRARY_PATH': str(self.library),
             'FAILLOG_PATH': str(self.root / 'failure.log'),

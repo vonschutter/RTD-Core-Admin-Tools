@@ -6,7 +6,7 @@
 #:: Purpose:      Browse and review RTD software choices with GTK 3 and PyGObject.
 #:: Value:        Review software changes before authorizing package operations.
 #:: Usage:        Open the picker as a desktop user through the bundle manager.
-#:: Examples:     rtd-oem-bundle-manager
+#:: Examples:     rtd-oem-bundle-manager (first login also offers optional RTD components)
 #:: Dependencies: Python 3, GTK 3, PyGObject and the bundle worker.
 #:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
 
@@ -267,6 +267,20 @@ def scrollbox(parent, gap=6):
     return content
 
 
+def first_login_command(base, themes, workstation):
+    """Add requested apps through Setup without dropping any managed features."""
+    command = ["/bin/bash", str(base / "rtd-me.sh.cmd"), "--noninteractive"]
+    parts = []
+    if themes:
+        parts = (base / ".rtd-components").read_text().strip().split(",")
+        if "themes" not in parts:
+            parts.append("themes")
+        command += ["--profile", (base / ".rtd-profile").read_text().strip()]
+    if workstation:
+        parts.append("workstation")
+    return command + ["--components", ",".join(parts)] if parts else []
+
+
 class Panel(Gtk.Box):
     def do_get_preferred_width(self):
         """Report the widget width needed for the current layout."""
@@ -320,9 +334,62 @@ class Manager(Gtk.Window):
         self.foot = box(self.panel, "foot", 10, row=True)
         self.fullscreen()
         self.show_all()
-        self.refresh()
+        if os.environ.get("RTD_FIRST_LOGIN") == "1" and not os.geteuid():
+            self.first_login()
+        else:
+            self.refresh()
         if option == "--about":
             GLib.idle_add(self.about)
+
+    def first_login(self):
+        """Keep OEM apps separate from package removal and irreversible setup actions."""
+        base = HERE.parents[1]
+        self.page("Choose OEM applications")
+        label(self.body, "Install for all users, then choose software bundles. You can also skip this step.", wrap=True)
+        missing = os.environ.get("RTD_MISSING_EXTENSIONS")
+        if missing:
+            label(self.body, "Some GNOME extensions were unavailable. Check /var/log/rtd/setup.log, "
+                  f"then retry: sudo rtd-gnome-shell-extension-installer {missing} --yes", "danger", wrap=True)
+        choices = []
+        for name, installed, default in (
+                ("Theme Studio Plus!", (base / "themes/plus-themes.sh").is_file(), True),
+                ("Virtualization Workstation", Path("/opt/rtd-virtualization-workstation/.rtd-files").exists(), False)):
+            check = Gtk.CheckButton(label=name + ("  ·  Installed" if installed else ""))
+            check.set_active(not installed and default)
+            check.set_sensitive(not installed)
+            self.body.pack_start(check, False, False, 0)
+            choices.append(check)
+        status = label(self.body, "", "hint", wrap=True)
+
+        def proceed():
+            """Run Setup once; on failure leave the choices and retry controls intact."""
+            try:
+                command = first_login_command(base, *(c.get_active() for c in choices))
+            except OSError as error:
+                status.set_text(str(error))
+                return
+            if not command:
+                self.refresh()
+                return
+            self.running = True
+            self.panel.set_sensitive(False)
+            status.set_text("Preparing RTD applications…")
+
+            def completed(code):
+                self.running = False
+                self.panel.set_sensitive(True)
+                if not self.get_visible():
+                    Gtk.main_quit()
+                elif code:
+                    status.set_text(f"Setup failed (exit {code}). See /var/log/rtd/setup.log. Retry or skip to bundles.")
+                else:
+                    self.refresh()
+
+            self.run(command, lambda line: status.set_text(line[:240]), completed)
+
+        button(self.foot, "Skip to bundles", self.refresh)
+        button(self.foot, "Continue", proceed, "go")
+        self.panel.show_all()
 
     def fit(self, widget, allocation):
         """Fit the window to the available work area."""

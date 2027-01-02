@@ -542,7 +542,7 @@ def assemble(stage, candidate, live, installer, revisions, receipt, repair):
                 parent.rmdir()
 
     for name in ("_rtd_library", "_branding.info", "_locations.info", "_rtd_recipies.info",
-                 "rtd-oem-enable-config.sh", "rtd-oem-linux-config.sh"):
+                 "rtd-oem-linux-config.sh"):
         require("core/" + name in managed, f"Missing Core file {name}")
 
     # Verify both generated consumers before activating or backing up anything.

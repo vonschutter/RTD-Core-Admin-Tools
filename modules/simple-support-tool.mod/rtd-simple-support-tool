@@ -12,6 +12,7 @@
 #:: Value:        One menu for read-only reports and confirmed administration.
 #:: Usage:        Start as the user; review prompts before privileged actions.
 #:: Examples:     rtd-simple-support-tool --dialog
+#::               Upgrade shows the current release and asks before changing packages.
 #::               rtd-simple-support-tool --manual
 #:: Dependencies: _rtd_library, Python 3 for the UI and security worker, or dialog for menus.
 # The optional Python renderer owns terminal views only. Both frontends
@@ -274,7 +275,7 @@ rtd_support_report() {
         # Show command output as a support report.
         local title=$1
         shift
-        "$@" 2>&1 | $RTD_GUI --programbox "$title" "$HEIGHT" "$WIDTH"
+        "$@" 2>&1 | write_host --programbox "$title" "$HEIGHT" "$WIDTH"
         return "${PIPESTATUS[0]}"
 }
 
@@ -690,7 +691,7 @@ rtd_support_ppa() {
                 dialog::display_result "Functionality Not Supported"
         elif [[ $1 == cleanup ]]; then
                 $RTD_GUI --defaultno --yesno "Remove unused package repositories?" 0 0 || return
-                software::rtd_ppa_checker --delete | $RTD_GUI --programbox "Personal Package Archive Check:" "$HEIGHT" "$WIDTH"
+                software::rtd_ppa_checker --delete | write_host --programbox "Personal Package Archive Check:" "$HEIGHT" "$WIDTH"
         else
                 # dialog::display_result reads the caller’s local result.
                 # shellcheck disable=SC2034
@@ -777,7 +778,7 @@ rtd_admin_details() {
                         systemctl --no-pager --full status -- "$name" > "$report" 2>&1 || : ;;
         esac
 
-        $RTD_GUI --title "$name" --textbox "$report" 0 0
+        write_host --textbox "$name" "$report" 0 0
         rm -f -- "$report"
 }
 
@@ -934,9 +935,9 @@ rtd_security_view() {
         else
                 # The classic programbox only shows the last screen. Keep a scrollable copy.
                 report=$(mktemp) || return 1
-                python3 -I "$worker" "$@" 2>&1 | tee "$report" | dialog --progressbox "$title" 0 0
+                python3 -I "$worker" "$@" 2>&1 | tee "$report" | write_host --progressbox "$title" 0 0
                 rc=${PIPESTATUS[0]}
-                dialog --title "$title" --textbox "$report" 0 0
+                write_host --textbox "$title" "$report" 0 0
                 rm -f -- "$report"
                 return "$rc"
         fi
@@ -1375,8 +1376,7 @@ rtd_support_dispatch() {
                 ppa|cleanup) rtd_support_ppa "$1" ;;
                 fonts) rtd_admin_run "Remove all configured non-Western fonts" oem::remove_non_western_latin_fonts ;;
                 upgrade)
-                        $RTD_GUI --defaultno --yesno "Start the operating system upgrade? This can change repositories and reboot the host." 0 0 &&
-                                oem::distro_release_upgrade --interactive ;;
+                        oem::distro_release_upgrade --interactive ;;
                 sec_*) rtd_support_security "${1#sec_}" ;;
                 password) rtd_support_console "Change password" passwd -- "${SUDO_USER:-$(id -un)}" ;;
                 breach) security::check_if_password_pOwned ;;

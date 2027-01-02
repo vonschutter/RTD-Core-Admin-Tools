@@ -45,7 +45,9 @@ class SupportUI(unittest.TestCase):
     def start(self, body):
         # Start the requested support frontend.
         script = self.directory / "start"
-        script.write_text('source "$1"\n' + body + '\necho "TEST FINISHED"\nread -r\n')
+        # The sourced test launcher bypasses the normal library bootstrap.
+        renderers = library_function("write_host") + library_function("dialog::configured")
+        script.write_text('source "$1"\n' + renderers + body + '\necho "TEST FINISHED"\nread -r\n')
         self.tmux("new-session", "-d", "-x", "80", "-y", "24", "bash", str(script), str(SUPPORT))
 
     def screen(self, expected, *keys):
@@ -71,7 +73,8 @@ show_main_menu
 ''')
         self.screen("CATEGORIES")
         self.screen("New local user name", "Down", "Right", "Down", "Down", "Enter")
-        self.screen("Create local user sample", "sample", "Enter")
+        view = self.screen("Create local user sample", "sample", "Enter")
+        self.assertIn("[ No ]", view)
         self.screen("CATEGORIES", "Enter")  # default No
         self.screen("New local user name", "Enter")
         self.screen("Create local user sample", "sample", "Enter")

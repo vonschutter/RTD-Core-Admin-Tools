@@ -480,8 +480,12 @@ prompt; repository changes, package replacements and reboot may follow.
 
 Ubuntu can launch the release upgrader. Debian's manual path can
 switch sources to testing; decline it if the host must remain stable.
-SUSE can replace packages across releases. Fedora stages an offline
-upgrade for the selected release and offers a reboot. Verify the OS
+SUSE can replace packages across releases. On Fedora, compare the
+installed version with the latest stable and proposed target. Use the
+arrow keys to move from Cancel to Prepare upgrade, then press Enter.
+DNF updates installed packages before staging the offline upgrade.
+Restart now is a separate choice. On failure check the command, exit
+code and log path in the report. Resolve repository errors before retrying. Verify the OS
 version, network access and important services after the upgrade.
 
 # Security

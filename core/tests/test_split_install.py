@@ -90,7 +90,7 @@ class GuestCommandTests(unittest.TestCase):
                  '\nunset RTD_SETUP_REF; template::rtd_guest_install "$1"', "test", profile], text=True)
             subprocess.run(["bash", "-n"], input=code, text=True, check=True)
             self.assertIn("https://raw.githubusercontent.com/vonschutter/RTD-Setup/main/", code)
-            components = "core" if profile == "headless" else "core,desktop,themes"
+            components = "core" if profile == "headless" else "core,desktop"
             self.assertIn(f"--auto --components {components} ", code)
             self.assertIn("rtd-me.sh.cmd", code)
             self.assertIn("--profile " + profile, code)

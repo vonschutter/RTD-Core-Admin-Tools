@@ -14,10 +14,7 @@ This document is for module authors and maintainers. Users looking for commands 
 | `_branding.info` and location configuration | RTD names, paths, URLs, and presentation defaults |
 | `sigs/` | Hashes used when verifying packaged OEM applications |
 | [rtd_install.py](rtd_install.py) | Validate component plans, publish the candidate, reconcile registrations and recover failed transactions |
-| `rtd-login-setup.sh` | Dispatch library operations to install or repair the interactive login greeting and local X11 startup guard |
-| `rtd-oem-enable-config.sh` | Registration/configuration path used during automated installs |
-| `rtd-oem-linux-config.sh` | Linux workstation, server, or VM configuration entry point |
-| `rtd-vm-template-finalize-linux.sh` | Default bundle installation and validated VM template reseal |
+| `rtd-oem-linux-config.sh` | Post-install setup, marked VM template finalization and first-owner cleanup. Setup now dispatches login repairs and initial handoff through Core's library. |
 | `rtd-oem-windows-setup.ps1` | Unified, capability-driven Windows 10+ configuration worker |
 
 The macOS entry point and Windows splash belong to Desktop. The index generator, bootstrap synchronizer and catalog compiler run in the source checkout only. See the [component contract](../docs/DEPLOYMENT.md#component-installation-interface) before adding installers or scripts. Simple Support owns its [security worker](../modules/simple-support-tool.mod/rtd_support_security.py).
@@ -62,11 +59,11 @@ Major function namespaces include:
 
 During OEM setup, Debian-family images with `/etc/update-motd.d` use a quote generator there. Fedora, RHEL, SUSE and other systems without that dynamic mechanism get a guarded interactive shell hook in `/etc/profile.d`. Files in `/etc/motd.d` are displayed as text, not executed. The hook skips non-interactive commands, nested shells and users with `~/.hushlogin`. It reads nonempty lines from `/opt/rtd/config/kens_quotes.txt` as data.
 
-Update Core on the guest first. The [login entry point](rtd-login-setup.sh) requires its adjacent library and configuration. Run these commands from `/opt/rtd/core`:
+Update Core on the guest first. The installed Setup entry point loads Core’s library and configuration. Run these commands from `/opt/rtd`:
 
 ```bash
-bash rtd-login-setup.sh --user
-sudo bash rtd-login-setup.sh --system
+bash rtd-me.sh.cmd --login-user
+sudo bash rtd-me.sh.cmd --login-system
 ```
 
 The first command backs up the current account’s Bash configuration if it contains RTD’s old unconditional X11 commands. It replaces only those lines with a local-display guard. Run it as each affected user, not with sudo. The second command installs the system greeting and removes matching legacy RTD quote and neofetch scripts from the static message directory. It does not replace the administrator’s main MOTD or re-run OEM registration. If the quotes file is missing, restore it before expecting a quote. Reconnect in a new interactive login to verify the result.

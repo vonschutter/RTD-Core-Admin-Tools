@@ -38,9 +38,9 @@ This does not reinstall software or restart your desktop. [How refresh works](DE
 
 **Symptoms:** a Fedora SSH login prints `#!/bin/bash` and a quote script, or a terminal reports it cannot open an X display. Changing a local terminal font cannot fix a server-side login message.
 
-1. Work **on the affected machine**. Check that `/opt/rtd/core/rtd-login-setup.sh` is the current [login helper](../core/rtd-login-setup.sh). If absent, update Core as a unit. The entry point requires its adjacent library and configuration. Do not rerun OEM registration.
-2. From the helper's directory, run `bash rtd-login-setup.sh --user` as the affected account. It backs up and replaces matching old, unconditional RTD X11 lines. Repeat for other affected users, not as root on their behalf.
-3. Run `sudo bash rtd-login-setup.sh --system` once. It replaces recognized RTD generators, not the main administrator banner. Fedora uses an interactive profile hook; Debian-family systems with dynamic MOTD support use the update directory.
+1. Work **on the affected machine**. Check that `/opt/rtd/rtd-me.sh.cmd` is the current [Setup installer](https://github.com/vonschutter/RTD-Setup/blob/main/rtd-me.sh.cmd). If absent, update Core as a unit. The entry point requires its adjacent library and configuration. Do not rerun OEM registration.
+2. From the helper's directory, run `bash rtd-me.sh.cmd --login-user` as the affected account. It backs up and replaces matching old, unconditional RTD X11 lines. Repeat for other affected users, not as root on their behalf.
+3. Run `sudo bash rtd-me.sh.cmd --login-system` once. It replaces recognized RTD generators, not the main administrator banner. Fedora uses an interactive profile hook; Debian-family systems with dynamic MOTD support use the update directory.
 4. Start a **new** SSH login. Expect no script text, no headless X11 call and at most one quote. A missing or empty `/opt/rtd/config/kens_quotes.txt` means there is no quote to print. See [the repair notes](../core/README.md#repair-the-login-greeting-on-existing-guests).
 5. If only icons appear as squares, select a compatible monospace Nerd Font on the **SSH client**. In RTD Virtualization Workstation use **Preferences → Appearance → Terminal font**.
 

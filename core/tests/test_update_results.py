@@ -21,7 +21,7 @@ from test_oem_themes import library_function
 from test_workflow_routes import shell_function, ROOT
 
 HELPERS = '\n'.join(library_function(name) for name in (
-    'dialog::configured', 'software::_update_apt_packages', 'software::_update_native_packages',
+    'write_host', 'dialog::configured', 'software::_update_apt_packages', 'software::_update_native_packages',
     'software::_update_channel', 'software::_update_progress', 'software::stream_updates',
     'software::update_system_txt', 'software::update_system', 'software::update_all_ui'))
 STUBS = r'''
@@ -284,9 +284,51 @@ script::offer_remove_abandoned_flatpaks() { echo cleanup >> "$EVENTS"; return "$
                 self.assertEqual(events[0], 'text' if distro == 'debian' or args == '--noui' else 'ui')
                 self.assertEqual('cleanup' in events, args != '--noui')
 
+    def test_fedora_release_preview_and_offline_upgrade(self):
+        # No network or packages: exercise DNF4, DNF5, failed downloads and cancellation.
+        functions = '\n'.join(library_function(name) for name in (
+            'oem::upgrade_message', 'oem::upgrade_step', 'oem::fedora_upgrade'))
+        code = functions + r'''
+rpm() { echo 42; }
+curl() { echo '[{"version":"45 Beta"},{"version":"44"}]'; }
+dnf() {
+        if [[ $1 == --version ]]; then echo "$VERSION"; return; fi
+        if [[ $* == "system-upgrade --help" ]]; then return 1; fi
+        echo "$*" >> "$EVENTS"
+        if [[ $1 == system-upgrade && $2 == download && $FAIL == yes ]]; then
+                echo "Repository not found" >&2
+                return 23
+        fi
+        return 0
+}
+dialog() {
+        echo "$*" >> "$SUMMARY"
+        [[ $CANCEL != yes ]]
+}
+oem::fedora_upgrade interactive
+'''
+        for version in ('dnf5 version 5.2', '4.21'):
+            for fail, cancel in (('yes', 'no'), ('no', 'yes'), ('no', 'no')):
+                result, events, summary = self.run_update(code, VERSION=version, FAIL=fail, CANCEL=cancel)
+                self.assertIn('Installed: Fedora 42', summary)
+                self.assertIn('Latest stable: Fedora 44', summary)
+                self.assertIn('--defaultno', summary)
+                if cancel == 'yes':
+                    self.assertFalse(events)
+                    continue
+                self.assertEqual('install -y dnf-plugin-system-upgrade' in events, version == '4.21')
+                self.assertIn('system-upgrade download --refresh --releasever=44 -y', events)
+                if fail == 'yes':
+                    self.assertEqual(result.returncode, 23)
+                    self.assertIn('Repository not found', summary)
+                    self.assertFalse(any('reboot' in event for event in events))
+                else:
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(events[-1], ('system-upgrade' if version == '4.21' else 'offline') + ' reboot -y')
+
     def test_finalizer_records_update_warning_and_continues(self):
         # Check finalizer records update warning and continues.
-        function = shell_function(ROOT / 'core/rtd-vm-template-finalize-linux.sh',
+        function = shell_function(ROOT / 'core/rtd-oem-linux-config.sh',
                                   'rtd_template_finalize::full_software_update')
         result, events, _ = self.run_update('''
 rtd_template_finalize::write_status() { echo "$1:$2" >> "$EVENTS"; }

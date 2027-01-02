@@ -120,7 +120,7 @@ echo clone >>"$MOCK_ROOT/git.log"
 target="${@: -1}"
 mkdir -p "$target/core"
 cat >"$target/rtd-me.sh.cmd" <<'REGISTER'
-[[ "$REGISTER_FAIL" == 0 && "$*" == "--auto --components core,desktop,themes --profile vdi --handoff template" ]] || exit 1
+[[ "$REGISTER_FAIL" == 0 && "$*" == "--auto --components core,desktop --profile vdi --handoff template" ]] || exit 1
 touch "$MOCK_ROOT/var/lib/rtd/template-autofinalize"
 REGISTER
 ''',

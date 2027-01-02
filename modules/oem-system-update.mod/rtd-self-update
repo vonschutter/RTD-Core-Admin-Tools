@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 #::                    RTD Self Update // Linux
 #:: Author(s): RTD team
-#:: Version: 1.1
+#:: Version: 1.2
+#:: Output: Interactive progress uses color unless NO_COLOR is set; logs stay plain.
 #:: Purpose: Fetch current RTD Setup from main and update the selected components.
 #:: Value: Recover even with a damaged library. Public downloads never ask for a login.
 #:: Usage: Run as your user. Setup requests administrator rights for live changes.
@@ -28,6 +29,17 @@ while (( $# )); do
 
         shift
 done
+
+# Do not source a possibly broken library in the recovery path.
+update_notice() {
+        local prefix="" reset=""
+        if [[ -t 1 && ${TERM:-dumb} != dumb && -z ${NO_COLOR:-} ]]; then
+                printf -v prefix '\033[1;%sm' "$1"
+                reset=$'\033[0m'
+        fi
+
+        printf '%s%s%s\n' "$prefix" "$2" "$reset"
+}
 
 # Repair and rollback must work even when the installed library is unusable.
 clear_update_screen() {
@@ -58,8 +70,10 @@ args=("$mode")
 if [[ -n $root ]]; then args+=(--root "$root"); fi
 if [[ -n ${RTD_SOURCE_DIR:-} ]]; then args+=(--source-dir "$RTD_SOURCE_DIR"); fi
 if [[ $mode == --rollback ]]; then
+        update_notice 35 "↶  Restoring the previous RTD installation"
         exec bash "$root/opt/rtd/rtd-me.sh.cmd" "${args[@]}"
 fi
+update_notice 36 "↓  Fetching RTD Setup · main"
 stage=$(mktemp -d)
 trap 'rm -rf -- "$stage"' EXIT
 repo="${RTD_SETUP_URL:-https://github.com/${_GIT_PROFILE:-vonschutter}/RTD-Setup.git}"
@@ -85,6 +99,7 @@ for ((attempt=1; attempt<=attempts; attempt++)); do
         sleep "$attempt"
 done
 
+update_notice 33 "◆  Checking the downloaded files"
 revision=$(git -C "$checkout" rev-parse --verify 'refs/remotes/origin/main^{commit}')
 [[ $(git -C "$checkout" rev-parse HEAD) == "$revision" ]] && git -C "$checkout" diff-index --quiet "$revision" -- || {
         echo 'RTD Setup verification failed. Nothing was installed.' >&2
@@ -93,4 +108,12 @@ revision=$(git -C "$checkout" rev-parse --verify 'refs/remotes/origin/main^{comm
 installer=$checkout/rtd-me.sh.cmd
 # Never replace a complete installation with only a checkout of Setup.
 grep -q '^core_rev=' "$installer" || { echo "Setup does not contain the component installer." >&2; exit 1; }
-bash "$installer" "${args[@]}"
+update_notice 36 "⚙  Starting RTD ${mode#--} · ${revision:0:10}"
+
+if bash "$installer" "${args[@]}"; then
+        update_notice 32 "✓  RTD ${mode#--} complete"
+else
+        status=$?
+        update_notice 31 "✗  RTD ${mode#--} failed (exit $status). See /var/log/rtd/setup.log." >&2
+        exit "$status"
+fi

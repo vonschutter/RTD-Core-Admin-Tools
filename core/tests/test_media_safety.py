@@ -19,7 +19,7 @@ import unittest
 from test_oem_themes import library_function
 
 MEDIA = '\n'.join(library_function(n) for n in (
-    'media::_block_ancestry', 'media::_path_ancestry', 'media::validate_disk',
+    'write_host', 'dialog::configured', 'media::_block_ancestry', 'media::_path_ancestry', 'media::validate_disk',
     'media::exclude_source_disk', 'media::validate_iso_target', 'media::write_iso', 'create_physical_media_from_iso',
     'oem::ventoy::unmount_device_partitions'))
 STUBS = r'''

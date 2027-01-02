@@ -408,7 +408,8 @@ class Terminal:
 
         while True:
             self.frame(title, "←→ Choose   Enter Confirm   Esc Cancel")
-            lines = textwrap.wrap(prompt, max(1, self.width - 6))
+            lines = [part for line in prompt.splitlines()
+                     for part in (textwrap.wrap(line, max(1, self.width - 6)) or [""])]
             page = max(1, self.bottom - 5)
             top = min(top, max(0, len(lines) - page))
 
@@ -421,8 +422,10 @@ class Terminal:
             size = max(1, (self.width - 6) // 2)
 
             for i, label in enumerate((no, yes)):
-                self.bar(y, self.left + 2 + i * (size + 2), size,
-                         label.center(size), self.active if i == accept else self.pinned)
+                selected = i == accept
+                caption = f"▶ [ {label} ] ◀" if selected else label
+                self.bar(y, self.left + 2 + i * (size + 2), size, caption.center(size),
+                         self.active | curses.A_BOLD | curses.A_REVERSE if selected else self.body)
 
             key = self.screen.getch()
             if key in (27, ord("n"), ord("N")):
@@ -737,7 +740,8 @@ def widget(ui, args, source):
         ui.screen.refresh()
         return ""
     if kind == "--yesno":
-        return ui.confirm(title, text, option("--yes-button", "Yes"), option("--no-button", "No"))
+        return ui.confirm(title, text, option("--yes-label", option("--yes-button", "Yes")),
+                          option("--no-label", option("--no-button", "No")))
     if kind in ("--fselect", "--dselect"):
         return ui.field(title, "File path:" if kind == "--fselect" else "Directory:", text)
     if kind in ("--inputbox", "--passwordbox"):

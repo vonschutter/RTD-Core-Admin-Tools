@@ -109,8 +109,8 @@ template::cloud_config --vmname Test_VM --write "$1" --role "$2" --server-app "$
                     # detect syntax errors hidden inside generated heredocs.
                     if "-c" in args or "-ec" in args:
                         index = args.index("-c") if "-c" in args else args.index("-ec")
-                        if args[index + 1].startswith(("bash /opt/rtd/core/rtd-oem-enable-config.sh", "/opt/rtd/core/rtd-oem-enable-config.sh")):
-                            self.assertNotIn('; exit 0', args[index + 1])
+                        self.assertNotIn("rtd-oem-enable-config.sh", args[index + 1])
+                        self.assertNotIn("99-rtd-autologin.conf", args[index + 1])
                         result = subprocess.run(
                             ["bash", "-n", "-c", args[index + 1]],
                             text=True, capture_output=True, check=False,
